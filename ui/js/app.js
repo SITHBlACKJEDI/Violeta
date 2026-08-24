@@ -1,0 +1,554 @@
+const chatMessages = document.getElementById('chat-messages');
+const userInput = document.getElementById('user-input');
+const sendBtn = document.getElementById('send-btn');
+const backendSelect = document.getElementById('backend-select');
+const modelSelect = document.getElementById('model-select');
+const statusDot = document.getElementById('status-dot');
+const sessionsList = document.getElementById('sessions-list');
+const btnNewChat = document.getElementById('btn-new-chat');
+const btnEditName = document.getElementById('btn-edit-name');
+const currentSessionName = document.getElementById('current-session-name');
+const memoryList = document.getElementById('memory-list');
+const memoryKey = document.getElementById('memory-key');
+const memoryValue = document.getElementById('memory-value');
+const btnAddMemory = document.getElementById('btn-add-memory');
+const btnSettings = document.getElementById('btn-settings');
+
+let currentSession = null;
+let sessions = [];
+let isProcessing = false;
+let renamingSessionId = null;
+let deletingSessionId = null;
+
+const BACKEND_MODELS = {
+    ollama_local: ['dolphin-llama3:latest', 'ornith:latest', 'carstenuhlig/omnicoder-9b:latest'],
+    ollama_cloud: ['deepseek-v4-flash:cloud', 'deepseek-v3.2:cloud', 'deepseek-v4-pro:cloud', 'minimax-m2.5:cloud', 'glm-5.2:cloud', 'qwen3-coder:480b-cloud', 'mistral-large-3:675b-cloud', 'gemma4:31b-cloud', 'gemini-3-flash-preview:cloud', 'devstral-2:123b-cloud', 'kimi-k2.6:cloud', 'qwen3.5:397b-cloud'],
+    llamacpp: ['local-model'],
+};
+
+// --- INIT ---
+async function init() {
+    await loadSessions();
+    await loadMemory();
+    await loadPersonality();
+    updateModelOptions();
+    checkHealth();
+    setupResizers();
+}
+
+// --- SESSIONS ---
+async function loadSessions() {
+    try {
+        const resp = await fetch('/api/sessions');
+        sessions = await resp.json();
+        renderSessions();
+        if (sessions.length > 0 && !currentSession) {
+            switchToSession(sessions[0].id);
+        }
+    } catch (e) {
+        console.error('Error loading sessions:', e);
+    }
+}
+
+function renderSessions() {
+    sessionsList.innerHTML = '';
+    sessions.forEach(s => {
+        const div = document.createElement('div');
+        div.className = `session-item ${currentSession && currentSession.id === s.id ? 'active' : ''}`;
+        div.dataset.id = s.id;
+
+        const time = new Date(s.updated || s.created);
+        const timeStr = time.toLocaleDateString('es', { day: '2-digit', month: 'short' });
+
+        div.innerHTML = `
+            <span class="session-name">${escapeHtml(s.name)}</span>
+            <span class="session-time">${timeStr}</span>
+            <div class="session-actions">
+                <button class="btn-rename-session" title="Renombrar">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                </button>
+                <button class="btn-delete-session" title="Eliminar">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+            </div>
+        `;
+
+        // Click to switch
+        div.addEventListener('click', (e) => {
+            if (e.target.closest('.session-actions')) return;
+            switchToSession(s.id);
+        });
+
+        // Double click to rename
+        const nameEl = div.querySelector('.session-name');
+        nameEl.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            startRename(s.id, nameEl);
+        });
+
+        // Rename button
+        div.querySelector('.btn-rename-session').addEventListener('click', (e) => {
+            e.stopPropagation();
+            startRename(s.id, nameEl);
+        });
+
+        // Delete button
+        div.querySelector('.btn-delete-session').addEventListener('click', (e) => {
+            e.stopPropagation();
+            showDeleteModal(s.id);
+        });
+
+        sessionsList.appendChild(div);
+    });
+}
+
+async function switchToSession(sessionId) {
+    try {
+        const resp = await fetch(`/api/sessions/${sessionId}`);
+        currentSession = await resp.json();
+        currentSessionName.textContent = currentSession.name;
+        renderSessions();
+        renderMessages(currentSession.messages || []);
+    } catch (e) {
+        console.error('Error switching session:', e);
+    }
+}
+
+async function createNewSession() {
+    try {
+        const resp = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+        const session = await resp.json();
+        sessions.unshift(session);
+        renderSessions();
+        switchToSession(session.id);
+    } catch (e) {
+        console.error('Error creating session:', e);
+    }
+}
+
+function startRename(sessionId, nameEl) {
+    renamingSessionId = sessionId;
+    const session = sessions.find(s => s.id === sessionId);
+    const input = document.createElement('span');
+    input.className = 'session-name editing';
+    input.contentEditable = true;
+    input.textContent = session.name;
+    nameEl.replaceWith(input);
+    input.focus();
+
+    const range = document.createRange();
+    range.selectNodeContents(input);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    const finishRename = async () => {
+        const newName = input.textContent.trim() || session.name;
+        try {
+            await fetch(`/api/sessions/${sessionId}/rename`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: newName }),
+            });
+            session.name = newName;
+            if (currentSession && currentSession.id === sessionId) {
+                currentSession.name = newName;
+                currentSessionName.textContent = newName;
+            }
+        } catch (e) {
+            console.error('Error renaming:', e);
+        }
+        renderSessions();
+    };
+
+    input.addEventListener('blur', finishRename);
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+        if (e.key === 'Escape') { input.textContent = session.name; input.blur(); }
+    });
+}
+
+// --- DELETE MODAL ---
+function showDeleteModal(sessionId) {
+    deletingSessionId = sessionId;
+    document.getElementById('delete-modal').classList.add('active');
+}
+
+document.getElementById('btn-confirm-delete').addEventListener('click', async () => {
+    if (!deletingSessionId) return;
+    try {
+        await fetch(`/api/sessions/${deletingSessionId}`, { method: 'DELETE' });
+        sessions = sessions.filter(s => s.id !== deletingSessionId);
+        if (currentSession && currentSession.id === deletingSessionId) {
+            currentSession = null;
+            currentSessionName.textContent = 'Sin sesion';
+            chatMessages.innerHTML = '';
+            if (sessions.length > 0) switchToSession(sessions[0].id);
+        }
+        renderSessions();
+    } catch (e) {
+        console.error('Error deleting:', e);
+    }
+    document.getElementById('delete-modal').classList.remove('active');
+    deletingSessionId = null;
+});
+
+document.getElementById('btn-cancel-delete').addEventListener('click', () => {
+    document.getElementById('delete-modal').classList.remove('active');
+    deletingSessionId = null;
+});
+
+document.getElementById('btn-close-delete').addEventListener('click', () => {
+    document.getElementById('delete-modal').classList.remove('active');
+    deletingSessionId = null;
+});
+
+// --- MESSAGES ---
+function renderMessages(messages) {
+    chatMessages.innerHTML = '';
+    if (messages.length === 0) {
+        chatMessages.innerHTML = `
+            <div class="welcome-msg">
+                <div class="welcome-icon">V</div>
+                <h2>VIOLETA</h2>
+                <p>Sistema operativo de inteligencia autoprogramable</p>
+                <p class="welcome-sub">Escarlatia v0.2 // Neuromancer Protocol</p>
+            </div>`;
+        return;
+    }
+    messages.forEach(m => addMessage(m.role, m.content, false));
+}
+
+function addMessage(role, content, animate = true) {
+    if (role === 'user' && chatMessages.querySelector('.welcome-msg')) {
+        chatMessages.innerHTML = '';
+    }
+    const div = document.createElement('div');
+    div.className = `message ${role}`;
+    if (!animate) div.style.animation = 'none';
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'message-content';
+    contentDiv.textContent = content;
+    div.appendChild(contentDiv);
+    chatMessages.appendChild(div);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    return div;
+}
+
+function addTypingIndicator() {
+    const div = document.createElement('div');
+    div.className = 'message assistant';
+    div.id = 'typing';
+    div.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
+    chatMessages.appendChild(div);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function removeTypingIndicator() {
+    const t = document.getElementById('typing');
+    if (t) t.remove();
+}
+
+// --- CHAT ---
+async function sendMessage() {
+    const message = userInput.value.trim();
+    if (!message || isProcessing) return;
+
+    if (!currentSession) {
+        await createNewSession();
+    }
+
+    isProcessing = true;
+    sendBtn.disabled = true;
+    userInput.value = '';
+    userInput.style.height = 'auto';
+
+    addMessage('user', message);
+    addTypingIndicator();
+
+    try {
+        const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message,
+                backend: backendSelect.value,
+                model: modelSelect.value,
+                session_id: currentSession.id,
+            }),
+        });
+
+        removeTypingIndicator();
+
+        if (!resp.ok) {
+            const err = await resp.json();
+            addMessage('assistant', `Error: ${err.detail || 'No se pudo obtener respuesta'}`);
+        } else {
+            const data = await resp.json();
+            addMessage('assistant', data.content);
+
+            // Update session in local list
+            if (currentSession) {
+                currentSession.messages = currentSession.messages || [];
+                currentSession.messages.push({ role: 'user', content: message });
+                currentSession.messages.push({ role: 'assistant', content: data.content });
+            }
+        }
+    } catch (e) {
+        removeTypingIndicator();
+        addMessage('assistant', `Error de conexion: ${e.message}`);
+    }
+
+    isProcessing = false;
+    sendBtn.disabled = false;
+    userInput.focus();
+}
+
+// --- BACKEND/MODEL ---
+function updateModelOptions() {
+    const backend = backendSelect.value;
+    const models = BACKEND_MODELS[backend] || [];
+    modelSelect.innerHTML = '';
+    models.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m.split(':')[0].replace(/-cloud$/, '');
+        modelSelect.appendChild(opt);
+    });
+}
+
+backendSelect.addEventListener('change', updateModelOptions);
+
+async function checkHealth() {
+    try {
+        const resp = await fetch('/api/backends/health');
+        const data = await resp.json();
+        statusDot.className = data[backendSelect.value] ? 'status-dot online' : 'status-dot offline';
+    } catch {
+        statusDot.className = 'status-dot offline';
+    }
+}
+
+// --- MEMORY ---
+async function loadMemory() {
+    try {
+        const resp = await fetch('/api/memory');
+        const data = await resp.json();
+        renderMemory(data);
+    } catch (e) {
+        console.error('Error loading memory:', e);
+    }
+}
+
+function renderMemory(data) {
+    memoryList.innerHTML = '';
+    const allItems = [];
+    ['facts', 'decisions', 'preferences', 'skills', 'episodes'].forEach(cat => {
+        (data[cat] || []).forEach((item, i) => {
+            allItems.push({ category: cat, index: i, ...item });
+        });
+    });
+
+    if (allItems.length === 0) {
+        memoryList.innerHTML = '<div class="memory-empty">Sin memoria registrada aun.</div>';
+        return;
+    }
+
+    allItems.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'memory-item';
+        const key = item.key || item.name || item.decision || item.summary || '';
+        const value = item.value || item.reason || item.description || item.context || '';
+        div.innerHTML = `
+            <span class="mem-key">${escapeHtml(key.substring(0, 15))}</span>
+            <span class="mem-value">${escapeHtml(value.substring(0, 60))}</span>
+            ${item.category === 'facts' ? `<button class="mem-delete" data-idx="${item.index}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>` : ''}
+        `;
+        memoryList.appendChild(div);
+    });
+
+    memoryList.querySelectorAll('.mem-delete').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const idx = btn.dataset.idx;
+            try {
+                await fetch(`/api/memory/fact/${idx}`, { method: 'DELETE' });
+                loadMemory();
+            } catch (e) {
+                console.error('Error deleting memory:', e);
+            }
+        });
+    });
+}
+
+btnAddMemory.addEventListener('click', async () => {
+    const key = memoryKey.value.trim();
+    const value = memoryValue.value.trim();
+    if (!key || !value) return;
+    try {
+        await fetch('/api/memory', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ category: 'fact', key, value }),
+        });
+        memoryKey.value = '';
+        memoryValue.value = '';
+        loadMemory();
+    } catch (e) {
+        console.error('Error adding memory:', e);
+    }
+});
+
+// --- SETTINGS ---
+async function loadPersonality() {
+    try {
+        const resp = await fetch('/api/personality');
+        const data = await resp.json();
+        document.getElementById('cfg-name').value = data.name || '';
+        document.getElementById('cfg-profession').value = data.profession || '';
+        document.getElementById('cfg-backstory').value = data.backstory || '';
+        document.getElementById('cfg-tone').value = data.tone || '';
+        document.getElementById('cfg-traits').value = (data.traits || []).join(', ');
+        document.getElementById('cfg-values').value = (data.values || []).join(', ');
+    } catch (e) {
+        console.error('Error loading personality:', e);
+    }
+}
+
+btnSettings.addEventListener('click', () => {
+    document.getElementById('settings-modal').classList.add('active');
+});
+
+document.getElementById('btn-close-settings').addEventListener('click', () => {
+    document.getElementById('settings-modal').classList.remove('active');
+});
+
+document.getElementById('btn-save-config').addEventListener('click', async () => {
+    const updates = {
+        name: document.getElementById('cfg-name').value,
+        profession: document.getElementById('cfg-profession').value,
+        backstory: document.getElementById('cfg-backstory').value,
+        tone: document.getElementById('cfg-tone').value,
+        traits: document.getElementById('cfg-traits').value.split(',').map(s => s.trim()).filter(Boolean),
+        values: document.getElementById('cfg-values').value.split(',').map(s => s.trim()).filter(Boolean),
+    };
+
+    for (const [key, value] of Object.entries(updates)) {
+        await fetch('/api/personality', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key, value: Array.isArray(value) ? value.join(', ') : value }),
+        });
+    }
+
+    document.getElementById('settings-modal').classList.remove('active');
+});
+
+// --- RENAME MODAL ---
+btnEditName.addEventListener('click', () => {
+    if (!currentSession) return;
+    document.getElementById('rename-input').value = currentSession.name;
+    document.getElementById('rename-modal').classList.add('active');
+    document.getElementById('rename-input').focus();
+});
+
+document.getElementById('btn-close-rename').addEventListener('click', () => {
+    document.getElementById('rename-modal').classList.remove('active');
+});
+
+document.getElementById('btn-confirm-rename').addEventListener('click', async () => {
+    const newName = document.getElementById('rename-input').value.trim();
+    if (!newName || !currentSession) return;
+    try {
+        await fetch(`/api/sessions/${currentSession.id}/rename`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: newName }),
+        });
+        currentSession.name = newName;
+        currentSessionName.textContent = newName;
+        const s = sessions.find(s => s.id === currentSession.id);
+        if (s) s.name = newName;
+        renderSessions();
+    } catch (e) {
+        console.error('Error renaming:', e);
+    }
+    document.getElementById('rename-modal').classList.remove('active');
+});
+
+document.getElementById('rename-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('btn-confirm-rename').click();
+});
+
+// --- RESIZERS ---
+function setupResizers() {
+    const resizerLeft = document.getElementById('resizer-left');
+    const resizerRight = document.getElementById('resizer-right');
+    const sidebarLeft = document.getElementById('sidebar-left');
+    const sidebarRight = document.getElementById('sidebar-right');
+
+    let isResizing = false;
+    let currentResizer = null;
+    let startX = 0;
+    let startWidth = 0;
+
+    function onMouseDown(e, resizer, sidebar, isLeft) {
+        isResizing = true;
+        currentResizer = resizer;
+        startX = e.clientX;
+        startWidth = sidebar.offsetWidth;
+        resizer.classList.add('active');
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        function onMouseMove(e) {
+            if (!isResizing) return;
+            const dx = e.clientX - startX;
+            let newWidth;
+            if (isLeft) {
+                newWidth = startWidth + dx;
+            } else {
+                newWidth = startWidth - dx;
+            }
+            newWidth = Math.max(200, Math.min(500, newWidth));
+            sidebar.style.width = newWidth + 'px';
+        }
+
+        function onMouseUp() {
+            isResizing = false;
+            currentResizer.classList.remove('active');
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+        }
+
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    }
+
+    resizerLeft.addEventListener('mousedown', (e) => onMouseDown(e, resizerLeft, sidebarLeft, true));
+    resizerRight.addEventListener('mousedown', (e) => onMouseDown(e, resizerRight, sidebarRight, false));
+}
+
+// --- INPUT ---
+sendBtn.addEventListener('click', sendMessage);
+userInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+userInput.addEventListener('input', () => {
+    userInput.style.height = 'auto';
+    userInput.style.height = Math.min(userInput.scrollHeight, 150) + 'px';
+});
+
+btnNewChat.addEventListener('click', createNewSession);
+
+// --- UTILS ---
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+// --- START ---
+init();
+setInterval(checkHealth, 30000);
