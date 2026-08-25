@@ -1,10 +1,11 @@
 """Violeta Agent - IA que aprende y recuerda por sí misma."""
 
+import re
 from .memory import Memory
 from .sessions import SessionManager
 from .personality import Personality
 from .router import ModelRouter
-from .prompts import SYSTEM_PROMPT
+from .prompts import build_system_prompt
 
 
 class VioletaAgent:
@@ -30,6 +31,54 @@ class VioletaAgent:
 
         return self.current_session
 
+    def _detect_name_in_message(self, message: str) -> str:
+        """Detecta si el usuario está dando su nombre."""
+        lower = message.lower().strip()
+
+        patterns = [
+            r'mi nombre es (\w+)',
+            r'me llamo (\w+)',
+            r'soy (\w+)',
+            r'puedes llamarme (\w+)',
+            r'mi apodo es (\w+)',
+            r'el nombre es (\w+)',
+            r'nombre[:\s]+(\w+)',
+        ]
+
+        for pattern in patterns:
+            match = re.search(pattern, lower)
+            if match:
+                name = match.group(1).capitalize()
+                if name not in ['Violeta', 'Oscar', 'Que', 'Como', 'Hola', 'Que']:
+                    return name
+
+        if len(lower.split()) <= 3 and not any(c in lower for c in ['?', '¿', '!']):
+            if lower.isalpha() and len(lower) >= 3:
+                return message.strip().capitalize()
+
+        return ""
+
+    def _detect_learning_in_message(self, message: str) -> list:
+        """Detecta cosas que el usuario quiere que Violeta recuerde."""
+        learnings = []
+        lower = message.lower()
+
+        patterns = [
+            r'recuerda que (.+)',
+            r'guarda que (.+)',
+            r'aprende que (.+)',
+            r'no olvides que (.+)',
+            r'importante: (.+)',
+            r'nota: (.+)',
+        ]
+
+        for pattern in patterns:
+            match = re.search(pattern, lower)
+            if match:
+                learnings.append(match.group(1).strip())
+
+        return learnings
+
     def chat(self, user_message: str, temperature: float = 0.7) -> dict:
         if not self.current_session:
             self.start_session()
@@ -39,6 +88,18 @@ class VioletaAgent:
         )
 
         user = self.memory.get_user_name()
+
+        if self.memory.needs_user_name():
+            detected_name = self._detect_name_in_message(user_message)
+            if detected_name:
+                self.memory.set_user_name(detected_name)
+                self.memory.add_user_note(detected_name, "Nombre establecido por el usuario")
+                user = detected_name
+
+        learnings = self._detect_learning_in_message(user_message)
+        for learning in learnings:
+            self.memory.add_learning(learning, category="usuario_solicito", about_user=True, user=user)
+
         self.memory.extract_from_message(user_message, user)
 
         system = self._build_context()
@@ -74,7 +135,7 @@ class VioletaAgent:
 
         session_count = profile.get("session_count", 0)
         if session_count <= 1:
-            parts.append(f"Hola {user}, soy Violeta. Es la primera vez que工作amos juntos.")
+            parts.append(f"Hola {user}, soy Violeta. Es la primera vez que trabajamos juntos.")
         elif session_count <= 5:
             parts.append(f"Hola {user}, soy Violeta. Ya hemos trabajado {session_count} veces juntos.")
         else:
@@ -178,21 +239,17 @@ class VioletaAgent:
         return summary
 
     def _build_context(self) -> str:
-        personality_text = SYSTEM_PROMPT
-
         memory_text = self.memory.to_context_string()
-        if memory_text:
-            personality_text += f"\n\nMEMORIA DE VIOLETA:\n{memory_text}"
+        conversation_text = ""
 
         if self.current_session and self.current_session.get("messages"):
             recent = self.current_session["messages"][-10:]
-            history_text = "\n".join(
+            conversation_text = "\n".join(
                 f"{'Usuario' if m['role'] == 'user' else 'Violeta'}: {m['content']}"
                 for m in recent
             )
-            personality_text += f"\n\nCONVERSACION ACTUAL:\n{history_text}"
 
-        return personality_text
+        return build_system_prompt(memory_text, conversation_text)
 
     def get_status(self) -> dict:
         backends = self.router.list_backends()

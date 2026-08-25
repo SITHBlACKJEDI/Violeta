@@ -503,3 +503,44 @@ class Memory:
             self.save()
             return True
         return False
+
+    # === SEARCH ===
+    def search(self, query: str):
+        """Busca en toda la memoria."""
+        results = []
+        query_lower = query.lower()
+
+        for ep in self._data.get("episodes", []):
+            if query_lower in ep.get("summary", "").lower():
+                results.append({"type": "episode", "data": ep})
+
+        for p in self._data.get("projects", []):
+            if query_lower in p.get("name", "").lower() or query_lower in p.get("description", "").lower():
+                results.append({"type": "project", "data": p})
+
+        for l in self._data.get("learning", []):
+            if query_lower in l.get("observation", "").lower():
+                results.append({"type": "learning", "data": l})
+
+        for f in self._data.get("facts", []):
+            if query_lower in f.get("key", "").lower() or query_lower in f.get("value", "").lower():
+                results.append({"type": "fact", "data": f})
+
+        for s in self._data.get("skills", []):
+            if query_lower in s.get("name", "").lower():
+                results.append({"type": "skill", "data": s})
+
+        return results
+
+    # === USER NOTES ===
+    def add_user_note(self, name: str, note: str):
+        """Agrega una nota al perfil del usuario."""
+        if name not in self._data["users"]:
+            self._ensure_user_profile(name)
+        if "notes" not in self._data["users"][name]:
+            self._data["users"][name]["notes"] = []
+        self._data["users"][name]["notes"].append({
+            "note": note,
+            "timestamp": datetime.now().isoformat(),
+        })
+        self.save()

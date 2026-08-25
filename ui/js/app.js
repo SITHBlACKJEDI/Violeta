@@ -82,9 +82,10 @@ async function loadGreeting() {
     try {
         const resp = await fetch('/api/greeting');
         const data = await resp.json();
-        if (data.greeting) {
+        const text = data.content || data.greeting;
+        if (text) {
             chatMessages.innerHTML = '';
-            addMessage('assistant', data.greeting, false);
+            addMessage('assistant', text, false);
         }
     } catch (e) {
         console.error('Error loading greeting:', e);
@@ -395,10 +396,10 @@ function renderMemory(data) {
     tabs.className = 'memory-tabs';
     tabs.innerHTML = `
         <button class="mem-tab ${memoryTab === 'all' ? 'active' : ''}" data-tab="all">Todo</button>
-        <button class="mem-tab ${memoryTab === 'episodes' ? 'active' : ''}" data-tab="episodes">Sesiones</button>
+        <button class="mem-tab ${memoryTab === 'user' ? 'active' : ''}" data-tab="user">Usuario</button>
+        <button class="mem-tab ${memoryTab === 'learning' ? 'active' : ''}" data-tab="learning">Aprendizaje</button>
+        <button class="mem-tab ${memoryTab === 'episodes' ? 'active' : ''}" data-tab="episodes">Bitácora</button>
         <button class="mem-tab ${memoryTab === 'projects' ? 'active' : ''}" data-tab="projects">Proyectos</button>
-        <button class="mem-tab ${memoryTab === 'learning' ? 'active' : ''}" data-tab="learning">Diario</button>
-        <button class="mem-tab ${memoryTab === 'preferences' ? 'active' : ''}" data-tab="preferences">Prefs</button>
     `;
     memoryList.appendChild(tabs);
 
@@ -414,30 +415,46 @@ function renderMemory(data) {
 
     const items = [];
 
-    if (memoryTab === 'all' || memoryTab === 'episodes') {
+    if (memoryTab === 'user' || memoryTab === 'all') {
+        const userName = data.identity?.user_name || '';
+        if (userName) {
+            const profile = data.users?.[userName] || {};
+            items.push({ category: 'user', index: 0, key: 'Nombre', value: userName, apiCategory: 'user', noDelete: true });
+            if (profile.first_seen) {
+                items.push({ category: 'user', index: 1, key: 'Primera vez', value: profile.first_seen.substring(0, 10), apiCategory: 'user', noDelete: true });
+            }
+            if (profile.session_count) {
+                items.push({ category: 'user', index: 2, key: 'Sesiones', value: `${profile.session_count} sesiones`, apiCategory: 'user', noDelete: true });
+            }
+            if (profile.communication_style) {
+                items.push({ category: 'user', index: 3, key: 'Estilo', value: profile.communication_style, apiCategory: 'user' });
+            }
+            if (profile.notes) {
+                profile.notes.slice(-3).forEach((note, i) => {
+                    items.push({ category: 'user', index: 10 + i, key: 'Nota', value: note.note || note, apiCategory: 'user' });
+                });
+            }
+        }
+    }
+
+    if (memoryTab === 'learning' || memoryTab === 'all') {
+        const learnings = (data.learning || []).slice(-8).reverse();
+        learnings.forEach((item, i) => {
+            items.push({ category: 'learning', index: i, key: item.category || 'general', value: item.observation || '', apiCategory: 'learning' });
+        });
+    }
+
+    if (memoryTab === 'episodes' || memoryTab === 'all') {
         const episodes = (data.episodes || []).slice(-5).reverse();
         episodes.forEach((item, i) => {
             items.push({ category: 'episodes', index: i, key: item.timestamp?.substring(0, 10) || '?', value: item.summary || '', apiCategory: 'episode' });
         });
     }
 
-    if (memoryTab === 'all' || memoryTab === 'projects') {
+    if (memoryTab === 'projects' || memoryTab === 'all') {
         const projects = (data.projects || []).slice(-5);
         projects.forEach((item, i) => {
             items.push({ category: 'projects', index: i, key: item.name || '', value: item.description || 'Sin descripción', apiCategory: 'project' });
-        });
-    }
-
-    if (memoryTab === 'all' || memoryTab === 'learning') {
-        const learnings = (data.learning || []).slice(-5);
-        learnings.forEach((item, i) => {
-            items.push({ category: 'learning', index: i, key: item.category || 'general', value: item.observation || '', apiCategory: 'learning' });
-        });
-    }
-
-    if (memoryTab === 'all' || memoryTab === 'preferences') {
-        (data.preferences || []).slice(-5).forEach((item, i) => {
-            items.push({ category: 'preferences', index: i, key: item.key || '', value: item.value || '', apiCategory: 'preference' });
         });
     }
 
@@ -446,16 +463,25 @@ function renderMemory(data) {
         facts.forEach((item, i) => {
             items.push({ category: 'facts', index: i, key: item.key || '', value: item.value || '', apiCategory: 'fact' });
         });
+        const prefs = (data.preferences || []).slice(-5);
+        prefs.forEach((item, i) => {
+            items.push({ category: 'preferences', index: i, key: item.key || '', value: item.value || '', apiCategory: 'preference' });
+        });
     }
 
     if (items.length === 0) {
-        content.innerHTML = '<div class="memory-empty">Sin registros. Chatea conmigo para que aprenda cosas nuevas.</div>';
+        const userName = data.identity?.user_name;
+        if (!userName) {
+            content.innerHTML = '<div class="memory-empty">Dime tu nombre para empezar a conocerte.</div>';
+        } else {
+            content.innerHTML = '<div class="memory-empty">Sin registros aún. Chatea conmigo para que aprenda.</div>';
+        }
         memoryList.appendChild(content);
         return;
     }
 
     const catColors = {
-        episodes: '#05d9e8', projects: '#f5f532', learning: '#01ff70',
+        user: '#05d9e8', episodes: '#05d9e8', projects: '#f5f532', learning: '#01ff70',
         facts: '#ff2a6d', preferences: '#d300c5', skills: '#ff6b35', daily_log: '#7a7a9a'
     };
 
@@ -463,12 +489,14 @@ function renderMemory(data) {
         const div = document.createElement('div');
         div.className = 'memory-item';
         const color = catColors[item.category] || '#7a7a9a';
+        const deleteBtn = item.noDelete ? '' : `
+            <button class="mem-delete" data-cat="${item.apiCategory}" data-idx="${item.index}" title="Eliminar">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>`;
         div.innerHTML = `
             <span class="mem-key" style="color:${color}">${escapeHtml(item.key.substring(0, 18))}</span>
             <span class="mem-value">${escapeHtml(item.value.substring(0, 60))}</span>
-            <button class="mem-delete" data-cat="${item.apiCategory}" data-idx="${item.index}" title="Eliminar">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-            </button>
+            ${deleteBtn}
         `;
         content.appendChild(div);
     });
