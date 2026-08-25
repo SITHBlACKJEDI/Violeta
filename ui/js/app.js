@@ -31,9 +31,23 @@ async function init() {
     await loadSessions();
     await loadMemory();
     await loadPersonality();
+    await loadGreeting();
     updateModelOptions();
     checkHealth();
     setupResizers();
+}
+
+async function loadGreeting() {
+    try {
+        const resp = await fetch('/api/greeting');
+        const data = await resp.json();
+        if (data.greeting) {
+            chatMessages.innerHTML = '';
+            addMessage('assistant', data.greeting, false);
+        }
+    } catch (e) {
+        console.error('Error loading greeting:', e);
+    }
 }
 
 // --- SESSIONS ---
@@ -103,6 +117,10 @@ function renderSessions() {
 }
 
 async function switchToSession(sessionId) {
+    // End current session before switching
+    if (currentSession && currentSession.id !== sessionId) {
+        try { await fetch('/api/session/end', { method: 'POST' }); } catch (e) {}
+    }
     try {
         const resp = await fetch(`/api/sessions/${sessionId}`);
         currentSession = await resp.json();
@@ -207,13 +225,8 @@ document.getElementById('btn-close-delete').addEventListener('click', () => {
 function renderMessages(messages) {
     chatMessages.innerHTML = '';
     if (messages.length === 0) {
-        chatMessages.innerHTML = `
-            <div class="welcome-msg">
-                <div class="welcome-icon">V</div>
-                <h2>VIOLETA</h2>
-                <p>Sistema operativo de inteligencia autoprogramable</p>
-                <p class="welcome-sub">Escarlatia v0.2 // Neuromancer Protocol</p>
-            </div>`;
+        // Load greeting instead of static welcome
+        loadGreeting();
         return;
     }
     messages.forEach(m => addMessage(m.role, m.content, false));
@@ -343,10 +356,41 @@ async function loadMemory() {
 function renderMemory(data) {
     memoryList.innerHTML = '';
     const allItems = [];
-    ['facts', 'decisions', 'preferences', 'skills', 'episodes'].forEach(cat => {
-        (data[cat] || []).forEach((item, i) => {
-            allItems.push({ category: cat, index: i, ...item });
-        });
+
+    // Episodes (most recent first)
+    const episodes = (data.episodes || []).slice(-5).reverse();
+    episodes.forEach((item, i) => {
+        allItems.push({ category: 'episodes', index: i, key: item.timestamp?.substring(0,10) || '?', value: item.summary || '' });
+    });
+
+    // Facts
+    (data.facts || []).forEach((item, i) => {
+        allItems.push({ category: 'facts', index: i, key: item.key || '', value: item.value || '' });
+    });
+
+    // Work context
+    const work = data.work_context || {};
+    if (work.current_project) {
+        allItems.push({ category: 'work', index: 0, key: 'Proyecto', value: work.current_project });
+    }
+    if (work.last_task) {
+        allItems.push({ category: 'work', index: 1, key: 'Ultima tarea', value: work.last_task });
+    }
+
+    // Learning
+    const learnings = (data.learning || []).slice(-5);
+    learnings.forEach((item, i) => {
+        allItems.push({ category: 'learning', index: i, key: item.topic || '', value: item.lesson || '' });
+    });
+
+    // Preferences
+    (data.preferences || []).forEach((item, i) => {
+        allItems.push({ category: 'preferences', index: i, key: item.key || '', value: item.value || '' });
+    });
+
+    // Skills
+    (data.skills || []).forEach((item, i) => {
+        allItems.push({ category: 'skills', index: i, key: item.name || '', value: item.description || '' });
     });
 
     if (allItems.length === 0) {
@@ -357,11 +401,11 @@ function renderMemory(data) {
     allItems.forEach(item => {
         const div = document.createElement('div');
         div.className = 'memory-item';
-        const key = item.key || item.name || item.decision || item.summary || '';
-        const value = item.value || item.reason || item.description || item.context || '';
+        const catColors = { episodes: '#05d9e8', facts: '#ff2a6d', work: '#f5f532', learning: '#01ff70', preferences: '#d300c5', skills: '#ff6b35' };
+        const color = catColors[item.category] || '#7a7a9a';
         div.innerHTML = `
-            <span class="mem-key">${escapeHtml(key.substring(0, 15))}</span>
-            <span class="mem-value">${escapeHtml(value.substring(0, 60))}</span>
+            <span class="mem-key" style="color:${color}">${escapeHtml(item.key.substring(0, 18))}</span>
+            <span class="mem-value">${escapeHtml(item.value.substring(0, 50))}</span>
             ${item.category === 'facts' ? `<button class="mem-delete" data-idx="${item.index}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>` : ''}
         `;
         memoryList.appendChild(div);
