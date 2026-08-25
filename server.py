@@ -8,7 +8,7 @@ from core.agent import VioletaAgent
 from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
-app = FastAPI(title="Violeta - Escarlatia", version="0.3.0")
+app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
 agent = VioletaAgent()
 
@@ -17,7 +17,7 @@ agent.router.register("ollama_cloud", OllamaBackend(model="deepseek-v4-flash:clo
 agent.router.register("llamacpp", LlamacppBackend(base_url="http://localhost:8080"))
 agent.router.select("ollama_local")
 
-agent.start_new_session("Chat inicial")
+agent.start_session()
 
 
 class ChatRequest(BaseModel):
@@ -52,17 +52,35 @@ class MemoryAddRequest(BaseModel):
     value: str
 
 
-class EpisodeAddRequest(BaseModel):
-    summary: str
-    context: Optional[str] = ""
-    key_moments: Optional[list] = []
-    files_touched: Optional[list] = []
+class UserSetupRequest(BaseModel):
+    name: str
 
 
-class WorkContextRequest(BaseModel):
-    current_project: Optional[str] = None
-    last_task: Optional[str] = None
-    last_files: Optional[list] = None
+class ProjectAddRequest(BaseModel):
+    name: str
+    description: Optional[str] = ""
+    project_type: Optional[str] = ""
+
+
+class LearningAddRequest(BaseModel):
+    observation: str
+    category: Optional[str] = "general"
+    about_user: Optional[bool] = False
+
+
+class PreferenceAddRequest(BaseModel):
+    key: str
+    value: str
+
+
+class FactAddRequest(BaseModel):
+    key: str
+    value: str
+
+
+class SkillAddRequest(BaseModel):
+    name: str
+    description: Optional[str] = ""
 
 
 @app.get("/")
@@ -72,16 +90,11 @@ async def root():
 
 @app.get("/api/greeting")
 async def greeting():
-    return {"greeting": agent.get_greeting()}
+    return agent.get_greeting()
 
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
-    if req.session_id:
-        session = agent.get_session(req.session_id)
-        if not session:
-            raise HTTPException(status_code=404, detail="Sesion no encontrada")
-
     if req.backend or req.model:
         current_model = agent.router.active_backend.model if hasattr(agent.router.active_backend, 'model') else None
         agent.router.select(
@@ -113,7 +126,7 @@ async def create_session(req: SessionCreateRequest):
 
 @app.get("/api/sessions/{session_id}")
 async def get_session(session_id: str):
-    session = agent.get_session(session_id)
+    session = agent.sessions.get(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Sesion no encontrada")
     return session
@@ -167,6 +180,40 @@ async def update_personality(req: PersonalityUpdateRequest):
     return {"success": True, "key": req.key, "value": req.value}
 
 
+# === USER SETUP ===
+@app.get("/api/user/setup")
+async def check_user_setup():
+    return {"needs_name": agent.memory.needs_user_name()}
+
+
+@app.post("/api/user/setup")
+async def setup_user(req: UserSetupRequest):
+    agent.memory.set_user_name(req.name)
+    return {"success": True, "user": req.name}
+
+
+@app.get("/api/user/profile")
+async def get_user_profile():
+    user = agent.memory.get_user_name()
+    if not user:
+        return None
+    return agent.memory.get_user_profile(user)
+
+
+@app.put("/api/user/profile")
+async def update_user_profile(req: PersonalityUpdateRequest):
+    user = agent.memory.get_user_name()
+    if user:
+        agent.memory.update_user_profile(user, req.key, req.value)
+    return {"success": True}
+
+
+@app.get("/api/users")
+async def get_all_users():
+    return agent.memory.get_all_users()
+
+
+# === MEMORY ===
 @app.get("/api/memory")
 async def get_memory():
     return agent.memory.get_all()
@@ -176,16 +223,12 @@ async def get_memory():
 async def add_memory(req: MemoryAddRequest):
     if req.category == "fact":
         entry = agent.memory.add_fact(req.key, req.value)
-    elif req.category == "decision":
-        entry = agent.memory.add_decision(req.key, req.value)
     elif req.category == "preference":
         entry = agent.memory.add_preference(req.key, req.value)
     elif req.category == "skill":
-        entry = agent.memory.add_skill(req.key, req.value)
+        entry = agent.memory.add_skill(req.name, req.value)
     elif req.category == "learning":
-        entry = agent.memory.add_learning(req.key, req.value)
-    elif req.category == "episode":
-        entry = agent.memory.add_episode(req.key, req.value)
+        entry = agent.memory.add_learning(req.value, req.category)
     else:
         raise HTTPException(status_code=400, detail=f"Categoria '{req.category}' no valida")
     return entry
@@ -193,46 +236,132 @@ async def add_memory(req: MemoryAddRequest):
 
 @app.delete("/api/memory/{category}/{index}")
 async def delete_memory(category: str, index: int):
-    if category == "fact":
-        agent.memory.delete_fact(index)
+    operations = {
+        "fact": agent.memory.delete_fact,
+        "preference": agent.memory.delete_preference,
+        "skill": agent.memory.delete_skill,
+        "learning": agent.memory.delete_learning,
+        "episode": agent.memory.delete_episode,
+        "project": agent.memory.delete_project,
+        "daily_log": agent.memory.delete_daily_log,
+    }
+    if category in operations:
+        operations[category](index)
     else:
-        raise HTTPException(status_code=400, detail="Solo se pueden borrar facts por ahora")
+        raise HTTPException(status_code=400, detail=f"Categoria '{category}' no valida")
     return {"success": True}
 
 
-@app.post("/api/memory/episode")
-async def add_episode(req: EpisodeAddRequest):
-    return agent.memory.add_episode(
-        summary=req.summary,
-        context=req.context,
-        key_moments=req.key_moments,
-        files_touched=req.files_touched,
-    )
+# === PROJECTS ===
+@app.get("/api/projects")
+async def get_projects():
+    return agent.memory.get_projects()
 
 
-@app.get("/api/memory/episodes")
+@app.post("/api/projects")
+async def add_project(req: ProjectAddRequest):
+    return agent.memory.add_project(req.name, req.description, req.project_type)
+
+
+@app.delete("/api/projects/{index}")
+async def delete_project(index: int):
+    agent.memory.delete_project(index)
+    return {"success": True}
+
+
+# === LEARNING (Diario de Violeta) ===
+@app.get("/api/learning")
+async def get_learning():
+    return agent.memory.get_learning()
+
+
+@app.post("/api/learning")
+async def add_learning(req: LearningAddRequest):
+    return agent.memory.add_learning(req.observation, req.category, req.about_user)
+
+
+@app.delete("/api/learning/{index}")
+async def delete_learning(index: int):
+    agent.memory.delete_learning(index)
+    return {"success": True}
+
+
+# === PREFERENCES ===
+@app.get("/api/preferences")
+async def get_preferences():
+    return agent.memory.get_preferences()
+
+
+@app.post("/api/preferences")
+async def add_preference(req: PreferenceAddRequest):
+    return agent.memory.add_preference(req.key, req.value)
+
+
+@app.delete("/api/preferences/{index}")
+async def delete_preference(index: int):
+    agent.memory.delete_preference(index)
+    return {"success": True}
+
+
+# === FACTS ===
+@app.get("/api/facts")
+async def get_facts():
+    return agent.memory.get_facts()
+
+
+@app.post("/api/facts")
+async def add_fact(req: FactAddRequest):
+    return agent.memory.add_fact(req.key, req.value)
+
+
+@app.delete("/api/facts/{index}")
+async def delete_fact(index: int):
+    agent.memory.delete_fact(index)
+    return {"success": True}
+
+
+# === SKILLS ===
+@app.get("/api/skills")
+async def get_skills():
+    return agent.memory.get_skills()
+
+
+@app.post("/api/skills")
+async def add_skill(req: SkillAddRequest):
+    return agent.memory.add_skill(req.name, req.description)
+
+
+@app.delete("/api/skills/{index}")
+async def delete_skill(index: int):
+    agent.memory.delete_skill(index)
+    return {"success": True}
+
+
+# === EPISODES ===
+@app.get("/api/episodes")
 async def get_episodes():
     return agent.memory.get_all_episodes()
 
 
-@app.put("/api/memory/work-context")
-async def update_work_context(req: WorkContextRequest):
-    kwargs = {}
-    if req.current_project is not None:
-        kwargs["current_project"] = req.current_project
-    if req.last_task is not None:
-        kwargs["last_task"] = req.last_task
-    if req.last_files is not None:
-        kwargs["last_files"] = req.last_files
-    agent.memory.update_work_context(**kwargs)
+@app.delete("/api/episodes/{index}")
+async def delete_episode(index: int):
+    agent.memory.delete_episode(index)
     return {"success": True}
 
 
-@app.get("/api/memory/work-context")
-async def get_work_context():
-    return agent.memory.get_work_context()
+# === DAILY LOG ===
+@app.get("/api/daily-log")
+async def get_daily_log():
+    return agent.memory.get_daily_log()
 
 
+@app.delete("/api/daily-log/{index}")
+async def delete_daily_log(index: int):
+    agent.memory.delete_daily_log(index)
+    return {"success": True}
+
+
+# === MEMORY SEARCH ===
 @app.get("/api/memory/search")
 async def search_memory(q: str = ""):
     if not q:
@@ -242,7 +371,7 @@ async def search_memory(q: str = ""):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "agent": "Violeta", "version": "0.3.0"}
+    return {"status": "ok", "agent": "Violeta", "version": "0.4.0"}
 
 
 app.mount("/css", StaticFiles(directory="ui/css"), name="css")

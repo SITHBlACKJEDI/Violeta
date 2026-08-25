@@ -6,7 +6,18 @@ DATA_DIR = Path(__file__).parent.parent / "data"
 
 
 class Memory:
-    """Memoria acumulativa de Violeta. Recuerda TODO entre sesiones."""
+    """Sistema de memoria acumulativa de Violeta.
+    
+    Estructura:
+    - identity: datos de Violeta y usuario actual
+    - users: perfiles de todos los usuarios conocidos
+    - episodes: bitácora de sesiones (qué se hizo, con quién)
+    - projects: proyectos, ideas, creaciones del usuario
+    - learning: diario de Violeta (observaciones, apreciaciones)
+    - preferences: preferencias del usuario actual
+    - facts: hechos sueltos aprendidos
+    - skills: habilidades del usuario
+    """
 
     def __init__(self):
         self._file = DATA_DIR / "memory.json"
@@ -18,22 +29,18 @@ class Memory:
             "identity": {
                 "name": "Violeta",
                 "project": "Escarlatia",
-                "user_name": "Oscar",
-                "user_alias": "hermano",
                 "created": datetime.now().isoformat(),
+                "needs_name": True,
             },
+            "users": {},
+            "current_user": None,
             "episodes": [],
-            "facts": [],
-            "decisions": [],
-            "preferences": [],
-            "skills": [],
-            "work_context": {
-                "current_project": "",
-                "last_task": "",
-                "last_files": [],
-                "last_date": "",
-            },
+            "projects": [],
             "learning": [],
+            "preferences": [],
+            "facts": [],
+            "skills": [],
+            "daily_log": [],
         }
 
     def load(self):
@@ -53,23 +60,89 @@ class Memory:
         with open(self._file, "w", encoding="utf-8") as f:
             json.dump(self._data, f, ensure_ascii=False, indent=2)
 
-    # --- IDENTITY ---
+    # === IDENTITY ===
     def get_identity(self):
         return self._data.get("identity", {})
 
-    def update_identity(self, key: str, value: str):
+    def set_identity(self, key: str, value):
         self._data["identity"][key] = value
         self.save()
 
-    # --- EPISODES (memoria episodica) ---
-    def add_episode(self, summary: str, context: str = "", session_id: str = "",
-                    key_moments: list = None, files_touched: list = None):
+    def needs_user_name(self) -> bool:
+        return self._data["identity"].get("needs_name", True)
+
+    def set_user_name(self, name: str):
+        self._data["identity"]["user_name"] = name
+        self._data["identity"]["needs_name"] = False
+        self._ensure_user_profile(name)
+        self.save()
+
+    def get_user_name(self) -> str:
+        return self._data["identity"].get("user_name", "")
+
+    # === USERS (multi-usuario) ===
+    def _ensure_user_profile(self, name: str):
+        if name not in self._data["users"]:
+            self._data["users"][name] = {
+                "name": name,
+                "first_seen": datetime.now().isoformat(),
+                "last_seen": datetime.now().isoformat(),
+                "communication_style": "",
+                "work_style": "",
+                "notes": [],
+                "session_count": 0,
+            }
+        self._data["current_user"] = name
+
+    def get_user_profile(self, name: str = None):
+        user = name or self._data.get("current_user")
+        if not user:
+            return None
+        return self._data["users"].get(user)
+
+    def update_user_profile(self, name: str, field: str, value: str):
+        if name not in self._data["users"]:
+            self._ensure_user_profile(name)
+        if "notes" not in self._data["users"][name]:
+            self._data["users"][name]["notes"] = []
+        self._data["users"][name][field] = value
+        self._data["users"][name]["last_seen"] = datetime.now().isoformat()
+        self.save()
+
+    def add_user_note(self, name: str, note: str):
+        if name not in self._data["users"]:
+            self._ensure_user_profile(name)
+        if "notes" not in self._data["users"][name]:
+            self._data["users"][name]["notes"] = []
+        self._data["users"][name]["notes"].append({
+            "note": note,
+            "timestamp": datetime.now().isoformat(),
+        })
+        self.save()
+
+    def increment_user_sessions(self, name: str):
+        if name in self._data["users"]:
+            self._data["users"][name]["session_count"] = (
+                self._data["users"][name].get("session_count", 0) + 1
+            )
+            self._data["users"][name]["last_seen"] = datetime.now().isoformat()
+            self.save()
+
+    def get_all_users(self):
+        return self._data.get("users", {})
+
+    # === EPISODES (bitácora de sesiones) ===
+    def add_episode(self, summary: str, user: str = "", context: str = "",
+                    session_id: str = "", key_moments: list = None,
+                    files_touched: list = None, projects_mentioned: list = None):
         episode = {
             "summary": summary,
+            "user": user or self._data.get("current_user", ""),
             "context": context,
             "session_id": session_id,
             "key_moments": key_moments or [],
             "files_touched": files_touched or [],
+            "projects_mentioned": projects_mentioned or [],
             "timestamp": datetime.now().isoformat(),
         }
         self._data["episodes"].append(episode)
@@ -77,36 +150,142 @@ class Memory:
         self.save()
         return episode
 
-    def get_recent_episodes(self, n: int = 5):
-        return self._data.get("episodes", [])[-n:]
+    def get_recent_episodes(self, n: int = 5, user: str = None):
+        eps = self._data.get("episodes", [])
+        if user:
+            eps = [e for e in eps if e.get("user") == user]
+        return eps[-n:]
 
     def get_all_episodes(self):
         return self._data.get("episodes", [])
 
     def _compact_episodes(self):
         episodes = self._data.get("episodes", [])
-        if len(episodes) > 50:
-            old = episodes[:30]
-            summaries = [e["summary"] for e in old]
+        if len(episodes) > 100:
+            old = episodes[:50]
             compacted = {
-                "summary": f"Resumen de {len(old)} sesiones anteriores: " + "; ".join(summaries[:10]),
+                "summary": f"Resumen de {len(old)} sesiones anteriores",
                 "context": "auto-compactado",
                 "session_id": "compacted",
                 "key_moments": [],
                 "files_touched": [],
+                "projects_mentioned": [],
                 "timestamp": old[0]["timestamp"],
+                "user": "multiple",
             }
-            self._data["episodes"] = [compacted] + episodes[30:]
+            self._data["episodes"] = [compacted] + episodes[50:]
 
-    # --- FACTS ---
-    def add_fact(self, key: str, value: str, source: str = "chat"):
-        entry = {"key": key, "value": value, "source": source, "timestamp": datetime.now().isoformat()}
+    # === PROJECTS (proyectos, ideas, creaciones) ===
+    def add_project(self, name: str, description: str = "", project_type: str = "",
+                    files: list = None, user: str = ""):
+        project = {
+            "name": name,
+            "description": description,
+            "type": project_type,
+            "files": files or [],
+            "user": user or self._data.get("current_user", ""),
+            "created": datetime.now().isoformat(),
+            "updated": datetime.now().isoformat(),
+            "status": "activo",
+        }
+        self._data["projects"].append(project)
+        self.save()
+        return project
+
+    def update_project(self, name: str, **kwargs):
+        for p in self._data["projects"]:
+            if p["name"].lower() == name.lower():
+                for k, v in kwargs.items():
+                    p[k] = v
+                p["updated"] = datetime.now().isoformat()
+                self.save()
+                return p
+        return None
+
+    def get_projects(self, user: str = None):
+        projects = self._data.get("projects", [])
+        if user:
+            projects = [p for p in projects if p.get("user") == user]
+        return projects
+
+    def find_project(self, query: str):
+        query_lower = query.lower()
+        for p in self._data["projects"]:
+            if query_lower in p["name"].lower() or query_lower in p.get("description", "").lower():
+                return p
+        return None
+
+    # === LEARNING (diario de Violeta)
+    def add_learning(self, observation: str, category: str = "general",
+                     about_user: bool = False, user: str = ""):
+        entry = {
+            "observation": observation,
+            "category": category,
+            "about_user": about_user,
+            "user": user or self._data.get("current_user", ""),
+            "timestamp": datetime.now().isoformat(),
+        }
+        self._data["learning"].append(entry)
+        self.save()
+        return entry
+
+    def get_learning(self, category: str = None, about_user: bool = None,
+                     user: str = None, limit: int = 20):
+        items = self._data.get("learning", [])
+        if category:
+            items = [i for i in items if i.get("category") == category]
+        if about_user is not None:
+            items = [i for i in items if i.get("about_user") == about_user]
+        if user:
+            items = [i for i in items if i.get("user") == user]
+        return items[-limit:]
+
+    # === PREFERENCES ===
+    def add_preference(self, key: str, value: str, user: str = ""):
+        entry = {
+            "key": key,
+            "value": value,
+            "user": user or self._data.get("current_user", ""),
+            "timestamp": datetime.now().isoformat(),
+        }
+        self._data["preferences"].append(entry)
+        self.save()
+        return entry
+
+    def get_preferences(self, user: str = None):
+        prefs = self._data.get("preferences", [])
+        if user:
+            prefs = [p for p in prefs if p.get("user") == user]
+        return prefs
+
+    def update_preference(self, key: str, value: str, user: str = ""):
+        user = user or self._data.get("current_user", "")
+        for p in self._data["preferences"]:
+            if p["key"] == key and p.get("user") == user:
+                p["value"] = value
+                p["timestamp"] = datetime.now().isoformat()
+                self.save()
+                return p
+        return self.add_preference(key, value, user)
+
+    # === FACTS ===
+    def add_fact(self, key: str, value: str, source: str = "chat", user: str = ""):
+        entry = {
+            "key": key,
+            "value": value,
+            "source": source,
+            "user": user or self._data.get("current_user", ""),
+            "timestamp": datetime.now().isoformat(),
+        }
         self._data["facts"].append(entry)
         self.save()
         return entry
 
-    def get_facts(self):
-        return self._data.get("facts", [])
+    def get_facts(self, user: str = None):
+        facts = self._data.get("facts", [])
+        if user:
+            facts = [f for f in facts if f.get("user") == user]
+        return facts
 
     def delete_fact(self, index: int):
         if 0 <= index < len(self._data["facts"]):
@@ -115,111 +294,212 @@ class Memory:
             return True
         return False
 
-    # --- DECISIONS ---
-    def add_decision(self, decision: str, reason: str = ""):
-        entry = {"decision": decision, "reason": reason, "timestamp": datetime.now().isoformat()}
-        self._data["decisions"].append(entry)
-        self.save()
-        return entry
-
-    # --- PREFERENCES ---
-    def add_preference(self, key: str, value: str):
-        entry = {"key": key, "value": value, "timestamp": datetime.now().isoformat()}
-        self._data["preferences"].append(entry)
-        self.save()
-        return entry
-
-    # --- SKILLS ---
-    def add_skill(self, name: str, description: str = ""):
-        entry = {"name": name, "description": description, "timestamp": datetime.now().isoformat()}
+    # === SKILLS ===
+    def add_skill(self, name: str, description: str = "", user: str = ""):
+        entry = {
+            "name": name,
+            "description": description,
+            "user": user or self._data.get("current_user", ""),
+            "timestamp": datetime.now().isoformat(),
+        }
         self._data["skills"].append(entry)
         self.save()
         return entry
 
-    # --- LEARNING (aprendizaje acumulativo) ---
-    def add_learning(self, topic: str, lesson: str, source: str = "oscar"):
-        entry = {"topic": topic, "lesson": lesson, "source": source, "timestamp": datetime.now().isoformat()}
-        self._data["learning"].append(entry)
+    def get_skills(self, user: str = None):
+        skills = self._data.get("skills", [])
+        if user:
+            skills = [s for s in skills if s.get("user") == user]
+        return skills
+
+    # === DAILY LOG (bitácora diaria de Violeta) ===
+    def add_daily_log(self, entry: str, category: str = "general"):
+        log = {
+            "entry": entry,
+            "category": category,
+            "timestamp": datetime.now().isoformat(),
+        }
+        self._data["daily_log"].append(log)
         self.save()
-        return entry
+        return log
 
-    # --- WORK CONTEXT ---
-    def update_work_context(self, **kwargs):
-        for key, value in kwargs.items():
-            if key in self._data["work_context"]:
-                self._data["work_context"][key] = value
-        self._data["work_context"]["last_date"] = datetime.now().isoformat()
-        self.save()
+    def get_daily_log(self, date: str = None, limit: int = 10):
+        logs = self._data.get("daily_log", [])
+        if date:
+            logs = [l for l in logs if l["timestamp"][:10] == date]
+        return logs[-limit:]
 
-    def get_work_context(self):
-        return self._data.get("work_context", {})
+    # === AUTO-DETECCIÓN ===
+    def extract_from_message(self, message: str, user: str = ""):
+        """Extrae información automáticamente de un mensaje del usuario."""
+        user = user or self._data.get("current_user", "")
+        extracted = {"projects": [], "facts": [], "preferences": [], "skills": []}
+        lower = message.lower()
 
-    # --- SEARCH ---
-    def search(self, query: str):
-        query_lower = query.lower()
-        results = []
-        for category, items in self._data.items():
-            if not isinstance(items, list):
-                continue
-            for item in items:
-                text = json.dumps(item, ensure_ascii=False).lower()
-                if query_lower in text:
-                    results.append({"category": category, **item})
-        return results
+        # Detectar archivos
+        import re
+        files = re.findall(r'[\w\-./]+\.(?:py|js|html|css|json|md|txt|png|jpg|blend|godot|unity)', message)
+        if files:
+            extracted["facts"].append(("archivos_mencionados", str(files)))
 
-    # --- CONTEXT STRING (para el system prompt) ---
+        # Detectar proyectos
+        project_words = ["proyecto", "juego", "app", "aplicación", "web", "página",
+                        "programa", "script", "herramienta", "sistema", "robot"]
+        for word in project_words:
+            if word in lower:
+                # Extraer contexto alrededor de la palabra
+                idx = lower.find(word)
+                start = max(0, idx - 30)
+                end = min(len(message), idx + 50)
+                context = message[start:end].strip()
+                extracted["projects"].append(context)
+                break
+
+        # Detectar preferencias de trabajo
+        work_words = ["prefiero", "me gusta", "odio", "siempre", "nunca",
+                     "cuando", "antes", "después", "mejor", "peor"]
+        for word in work_words:
+            if word in lower:
+                idx = lower.find(word)
+                start = max(0, idx - 20)
+                end = min(len(message), idx + 80)
+                pref = message[start:end].strip()
+                extracted["preferences"].append(pref)
+                break
+
+        # Detectar habilidades
+        skill_words = ["sé hacer", "conozco", "domino", "uso mucho",
+                      "trabajo con", "programo en", "diseño en"]
+        for word in skill_words:
+            if word in lower:
+                idx = lower.find(word)
+                start = max(0, idx - 10)
+                end = min(len(message), idx + 60)
+                skill = message[start:end].strip()
+                extracted["skills"].append(skill)
+                break
+
+        return extracted
+
+    # === CONTEXT STRING (para system prompt) ===
     def to_context_string(self):
         lines = []
-
+        user = self._data.get("current_user", "")
         identity = self._data.get("identity", {})
-        if identity:
-            lines.append("IDENTIDAD CONOCIDA:")
-            lines.append(f"  - Mi nombre: {identity.get('name', 'Violeta')}")
-            lines.append(f"  - Mi usuario: {identity.get('user_name', 'Oscar')} ({identity.get('user_alias', 'hermano')})")
-            lines.append(f"  - Proyecto: {identity.get('project', 'Escarlatia')}")
 
-        work = self._data.get("work_context", {})
-        if work.get("current_project") or work.get("last_task"):
-            lines.append("CONTEXTO DE TRABAJO ACTUAL:")
-            if work.get("current_project"):
-                lines.append(f"  - Proyecto actual: {work['current_project']}")
-            if work.get("last_task"):
-                lines.append(f"  - Ultima tarea: {work['last_task']}")
-            if work.get("last_date"):
-                lines.append(f"  - Ultima vez: {work['last_date'][:10]}")
+        if self.needs_user_name():
+            lines.append("ESTADO: Primera vez que interactúas con un usuario. Debes preguntarle su nombre.")
+            return "\n".join(lines)
 
-        episodes = self._data.get("episodes", [])[-5:]
+        if user:
+            lines.append(f"USUARIO ACTUAL: {user}")
+            profile = self._data["users"].get(user, {})
+            if profile.get("communication_style"):
+                lines.append(f"  - Estilo de comunicación: {profile['communication_style']}")
+            if profile.get("work_style"):
+                lines.append(f"  - Estilo de trabajo: {profile['work_style']}")
+            if profile.get("session_count", 0) > 1:
+                lines.append(f"  - Sesiones anteriores: {profile['session_count']}")
+            if profile.get("notes"):
+                lines.append(f"  - Notas sobre el usuario:")
+                for note in profile["notes"][-3:]:
+                    lines.append(f"    · {note['note']}")
+
+        episodes = self.get_recent_episodes(5, user)
         if episodes:
-            lines.append("ULTIMAS SESIONES:")
+            lines.append("\nÚLTIMAS SESIONES:")
             for ep in episodes:
-                lines.append(f"  - [{ep.get('timestamp', '')[:10]}] {ep['summary'][:120]}")
+                lines.append(f"  [{ep.get('timestamp', '')[:10]}] {ep['summary'][:150]}")
 
-        facts = self._data.get("facts", [])[-15:]
-        if facts:
-            lines.append("HECHOS CONOCIDOS:")
-            for f in facts:
-                lines.append(f"  - {f['key']}: {f['value']}")
+        projects = self.get_projects(user)
+        if projects:
+            lines.append("\nPROYECTOS CONOCIDOS:")
+            for p in projects[-5:]:
+                lines.append(f"  · {p['name']}: {p.get('description', 'Sin descripción')[:100]}")
 
-        prefs = self._data.get("preferences", [])[-10:]
+        prefs = self.get_preferences(user)
         if prefs:
-            lines.append("PREFERENCIAS DEL USUARIO:")
-            for p in prefs:
-                lines.append(f"  - {p['key']}: {p['value']}")
+            lines.append("\nPREFERENCIAS DEL USUARIO:")
+            for p in prefs[-8:]:
+                lines.append(f"  · {p['key']}: {p['value']}")
 
-        learnings = self._data.get("learning", [])[-10:]
+        learnings = self.get_learning(user=user, limit=10)
         if learnings:
-            lines.append("APRENDIZAJE:")
+            lines.append("\nMI DIARIO (observaciones propias):")
             for l in learnings:
-                lines.append(f"  - {l['topic']}: {l['lesson']}")
+                lines.append(f"  · [{l.get('category', '')}] {l['observation'][:120]}")
 
-        skills = self._data.get("skills", [])[-10:]
+        facts = self.get_facts(user)
+        if facts:
+            lines.append("\nHECHOS CONOCIDOS:")
+            for f in facts[-10:]:
+                lines.append(f"  · {f['key']}: {f['value']}")
+
+        skills = self.get_skills(user)
         if skills:
-            lines.append("HABILIDADES:")
-            for s in skills:
-                lines.append(f"  - {s['name']}: {s['description']}")
+            lines.append("\nHABILIDADES DEL USUARIO:")
+            for s in skills[-8:]:
+                lines.append(f"  · {s['name']}: {s.get('description', '')[:80]}")
 
-        return "\n".join(lines) if lines else "Sin memoria registrada aun. Esta es nuestra primera sesion."
+        return "\n".join(lines) if lines else "Sin memoria registrada aún. Esta es nuestra primera sesión."
 
-    # --- GET ALL (para API) ---
+    # === GET ALL (para API) ===
     def get_all(self):
         return self._data.copy()
+
+    # === DELETE OPERATIONS (para controles UI) ===
+    def delete_episode(self, index: int):
+        eps = self._data.get("episodes", [])
+        if 0 <= index < len(eps):
+            eps.pop(index)
+            self.save()
+            return True
+        return False
+
+    def delete_project(self, index: int):
+        projects = self._data.get("projects", [])
+        if 0 <= index < len(projects):
+            projects.pop(index)
+            self.save()
+            return True
+        return False
+
+    def delete_learning(self, index: int):
+        learnings = self._data.get("learning", [])
+        if 0 <= index < len(learnings):
+            learnings.pop(index)
+            self.save()
+            return True
+        return False
+
+    def delete_preference(self, index: int):
+        prefs = self._data.get("preferences", [])
+        if 0 <= index < len(prefs):
+            prefs.pop(index)
+            self.save()
+            return True
+        return False
+
+    def delete_fact(self, index: int):
+        facts = self._data.get("facts", [])
+        if 0 <= index < len(facts):
+            facts.pop(index)
+            self.save()
+            return True
+        return False
+
+    def delete_skill(self, index: int):
+        skills = self._data.get("skills", [])
+        if 0 <= index < len(skills):
+            skills.pop(index)
+            self.save()
+            return True
+        return False
+
+    def delete_daily_log(self, index: int):
+        logs = self._data.get("daily_log", [])
+        if 0 <= index < len(logs):
+            logs.pop(index)
+            self.save()
+            return True
+        return False

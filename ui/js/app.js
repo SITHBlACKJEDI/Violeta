@@ -19,15 +19,20 @@ let sessions = [];
 let isProcessing = false;
 let renamingSessionId = null;
 let deletingSessionId = null;
+let memoryTab = 'all';
 
 const BACKEND_MODELS = {
     ollama_local: ['dolphin-llama3:latest', 'ornith:latest', 'carstenuhlig/omnicoder-9b:latest'],
     ollama_cloud: ['deepseek-v4-flash:cloud', 'deepseek-v3.2:cloud', 'deepseek-v4-pro:cloud', 'minimax-m2.5:cloud', 'glm-5.2:cloud', 'qwen3-coder:480b-cloud', 'mistral-large-3:675b-cloud', 'gemma4:31b-cloud', 'gemini-3-flash-preview:cloud', 'devstral-2:123b-cloud', 'kimi-k2.6:cloud', 'qwen3.5:397b-cloud'],
-    llamacpp: ['local-model'],
+    llamacpp: ['qwen3.6-35b-a3b'],
 };
 
 // --- INIT ---
 async function init() {
+    const needsName = await checkUserSetup();
+    if (needsName) {
+        showNameModal();
+    }
     await loadSessions();
     await loadMemory();
     await loadPersonality();
@@ -36,6 +41,42 @@ async function init() {
     checkHealth();
     setupResizers();
 }
+
+async function checkUserSetup() {
+    try {
+        const resp = await fetch('/api/user/setup');
+        const data = await resp.json();
+        return data.needs_name;
+    } catch (e) {
+        return false;
+    }
+}
+
+function showNameModal() {
+    const modal = document.getElementById('name-modal');
+    modal.classList.add('active');
+    document.getElementById('name-input').focus();
+}
+
+document.getElementById('btn-confirm-name').addEventListener('click', async () => {
+    const name = document.getElementById('name-input').value.trim();
+    if (!name) return;
+    try {
+        await fetch('/api/user/setup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name }),
+        });
+        document.getElementById('name-modal').classList.remove('active');
+        await loadGreeting();
+    } catch (e) {
+        console.error('Error setting user name:', e);
+    }
+});
+
+document.getElementById('name-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('btn-confirm-name').click();
+});
 
 async function loadGreeting() {
     try {
@@ -87,26 +128,22 @@ function renderSessions() {
             </div>
         `;
 
-        // Click to switch
         div.addEventListener('click', (e) => {
             if (e.target.closest('.session-actions')) return;
             switchToSession(s.id);
         });
 
-        // Double click to rename
         const nameEl = div.querySelector('.session-name');
         nameEl.addEventListener('dblclick', (e) => {
             e.stopPropagation();
             startRename(s.id, nameEl);
         });
 
-        // Rename button
         div.querySelector('.btn-rename-session').addEventListener('click', (e) => {
             e.stopPropagation();
             startRename(s.id, nameEl);
         });
 
-        // Delete button
         div.querySelector('.btn-delete-session').addEventListener('click', (e) => {
             e.stopPropagation();
             showDeleteModal(s.id);
@@ -117,7 +154,6 @@ function renderSessions() {
 }
 
 async function switchToSession(sessionId) {
-    // End current session before switching
     if (currentSession && currentSession.id !== sessionId) {
         try { await fetch('/api/session/end', { method: 'POST' }); } catch (e) {}
     }
@@ -186,7 +222,6 @@ function startRename(sessionId, nameEl) {
     });
 }
 
-// --- DELETE MODAL ---
 function showDeleteModal(sessionId) {
     deletingSessionId = sessionId;
     document.getElementById('delete-modal').classList.add('active');
@@ -225,7 +260,6 @@ document.getElementById('btn-close-delete').addEventListener('click', () => {
 function renderMessages(messages) {
     chatMessages.innerHTML = '';
     if (messages.length === 0) {
-        // Load greeting instead of static welcome
         loadGreeting();
         return;
     }
@@ -300,12 +334,13 @@ async function sendMessage() {
             const data = await resp.json();
             addMessage('assistant', data.content);
 
-            // Update session in local list
             if (currentSession) {
                 currentSession.messages = currentSession.messages || [];
                 currentSession.messages.push({ role: 'user', content: message });
                 currentSession.messages.push({ role: 'assistant', content: data.content });
             }
+
+            loadMemory();
         }
     } catch (e) {
         removeTypingIndicator();
@@ -355,67 +390,97 @@ async function loadMemory() {
 
 function renderMemory(data) {
     memoryList.innerHTML = '';
-    const allItems = [];
 
-    // Episodes (most recent first)
-    const episodes = (data.episodes || []).slice(-5).reverse();
-    episodes.forEach((item, i) => {
-        allItems.push({ category: 'episodes', index: i, key: item.timestamp?.substring(0,10) || '?', value: item.summary || '' });
+    const tabs = document.createElement('div');
+    tabs.className = 'memory-tabs';
+    tabs.innerHTML = `
+        <button class="mem-tab ${memoryTab === 'all' ? 'active' : ''}" data-tab="all">Todo</button>
+        <button class="mem-tab ${memoryTab === 'episodes' ? 'active' : ''}" data-tab="episodes">Sesiones</button>
+        <button class="mem-tab ${memoryTab === 'projects' ? 'active' : ''}" data-tab="projects">Proyectos</button>
+        <button class="mem-tab ${memoryTab === 'learning' ? 'active' : ''}" data-tab="learning">Diario</button>
+        <button class="mem-tab ${memoryTab === 'preferences' ? 'active' : ''}" data-tab="preferences">Prefs</button>
+    `;
+    memoryList.appendChild(tabs);
+
+    tabs.querySelectorAll('.mem-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            memoryTab = tab.dataset.tab;
+            renderMemory(data);
+        });
     });
 
-    // Facts
-    (data.facts || []).forEach((item, i) => {
-        allItems.push({ category: 'facts', index: i, key: item.key || '', value: item.value || '' });
-    });
+    const content = document.createElement('div');
+    content.className = 'memory-content';
 
-    // Work context
-    const work = data.work_context || {};
-    if (work.current_project) {
-        allItems.push({ category: 'work', index: 0, key: 'Proyecto', value: work.current_project });
+    const items = [];
+
+    if (memoryTab === 'all' || memoryTab === 'episodes') {
+        const episodes = (data.episodes || []).slice(-5).reverse();
+        episodes.forEach((item, i) => {
+            items.push({ category: 'episodes', index: i, key: item.timestamp?.substring(0, 10) || '?', value: item.summary || '', apiCategory: 'episode' });
+        });
     }
-    if (work.last_task) {
-        allItems.push({ category: 'work', index: 1, key: 'Ultima tarea', value: work.last_task });
+
+    if (memoryTab === 'all' || memoryTab === 'projects') {
+        const projects = (data.projects || []).slice(-5);
+        projects.forEach((item, i) => {
+            items.push({ category: 'projects', index: i, key: item.name || '', value: item.description || 'Sin descripción', apiCategory: 'project' });
+        });
     }
 
-    // Learning
-    const learnings = (data.learning || []).slice(-5);
-    learnings.forEach((item, i) => {
-        allItems.push({ category: 'learning', index: i, key: item.topic || '', value: item.lesson || '' });
-    });
+    if (memoryTab === 'all' || memoryTab === 'learning') {
+        const learnings = (data.learning || []).slice(-5);
+        learnings.forEach((item, i) => {
+            items.push({ category: 'learning', index: i, key: item.category || 'general', value: item.observation || '', apiCategory: 'learning' });
+        });
+    }
 
-    // Preferences
-    (data.preferences || []).forEach((item, i) => {
-        allItems.push({ category: 'preferences', index: i, key: item.key || '', value: item.value || '' });
-    });
+    if (memoryTab === 'all' || memoryTab === 'preferences') {
+        (data.preferences || []).slice(-5).forEach((item, i) => {
+            items.push({ category: 'preferences', index: i, key: item.key || '', value: item.value || '', apiCategory: 'preference' });
+        });
+    }
 
-    // Skills
-    (data.skills || []).forEach((item, i) => {
-        allItems.push({ category: 'skills', index: i, key: item.name || '', value: item.description || '' });
-    });
+    if (memoryTab === 'all') {
+        const facts = (data.facts || []).slice(-5);
+        facts.forEach((item, i) => {
+            items.push({ category: 'facts', index: i, key: item.key || '', value: item.value || '', apiCategory: 'fact' });
+        });
+    }
 
-    if (allItems.length === 0) {
-        memoryList.innerHTML = '<div class="memory-empty">Sin memoria registrada aun.</div>';
+    if (items.length === 0) {
+        content.innerHTML = '<div class="memory-empty">Sin registros. Chatea conmigo para que aprenda cosas nuevas.</div>';
+        memoryList.appendChild(content);
         return;
     }
 
-    allItems.forEach(item => {
+    const catColors = {
+        episodes: '#05d9e8', projects: '#f5f532', learning: '#01ff70',
+        facts: '#ff2a6d', preferences: '#d300c5', skills: '#ff6b35', daily_log: '#7a7a9a'
+    };
+
+    items.forEach(item => {
         const div = document.createElement('div');
         div.className = 'memory-item';
-        const catColors = { episodes: '#05d9e8', facts: '#ff2a6d', work: '#f5f532', learning: '#01ff70', preferences: '#d300c5', skills: '#ff6b35' };
         const color = catColors[item.category] || '#7a7a9a';
         div.innerHTML = `
             <span class="mem-key" style="color:${color}">${escapeHtml(item.key.substring(0, 18))}</span>
-            <span class="mem-value">${escapeHtml(item.value.substring(0, 50))}</span>
-            ${item.category === 'facts' ? `<button class="mem-delete" data-idx="${item.index}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>` : ''}
+            <span class="mem-value">${escapeHtml(item.value.substring(0, 60))}</span>
+            <button class="mem-delete" data-cat="${item.apiCategory}" data-idx="${item.index}" title="Eliminar">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
         `;
-        memoryList.appendChild(div);
+        content.appendChild(div);
     });
 
-    memoryList.querySelectorAll('.mem-delete').forEach(btn => {
+    memoryList.appendChild(content);
+
+    content.querySelectorAll('.mem-delete').forEach(btn => {
         btn.addEventListener('click', async () => {
+            const cat = btn.dataset.cat;
             const idx = btn.dataset.idx;
             try {
-                await fetch(`/api/memory/fact/${idx}`, { method: 'DELETE' });
+                await fetch(`/api/memory/${cat}/${idx}`, { method: 'DELETE' });
                 loadMemory();
             } catch (e) {
                 console.error('Error deleting memory:', e);

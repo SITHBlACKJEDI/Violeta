@@ -1,68 +1,50 @@
-from .personality import Personality
-from .prompts import SYSTEM_PROMPT
-from .router import ModelRouter
+"""Violeta Agent - IA que aprende y recuerda por sí misma."""
+
 from .memory import Memory
 from .sessions import SessionManager
+from .personality import Personality
+from .router import ModelRouter
+from .prompts import SYSTEM_PROMPT
 
 
 class VioletaAgent:
     def __init__(self):
-        self.personality = Personality()
-        self.router = ModelRouter()
         self.memory = Memory()
         self.sessions = SessionManager()
+        self.personality = Personality()
+        self.router = ModelRouter()
         self.current_session = None
 
-    def start_new_session(self, name: str = None):
-        self.current_session = self.sessions.create(name)
+    def start_session(self, session_id: str = None):
+        if session_id:
+            self.current_session = self.sessions.get(session_id)
+        else:
+            sessions = self.sessions.list_all()
+            if sessions:
+                self.current_session = sessions[0]
+            else:
+                self.current_session = self.sessions.create("Nueva sesión")
+
+        if self.memory.get_user_name():
+            self.memory.increment_user_sessions(self.memory.get_user_name())
+
         return self.current_session
 
-    def get_session(self, session_id: str):
-        self.current_session = self.sessions.get(session_id)
-        return self.current_session
-
-    def get_greeting(self) -> str:
-        """Genera saludo contextual basado en memoria."""
-        episodes = self.memory.get_recent_episodes(3)
-        work = self.memory.get_work_context()
-        identity = self.memory.get_identity()
-        user_name = identity.get("user_name", "Oscar")
-        alias = identity.get("user_alias", "hermano")
-
-        if not episodes:
-            return f"Hola {alias}, soy Violeta. Es la primera vez que nos vemos. Encantada de conocerte. En que te puedo ayudar?"
-
-        last_episode = episodes[-1]
-        last_date = last_episode.get("timestamp", "")[:10]
-        last_summary = last_episode.get("summary", "")
-
-        greeting = f"Buenos dias {alias}. Soy Violeta, tu asistente. "
-
-        if work.get("current_project"):
-            greeting += f"Recuerdo que estabamos trabajando en {work['current_project']}. "
-
-        if last_summary:
-            greeting += f"La ultima vez ({last_date}) {last_summary[:200]}. "
-
-        greeting += "En que seguimos hoy?"
-        return greeting
-
-    def chat(self, user_message: str, temperature: float = 0.7) -> dict:
+    def chat(self, user_message: str) -> dict:
         if not self.current_session:
-            self.start_new_session()
+            self.start_session()
 
         self.sessions.add_message(
             self.current_session["id"], "user", user_message
         )
 
-        context = self._build_context()
-        result = self.router.generate(
-            prompt=user_message,
-            system=context,
-            temperature=temperature,
-        )
+        user = self.memory.get_user_name()
+        self.memory.extract_from_message(user_message, user)
 
-        if result["success"]:
+        system = self._build_context()
+        result = self.router.generate(user_message, system)
+
+        if result.get("success"):
             self.sessions.add_message(
                 self.current_session["id"],
                 "assistant",
@@ -73,8 +55,52 @@ class VioletaAgent:
 
         return result
 
+    def get_greeting(self) -> dict:
+        if self.memory.needs_user_name():
+            return {
+                "success": True,
+                "content": "Hola. Soy Violeta, tu asistente de inteligencia autoprogramable. Antes de empezar, ¿cuál es tu nombre?",
+                "backend_used": "local",
+                "model_used": "builtin",
+            }
+
+        user = self.memory.get_user_name()
+        profile = self.memory.get_user_profile(user) or {}
+        recent = self.memory.get_recent_episodes(3, user)
+        projects = self.memory.get_projects(user)
+        daily = self.memory.get_daily_log(limit=3)
+
+        parts = []
+
+        session_count = profile.get("session_count", 0)
+        if session_count <= 1:
+            parts.append(f"Hola {user}, soy Violeta. Es la primera vez que工作amos juntos.")
+        elif session_count <= 5:
+            parts.append(f"Hola {user}, soy Violeta. Ya hemos trabajado {session_count} veces juntos.")
+        else:
+            parts.append(f"Hola {user}, soy Violeta. Llevamos {session_count} sesiones juntos, me alegra verte de nuevo.")
+
+        if recent:
+            last = recent[-1]
+            parts.append(f"La última vez ({last.get('timestamp', '')[:10]}): {last['summary'][:120]}")
+
+        if projects:
+            active = [p for p in projects if p.get("status") == "activo"]
+            if active:
+                names = ", ".join(p["name"] for p in active[-3:])
+                parts.append(f"Tus proyectos activos: {names}")
+
+        if daily:
+            parts.append(f"Notas recientes: {daily[-1]['entry'][:100]}")
+
+        return {
+            "success": True,
+            "content": " ".join(parts) if parts else f"Hola {user}, soy Violeta. ¿En qué trabajamos hoy?",
+            "backend_used": "local",
+            "model_used": "builtin",
+        }
+
     def end_session(self):
-        """Guarda resumen episodico cuando termina una sesion."""
         if not self.current_session:
             return
 
@@ -82,53 +108,74 @@ class VioletaAgent:
         if len(messages) < 2:
             return
 
+        user = self.memory.get_user_name()
         user_msgs = [m["content"] for m in messages if m["role"] == "user"]
-        assistant_msgs = [m["content"] for m in messages if m["role"] == "assistant"]
 
-        summary_parts = []
-        if user_msgs:
-            summary_parts.append("Tema principal: " + user_msgs[0][:100])
-        if len(user_msgs) > 1:
-            summary_parts.append(f"Se discutieron {len(user_msgs)} mensajes del usuario")
-
-        topics = []
-        for msg in user_msgs[-5:]:
-            lower = msg.lower()
-            if any(w in lower for w in ["programa", "codigo", "funcion", "archivo", "python", "javascript"]):
-                topics.append("programacion")
-            elif any(w in lower for w in ["recuerda", "memoria", "guarda", "acuerdate"]):
-                topics.append("memoria")
-            elif any(w in lower for w in ["diseña", "diseno", "css", "html", "ui", "avatar"]):
-                topics.append("diseno")
-            elif any(w in lower for w in ["instala", "configura", "setup"]):
-                topics.append("configuracion")
-
-        summary = ". ".join(summary_parts) if summary_parts else "Conversacion general"
-        if topics:
-            summary += f" (Topics: {', '.join(set(topics))})"
+        summary = self._generate_summary(user_msgs)
 
         files = []
-        for msg in assistant_msgs[-5:]:
-            if " archivo " in msg.lower() or "creado" in msg.lower():
-                words = msg.split()
-                for i, w in enumerate(words):
-                    if any(ext in w for ext in [".py", ".js", ".html", ".css", ".json"]):
-                        files.append(w)
+        projects_mentioned = []
+        for msg in user_msgs:
+            extracted = self.memory.extract_from_message(msg, user)
+            for f in extracted.get("facts", []):
+                if f[0] == "archivos_mencionados":
+                    files.extend(eval(f[1]) if isinstance(f[1], str) else f[1])
+            projects_mentioned.extend(extracted.get("projects", []))
 
         self.memory.add_episode(
             summary=summary,
-            context=f"Sesion con {len(messages)} mensajes",
+            user=user,
+            context=f"Sesión con {len(messages)} mensajes",
             session_id=self.current_session["id"],
             files_touched=files,
+            projects_mentioned=projects_mentioned,
         )
 
-        if user_msgs:
-            last_topic = user_msgs[-1][:200]
-            self.memory.update_work_context(
-                last_task=last_topic,
-            )
+        if projects_mentioned:
+            for p_name in projects_mentioned[:3]:
+                existing = self.memory.find_project(p_name)
+                if not existing:
+                    self.memory.add_project(
+                        name=p_name[:50],
+                        description=p_name,
+                        user=user,
+                    )
+
+        self.memory.add_daily_log(
+            f"Sesión finalizada: {summary[:100]}",
+            category="sesion",
+        )
 
         self.current_session = None
+
+    def _generate_summary(self, user_msgs: list) -> str:
+        if not user_msgs:
+            return "Conversación vacía"
+
+        first_msg = user_msgs[0][:100]
+        topics = []
+        for msg in user_msgs[-5:]:
+            lower = msg.lower()
+            if any(w in lower for w in ["programa", "código", "función", "python", "javascript"]):
+                topics.append("programación")
+            elif any(w in lower for w in ["recuerda", "memoria", "guarda"]):
+                topics.append("memoria")
+            elif any(w in lower for w in ["diseña", "diseño", "css", "html", "ui", "avatar"]):
+                topics.append("diseño")
+            elif any(w in lower for w in ["instala", "configura", "setup"]):
+                topics.append("configuración")
+            elif any(w in lower for w in ["juego", "blender", "unity", "godot"]):
+                topics.append("juego")
+            elif any(w in lower for w in ["idea", "proyecto", "plan"]):
+                topics.append("planificación")
+
+        summary = f"Tema: {first_msg}"
+        if len(user_msgs) > 1:
+            summary += f". {len(user_msgs)} mensajes"
+        if topics:
+            summary += f" ({', '.join(set(topics))})"
+
+        return summary
 
     def _build_context(self) -> str:
         personality_text = SYSTEM_PROMPT
@@ -161,6 +208,8 @@ class VioletaAgent:
             "session_id": self.current_session["id"] if self.current_session else None,
             "message_count": len(self.current_session.get("messages", [])) if self.current_session else 0,
             "episodes_count": len(self.memory.get_all_episodes()),
+            "user": self.memory.get_user_name(),
+            "projects_count": len(self.memory.get_projects()),
         }
 
     def __repr__(self):
