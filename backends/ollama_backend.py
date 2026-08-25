@@ -34,9 +34,12 @@ class OllamaBackend:
             resp = requests.post(url, json=payload, timeout=120)
             resp.raise_for_status()
             data = resp.json()
+            content = data.get("response", "")
+            if isinstance(content, str):
+                content = content.encode('utf-8', errors='ignore').decode('utf-8')
             return {
                 "success": True,
-                "content": data.get("response", ""),
+                "content": content,
                 "model_used": self.model,
                 "backend_used": f"ollama_cloud" if self.cloud else "ollama_local",
                 "total_duration_ms": data.get("total_duration", 0) // 1_000_000,
