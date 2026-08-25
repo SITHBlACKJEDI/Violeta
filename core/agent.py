@@ -30,7 +30,7 @@ class VioletaAgent:
 
         return self.current_session
 
-    def chat(self, user_message: str) -> dict:
+    def chat(self, user_message: str, temperature: float = 0.7) -> dict:
         if not self.current_session:
             self.start_session()
 
@@ -42,7 +42,7 @@ class VioletaAgent:
         self.memory.extract_from_message(user_message, user)
 
         system = self._build_context()
-        result = self.router.generate(user_message, system)
+        result = self.router.generate(user_message, system, temperature)
 
         if result.get("success"):
             self.sessions.add_message(
