@@ -247,3 +247,4 @@ async def health():
 
 app.mount("/css", StaticFiles(directory="ui/css"), name="css")
 app.mount("/js", StaticFiles(directory="ui/js"), name="js")
+app.mount("/assets", StaticFiles(directory="ui/assets"), name="assets")
