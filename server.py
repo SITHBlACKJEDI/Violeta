@@ -10,7 +10,7 @@ from core.filesystem import (
 )
 from core.shell import run_command
 from core.agent_mode import (
-    load_agent_state, save_agent_state,
+    load_agent_state, save_agent_state, append_history_entry,
     build_tools_block, parse_agent_response, execute_step,
     step_to_human, result_to_human, AGENT_TOOLS,
 )
@@ -118,6 +118,8 @@ class AgentRunRequest(BaseModel):
     model: Optional[str] = None
     max_steps: Optional[int] = 12
     auto_confirm: Optional[bool] = False  # True = ejecutar todo sin pedir OK por paso (PELIGROSO)
+    history: Optional[list] = None        # historial previo, al reanudar tras una pausa
+    approved_step: Optional[dict] = None  # step que el usuario acaba de aprobar
 
 
 class SessionCreateRequest(BaseModel):
@@ -731,15 +733,8 @@ async def agent_plan(req: AgentPlanRequest):
         if tool_def and tool_def["requires_confirm"]:
             requires_confirm.append(i)
 
-    # Guardar en historial
-    state.setdefault("history", []).append({
-        "instruction": req.instruction,
-        "plan": plan.get("plan"),
-        "cwd": cwd,
-        "timestamp": __import__("datetime").datetime.now().isoformat(),
-    })
-    state["history"] = state["history"][-50:]
-    save_agent_state(state)
+    # Guardar en historial recargando el estado (no pisar lo que otros escribieron).
+    append_history_entry(req.instruction, cwd, plan=plan.get("plan"))
 
     return {
         "success": True,
@@ -819,22 +814,24 @@ async def agent_run(req: AgentRunRequest):
         backend=req.backend,
         model=req.model,
         on_step=on_step,
+        auto_confirm=bool(req.auto_confirm),
+        history=req.history,
+        approved_step=req.approved_step,
     )
 
-    # Persistir en historial
-    state.setdefault("history", []).append({
-        "instruction": req.instruction,
-        "cwd": cwd,
-        "steps": len(steps_done),
-        "timestamp": __import__("datetime").datetime.now().isoformat(),
-    })
-    state["history"] = state["history"][-50:]
-    save_agent_state(state)
+    # Persistir en historial recargando el estado (el loop escribió agent_memory).
+    append_history_entry(req.instruction, cwd, steps=len(steps_done))
 
     return {
         "success": result.get("success", False),
+        "status": result.get("status", "done"),
         "final_answer": result.get("final_answer"),
-        "history": steps_done,
+        # Si status == "needs_confirm", la UI muestra pending_step, pide OK, y
+        # vuelve a llamar con {history: agent_history, approved_step: pending_step}.
+        "pending_step": result.get("pending_step"),
+        "plan": result.get("plan"),
+        "history": steps_done,                       # para pintar en la UI
+        "agent_history": result.get("history", []),  # para reanudar el loop
         "steps_executed": len(steps_done),
         "error": result.get("error"),
         "backend_used": result.get("backend_used"),

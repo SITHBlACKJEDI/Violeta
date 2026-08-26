@@ -762,8 +762,10 @@ async function loadPersonality() {
         document.getElementById('cfg-profession').value = base.profession || '';
         document.getElementById('cfg-backstory').value = base.backstory || '';
         document.getElementById('cfg-tone').value = base.tone || '';
-        document.getElementById('cfg-traits').value = (base.traits || []).join(', ');
-        document.getElementById('cfg-values').value = (base.values || []).join(', ');
+        // traits/values pueden venir como array o como string con comas (personality.json).
+        const asList = (v) => (Array.isArray(v) ? v.join(', ') : String(v || ''));
+        document.getElementById('cfg-traits').value = asList(base.traits);
+        document.getElementById('cfg-values').value = asList(base.values);
         renderEvolutionList(data.evolution || []);
     } catch (e) { console.error(e); }
 }
@@ -1098,24 +1100,11 @@ async function setAgentCwd(path) {
 // El backend itera: el modelo planifica 1-3 steps, ejecuta el primero, ve el resultado,
 // y decide el siguiente. Como Claude Code. La UI solo muestra el progreso.
 
-async function runAgentInstruction(instruction) {
-    agentHistory.push(instruction);
-    agentHistIdx = agentHistory.length;
-    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
+// Máximo de pausas por confirmación en una misma instrucción (freno anti-bucle).
+const MAX_CONFIRM_LEGS = 20;
 
-    // Pedir confirmación si la instrucción parece destructiva (heurística simple)
-    const looksDestructive = /\b(borra|elimina|rm|delete|format|reset|sobrescribe|reemplaza|instala|install|deploy|push|reset)\b/i.test(instruction);
-    let autoConfirm = false;
-    if (looksDestructive) {
-        cliPrint('⚠ Tarea posiblemente destructiva detectada. Te pediré OK antes de cada paso.', 'cli-warn');
-        autoConfirm = false;
-    } else {
-        // Modo normal: pide OK una vez al inicio si hay acciones destructivas en el primer plan
-        autoConfirm = false;  // siempre pedimos, es más seguro
-    }
-
-    // Llamar al endpoint iterativo
-    cliPrint('⏳ Violeta está trabajando...', 'cli-dim');
+async function callAgentRun(instruction, history, approvedStep) {
+    const waiting = cliPrint('⏳ Violeta está trabajando...', 'cli-dim');
     try {
         const resp = await fetch('/api/agent/run', {
             method: 'POST',
@@ -1126,45 +1115,93 @@ async function runAgentInstruction(instruction) {
                 backend: backendSelect.value,
                 model: modelSelect.value,
                 max_steps: 15,
-                auto_confirm: autoConfirm,
+                auto_confirm: false,   // el permiso se pide por paso, aquí abajo
+                history: history || null,
+                approved_step: approvedStep || null,
             }),
         });
-        const data = await resp.json();
+        return await resp.json();
+    } finally {
+        waiting?.remove();
+    }
+}
 
-        // Quitar el "⏳ Violeta está trabajando..."
-        const pending = cliOutput.querySelector('.cli-line.cli-dim:last-child');
-        if (pending && pending.textContent.includes('trabajando')) pending.remove();
-
-        if (!data.success && data.error) {
-            cliPrint(`❌ ${data.error}`, 'cli-err');
-            return;
+function renderAgentSteps(data) {
+    if (!data.history || data.history.length === 0) return;
+    cliPrint(`📋 ${data.history.length} paso(s) ejecutado(s):`, 'cli-warn');
+    data.history.forEach((h, i) => {
+        const ok = h.success ? '✓' : '✗';
+        cliPrintHtml(`<span class="cli-out">${ok} [${i + 1}] ${escapeHtml(h.human)}</span>`);
+        cliPrintHtml(`<span class="cli-dim">   → ${escapeHtml(h.result_human || h.error || '')}</span>`);
+        if (h.action === 'shell_run' && h.args?.command) {
+            cliPrintHtml(`<button class="agent-copy-btn" data-cmd="${escapeHtml(h.args.command)}">📋 copiar: ${escapeHtml(h.args.command)}</button>`);
         }
+    });
+    cliOutput.querySelectorAll('.agent-copy-btn').forEach(btn => {
+        btn.onclick = () => copyToClipboard(btn.dataset.cmd);
+    });
+}
 
-        // Mostrar historial paso a paso
-        if (data.history && data.history.length > 0) {
-            cliPrint(`\n📋 ${data.steps_executed} paso(s) ejecutado(s):`, 'cli-warn');
-            data.history.forEach((h, i) => {
-                const ok = h.success ? '✓' : '✗';
-                const cls = h.success ? 'cli-ok' : 'cli-err';
-                cliPrintHtml(`<span class="cli-out">${ok} [${i + 1}] ${escapeHtml(h.human)}</span>`);
-                cliPrintHtml(`<span class="cli-dim">   → ${escapeHtml(h.result_human || h.error || '')}</span>`);
-                // Botón copiar comando si fue shell_run
-                if (h.action === 'shell_run' && h.args?.command) {
-                    cliPrintHtml(`<button class="agent-copy-btn" data-cmd="${escapeHtml(h.args.command)}">📋 copiar: ${escapeHtml(h.args.command)}</button>`);
-                }
-            });
+// Muestra QUÉ va a pasar antes de pedir el OK. Apruebas el cambio, no el permiso.
+function previewPendingStep(step) {
+    const a = step.args || {};
+    if (step.action === 'fs_write') {
+        const lines = String(a.content ?? '').split('\n');
+        const shown = lines.slice(0, 20).join('\n');
+        const more = lines.length > 20 ? `\n… (+${lines.length - 20} líneas)` : '';
+        cliPrintHtml(`<span class="cli-dim">Contenido que escribirá en ${escapeHtml(a.path || '?')}:</span>`);
+        cliPrintHtml(`<pre class="agent-preview">${escapeHtml(shown + more)}</pre>`);
+    } else if (step.action === 'fs_edit') {
+        cliPrintHtml(`<span class="cli-dim">En ${escapeHtml(a.path || '?')} reemplazará:</span>`);
+        cliPrintHtml(`<pre class="agent-preview agent-preview-old">- ${escapeHtml(String(a.old_text ?? ''))}</pre>`);
+        cliPrintHtml(`<pre class="agent-preview agent-preview-new">+ ${escapeHtml(String(a.new_text ?? ''))}</pre>`);
+    } else if (step.action === 'shell_run') {
+        cliPrintHtml(`<pre class="agent-preview">${escapeHtml(String(a.command ?? ''))}</pre>`);
+    } else if (step.action === 'fs_delete') {
+        cliPrintHtml(`<span class="cli-err">BORRARÁ (irreversible): ${escapeHtml(a.path || '?')}</span>`);
+    }
+}
+
+async function runAgentInstruction(instruction) {
+    agentHistory.push(instruction);
+    agentHistIdx = agentHistory.length;
+    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
+
+    let priorHistory = null;
+    let approvedStep = null;
+
+    try {
+        for (let leg = 0; leg < MAX_CONFIRM_LEGS; leg++) {
+            const data = await callAgentRun(instruction, priorHistory, approvedStep);
+
+            if (!data.success && data.error) {
+                cliPrint(`❌ ${data.error}`, 'cli-err');
+                return;
+            }
+
+            renderAgentSteps(data);
+
+            // El backend terminó: nada más que aprobar.
+            if (data.status !== 'needs_confirm') {
+                if (data.final_answer) cliPrint(`💬 ${data.final_answer}`, 'cli-ok');
+                cliPrint(`🏁 Terminado · ${data.steps_executed} pasos · ${data.backend_used}/${data.model_used}`, 'cli-dim');
+                return;
+            }
+
+            // El backend pausó pidiendo permiso: enseñamos el cambio y preguntamos.
+            const step = data.pending_step;
+            if (data.plan) cliPrint(`🧠 ${data.plan}`, 'cli-dim');
+            previewPendingStep(step);
+            const approved = await cliConfirm(`Violeta quiere: ${step.human}`);
+            if (!approved) {
+                cliPrint('⛔ Cancelado. No se ejecutó nada.', 'cli-warn');
+                return;
+            }
+
+            priorHistory = data.agent_history;
+            approvedStep = step;
         }
-
-        if (data.final_answer) {
-            cliPrint(`\n💬 ${data.final_answer}`, 'cli-ok');
-        }
-
-        cliPrint(`🏁 Terminado · ${data.steps_executed} pasos · ${data.backend_used}/${data.model_used}`, 'cli-dim');
-
-        // Wire copy buttons
-        cliOutput.querySelectorAll('.agent-copy-btn').forEach(btn => {
-            btn.onclick = () => copyToClipboard(btn.dataset.cmd);
-        });
+        cliPrint('⚠ Demasiadas confirmaciones seguidas, me detengo por seguridad.', 'cli-warn');
     } catch (e) {
         cliPrint(`❌ Error: ${e.message}`, 'cli-err');
     }
@@ -1222,7 +1259,8 @@ userInput?.addEventListener('keydown', (e) => {
 function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str;
-    return div.innerHTML;
+    // innerHTML no escapa comillas, y esto se interpola dentro de atributos.
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // --- START ---

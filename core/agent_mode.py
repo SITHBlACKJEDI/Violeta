@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import json
 import re
-import os
+from datetime import datetime
 from pathlib import Path
-from typing import Optional, Dict, List, Any
+from typing import Any
 
 from .filesystem import (
     list_dir, read_file, write_file, edit_file, mkdir, delete as fs_delete, search_files,
@@ -46,6 +46,27 @@ def _default_agent_memory() -> dict:
 def save_agent_state(state: dict):
     AGENT_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     AGENT_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def append_history_entry(instruction: str, cwd: str, steps: int = 0, plan: str = None) -> dict:
+    """Añade una entrada al historial RECARGANDO el estado desde disco.
+
+    Recargar es obligatorio: el loop escribe agent_memory mientras corre, así que
+    guardar una copia del estado cargada antes del loop la borraría.
+    """
+    state = load_agent_state()
+    entry = {
+        "instruction": instruction,
+        "cwd": cwd,
+        "steps": steps,
+        "timestamp": datetime.now().isoformat(),
+    }
+    if plan is not None:
+        entry["plan"] = plan
+    state.setdefault("history", []).append(entry)
+    state["history"] = state["history"][-50:]
+    save_agent_state(state)
+    return state
 
 
 # === DEFINICIÓN DE HERRAMIENTAS (declaradas al modelo) ===
@@ -288,8 +309,13 @@ def step_to_human(step: dict) -> str:
 # Resultado en formato compacto para que el modelo razone sobre él sin gastar tokens
 def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
     """Serializa un resultado de step en formato legible para el modelo."""
+    if result.get("needs_confirm"):
+        return (
+            f"[PENDIENTE DE CONFIRMACIÓN] La acción '{action}' requiere que el usuario "
+            "la apruebe antes de ejecutarse. No la repitas: el usuario decidirá."
+        )
     if not result.get("success"):
-        return f"[ERROR] {result.get('error', 'error desconocido')}"
+        return f"[ERROR] {result.get('error') or 'error desconocido'}"
     r = result.get("result", {})
     if action == "fs_list":
         entries = r.get("entries", [])
@@ -339,16 +365,23 @@ def run_agent_loop(
     backend: str = None,
     model: str = None,
     on_step=None,  # callback(step_index, step_dict, result_dict) para UI
+    auto_confirm: bool = False,
+    history: list = None,          # historial previo, para reanudar tras una pausa
+    approved_step: dict = None,    # step que el usuario acaba de aprobar
 ) -> dict:
-    """Ejecuta una tarea agente en modo iterativo.
+    """Ejecuta una tarea agente en modo iterativo y PAUSABLE.
 
     1. Construye prompt con tools
     2. Llama al modelo → primer plan
     3. Ejecuta el primer step
     4. Llama al modelo otra vez con el resultado del step anterior → siguiente step
     5. Repite hasta que el modelo devuelva steps=[] (tarea terminada) o max_steps
+
+    Si un step requiere confirmación y `auto_confirm` es False, el loop se DETIENE
+    y devuelve `status="needs_confirm"` con el step pendiente y el historial. La UI
+    pregunta al usuario y vuelve a llamar pasando `history` + `approved_step`.
     """
-    history = []  # lista de {step, result_text} para dar contexto al modelo
+    history = list(history or [])  # historial previo/nuevo de {step, result_text}
     tools_block = build_tools_block(cwd)
     memory_context = ""
     state = load_agent_state()
@@ -391,6 +424,30 @@ def run_agent_loop(
         "4. NUNCA ejecutes fuera del sandbox."
     )
 
+    def _run_step(step: dict, step_num: int, force: bool = False) -> dict:
+        """Ejecuta un step, lo registra en el historial y devuelve el exec_result."""
+        exec_result = execute_step(step, cwd, auto_confirm=force or auto_confirm)
+        if exec_result.get("needs_confirm"):
+            return exec_result  # no se registra: aún no ha pasado nada
+        history.append({
+            "human": step_to_human(step),
+            "action": step.get("action"),
+            "args": step.get("args"),
+            "result": result_for_model(step.get("action"), exec_result),
+            "success": exec_result.get("success"),
+        })
+        _update_agent_memory(state, step, exec_result)
+        if on_step:
+            try:
+                on_step(step_num, {**step, "human": step_to_human(step)}, exec_result)
+            except Exception:
+                pass
+        return exec_result
+
+    # El usuario aprobó un step en la pausa anterior: ejecutarlo antes de seguir.
+    if approved_step:
+        _run_step(approved_step, len(history), force=True)
+
     final_answer = None
     for step_num in range(max_steps):
         # Construir prompt con historial
@@ -419,35 +476,24 @@ def run_agent_loop(
 
         # Ejecutar el PRIMER step del plan devuelto (el modelo narra lo demás en 'plan')
         step = steps[0]
-        step_with_human = {**step, "human": step_to_human(step)}
+        exec_result = _run_step(step, step_num)
 
-        exec_result = execute_step(step, cwd, auto_confirm=False)  # la UI ya pidió confirmación antes
-        result_text = result_for_model(step.get("action"), exec_result)
-
-        history.append({
-            "human": step_to_human(step),
-            "action": step.get("action"),
-            "args": step.get("args"),
-            "result": result_text,
-            "success": exec_result.get("success"),
-        })
-
-        # Registrar en agent_memory
-        _update_agent_memory(state, step, exec_result)
-
-        if on_step:
-            try:
-                on_step(step_num, step_with_human, exec_result)
-            except Exception:
-                pass
-
-        if not exec_result.get("success"):
-            # Si falla, paramos — el modelo verá el error y replanteará
-            # (continuamos el loop para que pueda decidir qué hacer)
-            pass
+        # Requiere permiso: pausamos y devolvemos el control a la UI.
+        if exec_result.get("needs_confirm"):
+            return {
+                "success": True,
+                "status": "needs_confirm",
+                "pending_step": {**step, "human": step_to_human(step)},
+                "plan": plan.get("plan"),
+                "history": history,
+                "steps_executed": len(history),
+                "backend_used": router.active_backend.__class__.__name__ if router.active_backend else None,
+                "model_used": router.active_model,
+            }
 
     return {
         "success": True,
+        "status": "done",
         "final_answer": final_answer or "Pasos ejecutados sin respuesta final explícita.",
         "history": history,
         "steps_executed": len(history),
