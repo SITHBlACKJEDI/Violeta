@@ -24,6 +24,7 @@ let renamingSessionId = null;
 let deletingSessionId = null;
 let memoryTab = 'all';
 let memoryData = {};
+let agentMemoryData = {};
 
 const BACKEND_MODELS = {
     ollama_local: ['carstenuhlig/omnicoder-9b:latest', 'dolphin-llama3:latest', 'ornith:latest'],
@@ -34,6 +35,7 @@ const BACKEND_MODELS = {
 // Categorías disponibles con su configuración
 const MEMORY_CATEGORIES = {
     user: { label: 'Usuario', apiDelete: null, color: '#05d9e8', icon: '👤' },
+    agent_memory: { label: 'Agente', apiDelete: null, color: '#05d9e8', icon: '🤖' },
     projects: { label: 'Proyectos', apiDelete: 'project', apiEdit: 'project', color: '#f5f532', icon: '📁' },
     learning: { label: 'Aprendizaje', apiDelete: 'learning', apiEdit: 'learning', color: '#01ff70', icon: '🧠' },
     episodes: { label: 'Episodios', apiDelete: 'episode', apiEdit: 'episode', color: '#05d9e8', icon: '📔' },
@@ -408,8 +410,18 @@ async function loadMemory() {
     try {
         const resp = await fetch('/api/memory');
         memoryData = await resp.json();
+        await loadAgentMemory();
         renderMemory();
     } catch (e) { console.error(e); }
+}
+
+async function loadAgentMemory() {
+    try {
+        const resp = await fetch('/api/agent/memory');
+        agentMemoryData = await resp.json();
+    } catch (e) {
+        agentMemoryData = {};
+    }
 }
 
 function renderMemory() {
@@ -465,6 +477,32 @@ function renderMemory() {
                 });
             }
             sections.push({ category: 'user', label: '👤 Usuario', items: userItems });
+        }
+    }
+
+    // MEMORIA DEL AGENTE (de /api/agent/memory)
+    if (memoryTab === 'all' || memoryTab === 'agent_memory') {
+        const agentMem = agentMemoryData || {};
+        const agentItems = [];
+        if (agentMem.files_read) agentMem.files_read.slice(-10).forEach(f => {
+            agentItems.push({ key: 'Leído', value: f, noDelete: true });
+        });
+        if (agentMem.files_edited) agentMem.files_edited.slice(-10).forEach(f => {
+            agentItems.push({ key: 'Editado', value: f, noDelete: true });
+        });
+        if (agentMem.decisions) agentMem.decisions.slice(-5).forEach(d => {
+            agentItems.push({ key: 'Decisión', value: d.decision || d, noDelete: true });
+        });
+        if (agentMem.open_tasks) agentMem.open_tasks.forEach(t => {
+            agentItems.push({ key: 'Tarea', value: t, noDelete: true });
+        });
+        if (agentMem.discovered_bugs) agentMem.discovered_bugs.slice(-5).forEach(b => {
+            agentItems.push({ key: 'Bug', value: b, noDelete: true });
+        });
+        if (agentItems.length === 0) {
+            sections.push({ category: 'agent_memory', label: '🤖 Agente', items: [], empty: true });
+        } else {
+            sections.push({ category: 'agent_memory', label: '🤖 Agente', items: agentItems });
         }
     }
 

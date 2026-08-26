@@ -24,10 +24,23 @@ AGENT_STATE_FILE = Path(__file__).parent.parent / "data" / "agent_state.json"
 def load_agent_state() -> dict:
     if AGENT_STATE_FILE.exists():
         try:
-            return json.loads(AGENT_STATE_FILE.read_text(encoding="utf-8"))
+            state = json.loads(AGENT_STATE_FILE.read_text(encoding="utf-8"))
+            if "agent_memory" not in state:
+                state["agent_memory"] = _default_agent_memory()
+            return state
         except Exception:
             pass
-    return {"cwd": "C:/AI/ESCARLATIA", "history": []}
+    return {"cwd": "C:/AI/ESCARLATIA", "history": [], "agent_memory": _default_agent_memory()}
+
+
+def _default_agent_memory() -> dict:
+    return {
+        "files_read": [],
+        "files_edited": [],
+        "decisions": [],
+        "open_tasks": [],
+        "discovered_bugs": [],
+    }
 
 
 def save_agent_state(state: dict):
@@ -326,6 +339,7 @@ def run_agent_loop(
     history = []  # lista de {step, result_text} para dar contexto al modelo
     tools_block = build_tools_block(cwd)
     memory_context = ""
+    state = load_agent_state()
 
     try:
         from .memory import Memory
@@ -388,6 +402,9 @@ def run_agent_loop(
             "success": exec_result.get("success"),
         })
 
+        # Registrar en agent_memory
+        _update_agent_memory(state, step, exec_result)
+
         if on_step:
             try:
                 on_step(step_num, step_with_human, exec_result)
@@ -407,6 +424,32 @@ def run_agent_loop(
         "backend_used": router.active_backend.__class__.__name__ if router.active_backend else None,
         "model_used": router.active_model,
     }
+
+
+def _update_agent_memory(state: dict, step: dict, exec_result: dict):
+    """Registra la acción ejecutada en agent_memory."""
+    agent_memory = state.setdefault("agent_memory", _default_agent_memory())
+    action = step.get("action", "")
+    args = step.get("args", {}) or {}
+
+    if action == "fs_read":
+        path = args.get("path", "")
+        if path and path not in agent_memory["files_read"]:
+            agent_memory["files_read"].append(path)
+            agent_memory["files_read"] = agent_memory["files_read"][-50:]
+
+    elif action in ("fs_write", "fs_edit"):
+        path = args.get("path", "")
+        if path and path not in agent_memory["files_edited"]:
+            agent_memory["files_edited"].append(path)
+            agent_memory["files_edited"] = agent_memory["files_edited"][-50:]
+
+    elif action == "fs_delete":
+        path = args.get("path", "")
+        agent_memory["discovered_bugs"].append(f"Borró {path}")
+        agent_memory["discovered_bugs"] = agent_memory["discovered_bugs"][-50:]
+
+    save_agent_state(state)
 
 
 def result_to_human(action: str, result: dict) -> str:

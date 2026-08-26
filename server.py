@@ -644,6 +644,34 @@ async def agent_get_state():
     }
 
 
+@app.get("/api/agent/memory")
+async def agent_memory():
+    """Memoria de trabajo del agente (archivos leídos, editados, decisiones)."""
+    state = load_agent_state()
+    return state.get("agent_memory", {
+        "files_read": [],
+        "files_edited": [],
+        "decisions": [],
+        "open_tasks": [],
+        "discovered_bugs": [],
+    })
+
+
+@app.delete("/api/agent/memory")
+async def clear_agent_memory():
+    """Limpia la memoria de trabajo del agente."""
+    state = load_agent_state()
+    state["agent_memory"] = {
+        "files_read": [],
+        "files_edited": [],
+        "decisions": [],
+        "open_tasks": [],
+        "discovered_bugs": [],
+    }
+    save_agent_state(state)
+    return {"success": True}
+
+
 @app.post("/api/agent/cwd")
 async def agent_set_cwd(req: AgentCwdRequest):
     """Cambia el directorio de trabajo del agente."""
