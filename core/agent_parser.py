@@ -45,6 +45,62 @@ class ParseResult:
         }
 
 
+def _sanitize_json_backslashes(text: str) -> str:
+    r"""Sanea backslashes invalidos en strings JSON.
+    
+    El modelo a veces genera paths como C:\AI\test.py en lugar de C:\\AI\\test.py.
+    Esta funcion escapa los backslashes simples dentro de strings JSON.
+    
+    Nota: Los paths deberian usar / en lugar de \. Esta funcion es un fallback
+    para cuando el modelo no sigue esa convencion.
+    """
+    
+    # Escapes validos en JSON (el segundo caracter)
+    valid_escape_chars = set('ntrbf/"\\u')
+    
+    result = []
+    i = 0
+    in_string = False
+    
+    while i < len(text):
+        char = text[i]
+        
+        # Detectar inicio/fin de string JSON (comillas dobles no escapadas)
+        if char == '"' and (i == 0 or text[i-1] != '\\'):
+            in_string = not in_string
+            result.append(char)
+            i += 1
+            continue
+        
+        if in_string and char == '\\' and i + 1 < len(text):
+            next_char = text[i + 1]
+            
+            if next_char == '\\':
+                # Backslash ya escapado (\\), conservar tal cual
+                result.append('\\')
+                result.append('\\')
+                i += 2
+                continue
+            elif next_char in valid_escape_chars:
+                # Escape valido (como \n, \t, \"), conservar
+                result.append(char)
+                result.append(next_char)
+                i += 2
+                continue
+            else:
+                # Escape invalido (como \A, \I), convertir a \\
+                result.append('\\')
+                result.append('\\')
+                result.append(next_char)
+                i += 2
+                continue
+        
+        result.append(char)
+        i += 1
+    
+    return ''.join(result)
+
+
 def parse_agent_response(content: str) -> ParseResult:
     """Extrae y valida el JSON de la respuesta del modelo.
     
@@ -64,6 +120,9 @@ def parse_agent_response(content: str) -> ParseResult:
         )
     
     text = content.strip()
+    
+    # 0) Sanear backslashes inválidos en paths de Windows
+    text = _sanitize_json_backslashes(text)
     
     # 1) Intenta JSON puro (más estricto)
     result = _try_json_pure(text)

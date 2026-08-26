@@ -1,6 +1,7 @@
 """Tests unitarios para agent_parser.py"""
 import sys
 import os
+import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from core.agent_parser import (
@@ -13,9 +14,10 @@ from core.agent_parser import (
 )
 
 
-def test_json_pure():
-    """Test: JSON puro valido"""
-    json_str = '''
+class TestJsonPure(unittest.TestCase):
+    def test_json_pure(self):
+        """Test: JSON puro valido"""
+        json_str = '''
 {
     "thinking": "Necesito leer el archivo",
     "plan": "Leer run.py",
@@ -28,18 +30,18 @@ def test_json_pure():
     ]
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True, f"Should parse successfully: {result.error}"
-    assert result.parsed_data["thinking"] == "Necesito leer el archivo"
-    assert result.parsed_data["plan"] == "Leer run.py"
-    assert len(result.parsed_data["steps"]) == 1
-    assert result.parsed_data["steps"][0]["action"] == "fs_read"
-    print("[OK] test_json_pure")
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success, f"Should parse successfully: {result.error}")
+        self.assertEqual(result.parsed_data["thinking"], "Necesito leer el archivo")
+        self.assertEqual(result.parsed_data["plan"], "Leer run.py")
+        self.assertEqual(len(result.parsed_data["steps"]), 1)
+        self.assertEqual(result.parsed_data["steps"][0]["action"], "fs_read")
 
 
-def test_json_in_markdown():
-    """Test: JSON dentro de bloque markdown"""
-    json_str = '''Aqui esta mi respuesta:
+class TestJsonInMarkdown(unittest.TestCase):
+    def test_json_in_markdown(self):
+        """Test: JSON dentro de bloque markdown"""
+        json_str = '''Aqui esta mi respuesta:
 
 ```json
 {
@@ -56,46 +58,46 @@ def test_json_in_markdown():
 ```
 
 Espero que sea util.'''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True, f"Should parse markdown JSON: {result.error}"
-    assert len(result.parsed_data["steps"]) == 1
-    assert result.parsed_data["steps"][0]["action"] == "fs_search"
-    print("[OK] test_json_in_markdown")
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success, f"Should parse markdown JSON: {result.error}")
+        self.assertEqual(len(result.parsed_data["steps"]), 1)
+        self.assertEqual(result.parsed_data["steps"][0]["action"], "fs_search")
 
 
-def test_empty_steps():
-    """Test: steps vacio (tarea completada)"""
-    json_str = '''
+class TestEmptySteps(unittest.TestCase):
+    def test_empty_steps(self):
+        """Test: steps vacio (tarea completada)"""
+        json_str = '''
 {
     "thinking": "La tarea ya esta completada",
     "plan": "Tarea completada",
     "steps": []
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True, f"Should parse empty steps: {result.error}"
-    assert len(result.parsed_data["steps"]) == 0
-    assert is_task_complete(result.parsed_data) is True
-    print("[OK] test_empty_steps")
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success, f"Should parse empty steps: {result.error}")
+        self.assertEqual(len(result.parsed_data["steps"]), 0)
+        self.assertTrue(is_task_complete(result.parsed_data))
 
 
-def test_no_steps_field():
-    """Test: sin campo steps (tarea completada implicita)"""
-    json_str = '''
+class TestNoStepsField(unittest.TestCase):
+    def test_no_steps_field(self):
+        """Test: sin campo steps (tarea completada implicita)"""
+        json_str = '''
 {
     "thinking": "No necesito hacer nada mas",
     "plan": "Tarea completada"
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True, f"Should parse without steps field: {result.error}"
-    assert len(result.parsed_data["steps"]) == 0
-    print("[OK] test_no_steps_field")
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success, f"Should parse without steps field: {result.error}")
+        self.assertEqual(len(result.parsed_data["steps"]), 0)
 
 
-def test_invalid_json():
-    """Test: JSON invalido"""
-    json_str = '''
+class TestInvalidJson(unittest.TestCase):
+    def test_invalid_json(self):
+        """Test: JSON invalido"""
+        json_str = '''
 {
     "thinking": "Esto no es JSON valido",
     "plan": "Algo",
@@ -103,24 +105,24 @@ def test_invalid_json():
     }
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is False, "Should fail on invalid JSON"
-    assert result.error is not None
-    print("[OK] test_invalid_json")
+        result = parse_agent_response(json_str)
+        self.assertFalse(result.parse_success, "Should fail on invalid JSON")
+        self.assertIsNotNone(result.error)
 
 
-def test_free_text():
-    """Test: texto libre sin JSON"""
-    text = "Hola, esto es una respuesta sin JSON estructurado. No hay ningun objeto aqui."
-    result = parse_agent_response(text)
-    assert result.parse_success is False, "Should fail on free text"
-    assert result.raw_content == text
-    print("[OK] test_free_text")
+class TestFreeText(unittest.TestCase):
+    def test_free_text(self):
+        """Test: texto libre sin JSON"""
+        text = "Hola, esto es una respuesta sin JSON estructurado. No hay ningun objeto aqui."
+        result = parse_agent_response(text)
+        self.assertFalse(result.parse_success, "Should fail on free text")
+        self.assertEqual(result.raw_content, text)
 
 
-def test_multiple_steps_rejected():
-    """Test: multiples steps rechazados"""
-    json_str = '''
+class TestMultipleStepsRejected(unittest.TestCase):
+    def test_multiple_steps_rejected(self):
+        """Test: multiples steps rechazados"""
+        json_str = '''
 {
     "thinking": "Voy a hacer muchas cosas",
     "plan": "Hacer todo",
@@ -130,14 +132,14 @@ def test_multiple_steps_rejected():
     ]
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is False, "Should reject multiple steps"
-    print("[OK] test_multiple_steps_rejected")
+        result = parse_agent_response(json_str)
+        self.assertFalse(result.parse_success, "Should reject multiple steps")
 
 
-def test_missing_action():
-    """Test: step sin action"""
-    json_str = '''
+class TestMissingAction(unittest.TestCase):
+    def test_missing_action(self):
+        """Test: step sin action"""
+        json_str = '''
 {
     "thinking": "Algo",
     "plan": "Algo",
@@ -146,14 +148,14 @@ def test_missing_action():
     ]
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is False, "Should reject step without action"
-    print("[OK] test_missing_action")
+        result = parse_agent_response(json_str)
+        self.assertFalse(result.parse_success, "Should reject step without action")
 
 
-def test_empty_action():
-    """Test: step con action vacia"""
-    json_str = '''
+class TestEmptyAction(unittest.TestCase):
+    def test_empty_action(self):
+        """Test: step con action vacia"""
+        json_str = '''
 {
     "thinking": "Algo",
     "plan": "Algo",
@@ -162,14 +164,14 @@ def test_empty_action():
     ]
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is False, "Should reject empty action"
-    print("[OK] test_empty_action")
+        result = parse_agent_response(json_str)
+        self.assertFalse(result.parse_success, "Should reject empty action")
 
 
-def test_missing_args():
-    """Test: step sin args"""
-    json_str = '''
+class TestMissingArgs(unittest.TestCase):
+    def test_missing_args(self):
+        """Test: step sin args"""
+        json_str = '''
 {
     "thinking": "Algo",
     "plan": "Algo",
@@ -178,44 +180,44 @@ def test_missing_args():
     ]
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True, f"Should accept step without args (defaults to empty dict): {result.error}"
-    assert result.parsed_data["steps"][0]["args"] == {}
-    print("[OK] test_missing_args")
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success, f"Should accept step without args (defaults to empty dict): {result.error}")
+        self.assertEqual(result.parsed_data["steps"][0]["args"], {})
 
 
-def test_step_not_dict():
-    """Test: step que no es diccionario"""
-    json_str = '''
+class TestStepNotDict(unittest.TestCase):
+    def test_step_not_dict(self):
+        """Test: step que no es diccionario"""
+        json_str = '''
 {
     "thinking": "Algo",
     "plan": "Algo",
     "steps": ["not a dict"]
 }
 '''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is False, "Should reject non-dict step"
-    print("[OK] test_step_not_dict")
+        result = parse_agent_response(json_str)
+        self.assertFalse(result.parse_success, "Should reject non-dict step")
 
 
-def test_empty_response():
-    """Test: respuesta vacia"""
-    result = parse_agent_response("")
-    assert result.parse_success is False, "Should fail on empty response"
-    assert result.error is not None
-    print("[OK] test_empty_response")
+class TestEmptyResponse(unittest.TestCase):
+    def test_empty_response(self):
+        """Test: respuesta vacia"""
+        result = parse_agent_response("")
+        self.assertFalse(result.parse_success, "Should fail on empty response")
+        self.assertIsNotNone(result.error)
 
 
-def test_whitespace_only():
-    """Test: solo espacios en blanco"""
-    result = parse_agent_response("   \n  \n  ")
-    assert result.parse_success is False, "Should fail on whitespace only"
-    print("[OK] test_whitespace_only")
+class TestWhitespaceOnly(unittest.TestCase):
+    def test_whitespace_only(self):
+        """Test: solo espacios en blanco"""
+        result = parse_agent_response("   \n  \n  ")
+        self.assertFalse(result.parse_success, "Should fail on whitespace only")
 
 
-def test_json_with_text_before():
-    """Test: JSON con texto antes"""
-    json_str = '''He analizado la situacion y aqui esta mi plan:
+class TestJsonWithTextBefore(unittest.TestCase):
+    def test_json_with_text_before(self):
+        """Test: JSON con texto antes"""
+        json_str = '''He analizado la situacion y aqui esta mi plan:
 
 {
     "thinking": "Necesito crear un archivo",
@@ -230,15 +232,15 @@ def test_json_with_text_before():
 }
 
 Te parece bien?'''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True, f"Should parse JSON with text before: {result.error}"
-    assert result.parsed_data["steps"][0]["action"] == "fs_write"
-    print("[OK] test_json_with_text_before")
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success, f"Should parse JSON with text before: {result.error}")
+        self.assertEqual(result.parsed_data["steps"][0]["action"], "fs_write")
 
 
-def test_json_with_text_after():
-    """Test: JSON con texto despues"""
-    json_str = '''{
+class TestJsonWithTextAfter(unittest.TestCase):
+    def test_json_with_text_after(self):
+        """Test: JSON con texto despues"""
+        json_str = '''{
     "thinking": "Necesito listar archivos",
     "plan": "Listar directorio actual",
     "steps": [
@@ -251,91 +253,47 @@ def test_json_with_text_after():
 }
 
 Esto es todo por ahora.'''
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True, f"Should parse JSON with text after: {result.error}"
-    print("[OK] test_json_with_text_after")
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success, f"Should parse JSON with text after: {result.error}")
 
 
-def test_helper_functions():
-    """Test: funciones helper"""
-    parsed = {
-        "thinking": "test thinking",
-        "plan": "test plan",
-        "steps": [{"action": "fs_read", "args": {}, "reason": "test"}],
-    }
-    assert is_task_complete(parsed) is False
-    assert get_step(parsed)["action"] == "fs_read"
-    assert get_thinking(parsed) == "test thinking"
-    assert get_plan(parsed) == "test plan"
-    
-    parsed_empty = {"thinking": "", "plan": "", "steps": []}
-    assert is_task_complete(parsed_empty) is True
-    assert get_step(parsed_empty) is None
-    print("[OK] test_helper_functions")
+class TestHelperFunctions(unittest.TestCase):
+    def test_helper_functions(self):
+        """Test: funciones helper"""
+        parsed = {
+            "thinking": "test thinking",
+            "plan": "test plan",
+            "steps": [{"action": "fs_read", "args": {}, "reason": "test"}],
+        }
+        self.assertFalse(is_task_complete(parsed))
+        self.assertEqual(get_step(parsed)["action"], "fs_read")
+        self.assertEqual(get_thinking(parsed), "test thinking")
+        self.assertEqual(get_plan(parsed), "test plan")
+        
+        parsed_empty = {"thinking": "", "plan": "", "steps": []}
+        self.assertTrue(is_task_complete(parsed_empty))
+        self.assertIsNone(get_step(parsed_empty))
 
 
-def test_thinking_truncated():
-    """Test: thinking se trunca a 2000 chars"""
-    long_thinking = "x" * 3000
-    json_str = f'{{"thinking": "{long_thinking}", "plan": "test", "steps": []}}'
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True
-    assert len(result.parsed_data["thinking"]) <= 2000
-    print("[OK] test_thinking_truncated")
+class TestThinkingTruncated(unittest.TestCase):
+    def test_thinking_truncated(self):
+        """Test: thinking se trunca a 2000 chars"""
+        long_thinking = "x" * 3000
+        json_str = f'{{"thinking": "{long_thinking}", "plan": "test", "steps": []}}'
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success)
+        self.assertLessEqual(len(result.parsed_data["thinking"]), 2000)
 
 
-def test_plan_truncated():
-    """Test: plan se trunca a 2000 chars"""
-    long_plan = "x" * 3000
-    json_str = f'{{"thinking": "test", "plan": "{long_plan}", "steps": []}}'
-    result = parse_agent_response(json_str)
-    assert result.parse_success is True
-    assert len(result.parsed_data["plan"]) <= 2000
-    print("[OK] test_plan_truncated")
+class TestPlanTruncated(unittest.TestCase):
+    def test_plan_truncated(self):
+        """Test: plan se trunca a 2000 chars"""
+        long_plan = "x" * 3000
+        json_str = f'{{"thinking": "test", "plan": "{long_plan}", "steps": []}}'
+        result = parse_agent_response(json_str)
+        self.assertTrue(result.parse_success)
+        self.assertLessEqual(len(result.parsed_data["plan"]), 2000)
 
 
 if __name__ == "__main__":
-    print("=" * 50)
-    print("Ejecutando tests de agent_parser.py")
-    print("=" * 50)
-    
-    tests = [
-        test_json_pure,
-        test_json_in_markdown,
-        test_empty_steps,
-        test_no_steps_field,
-        test_invalid_json,
-        test_free_text,
-        test_multiple_steps_rejected,
-        test_missing_action,
-        test_empty_action,
-        test_missing_args,
-        test_step_not_dict,
-        test_empty_response,
-        test_whitespace_only,
-        test_json_with_text_before,
-        test_json_with_text_after,
-        test_helper_functions,
-        test_thinking_truncated,
-        test_plan_truncated,
-    ]
-    
-    passed = 0
-    failed = 0
-    
-    for test in tests:
-        try:
-            test()
-            passed += 1
-        except AssertionError as e:
-            print(f"[FAIL] {test.__name__}: {e}")
-            failed += 1
-        except Exception as e:
-            print(f"[FAIL] {test.__name__}: EXCEPTION: {e}")
-            failed += 1
-    
-    print("=" * 50)
-    print(f"Resultados: {passed} passed, {failed} failed")
-    print("=" * 50)
-    
-    sys.exit(0 if failed == 0 else 1)
+    unittest.main()

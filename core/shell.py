@@ -16,27 +16,28 @@ from .filesystem import is_path_allowed, _normalize
 
 
 # Whitelist de comandos permitidos (primer token)
+# Solo comandos que existen como ejecutables en Windows
 ALLOWED_COMMANDS = {
-    # listado / búsqueda
-    "ls", "dir", "tree", "find", "where", "which",
-    # lectura
-    "cat", "type", "head", "tail", "more",
-    # navegación
-    "pwd", "cd",
     # sistema info
-    "echo", "date", "whoami", "hostname", "ver", "systeminfo",
-    # utilidades
-    "grep", "findstr", "wc",
+    "whoami", "hostname", "systeminfo",
     # python (ejecutar scripts)
-    "python", "python3", "pip",
+    "python", "pip",
     # git (lectura y operaciones comunes)
     "git",
-    # curl/wget para red (con timeout corto)
+    # curl para red (con timeout corto)
     "curl",
-    # diff
-    "diff", "fc",
-    # touch, mkdir
-    "mkdir", "touch",
+    # fc (comparar archivos)
+    "fc",
+    # find/findstr (busqueda)
+    "find", "findstr",
+    # tree (estructura de directorios)
+    "tree",
+    # where (buscar ejecutables)
+    "where",
+    # more (paginador)
+    "more",
+    # mkdir (crear directorio)
+    "mkdir",
 }
 
 # Comandos explícitamente prohibidos

@@ -90,6 +90,12 @@ AGENT_TOOLS = [
         "requires_confirm": False,
     },
     {
+        "name": "fs_cwd",
+        "description": "Devuelve el directorio de trabajo actual del agente.",
+        "args": {},
+        "requires_confirm": False,
+    },
+    {
         "name": "fs_mkdir",
         "description": "Crea un directorio (con parents por defecto).",
         "args": {"path": "string"},
@@ -254,6 +260,8 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
                 args.get("pattern", ""),
                 int(args.get("max_results", 100)),
             )
+        elif action == "fs_cwd":
+            r = {"success": True, "cwd": cwd}
         elif action == "fs_mkdir":
             r = mkdir(args.get("path", ""), bool(args.get("parents", True)))
         elif action == "fs_write":
@@ -276,7 +284,15 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
         else:
             return {"success": False, "error": f"Acción no implementada: {action}"}
 
-        return {"success": r.get("success", False), "result": r, "action": action}
+        # Propagar error al nivel superior para que result_to_human y result_for_model lo vean
+        if not r.get("success", False):
+            return {
+                "success": False,
+                "error": r.get("error", "error desconocido"),
+                "result": r,
+                "action": action,
+            }
+        return {"success": True, "result": r, "action": action}
     except Exception as e:
         return {"success": False, "error": str(e), "action": action}
 
@@ -449,6 +465,9 @@ def run_agent_loop(
         _run_step(approved_step, len(history), force=True)
 
     final_answer = None
+    parse_retries = 0
+    max_parse_retries = 2
+    
     for step_num in range(max_steps):
         # Construir prompt con historial
         history_text = ""
@@ -469,6 +488,42 @@ def run_agent_loop(
 
         plan = parse_agent_response(result.get("content", ""))
         steps = plan.get("steps", [])
+        
+        # BUG B fix: distinguir "parse failure" de "tarea completada"
+        if plan.get("raw", False):
+            # El parser no pudo extraer JSON válido
+            parse_retries += 1
+            if parse_retries <= max_parse_retries:
+                # Reintentar pidiendo corrección al modelo
+                retry_msg = (
+                    f"Tu respuesta no pudo ser parseada como JSON válido. "
+                    f"Error: {plan.get('thinking', 'formato incorrecto')[:200]}. "
+                    f"Por favor, responde EXACTAMENTE con un JSON con esta forma: "
+                    f'{{"thinking": "...", "plan": "...", "steps": [{{"action": "...", "args": {{}}, "reason": "..."}}]}} '
+                    f"o con steps: [] si la tarea ya está completa."
+                )
+                history.append({
+                    "human": "[ERROR DE PARSEO]",
+                    "action": "parse_error",
+                    "args": {},
+                    "result": retry_msg,
+                    "success": False,
+                })
+                continue
+            else:
+                # Máximo de reintentos alcanzado
+                return {
+                    "success": True,
+                    "status": "parse_failed",
+                    "error": f"No se pudo parsear la respuesta del modelo después de {max_parse_retries} reintentos",
+                    "raw_response": result.get("content", "")[:2000],
+                    "history": history,
+                    "steps_executed": len(history),
+                    "backend_used": router.active_backend.__class__.__name__ if router.active_backend else None,
+                    "model_used": router.active_model,
+                }
+        
+        parse_retries = 0  # Reset retry counter on successful parse
 
         if not steps:
             final_answer = plan.get("thinking") or plan.get("plan") or "Tarea completada."
