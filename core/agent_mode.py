@@ -131,6 +131,18 @@ def build_tools_block(cwd: str) -> str:
     lines.append("5. Para borrados y shell sensible, el usuario confirmará de todas formas — no asumas que puede ejecutarse.")
     lines.append("6. Si necesitas info que no tienes (ej: contenido de un archivo), el primer step debe ser fs_read.")
     lines.append("7. Mantén los steps mínimos y ordenados.")
+    lines.append("8. SOLO devuelve UN step por respuesta. El agente itera y te pregunta después de cada resultado.")
+    lines.append("")
+    lines.append("EJEMPLOS DE RESPUESTAS CORRECTAS:")
+    lines.append("")
+    lines.append('Usuario: "lee server.py"')
+    lines.append('{"thinking":"Necesito leer el archivo server.py del proyecto","plan":"Leer el archivo server.py","steps":[{"action":"fs_read","args":{"path":"server.py"},"reason":"Mostrar el archivo al usuario"}]}')
+    lines.append("")
+    lines.append('Usuario: "crea hola.py que imprima hola"')
+    lines.append('{"thinking":"Voy a crear el archivo","plan":"Escribir hola.py con print(hola)","steps":[{"action":"fs_write","args":{"path":"hola.py","content":"print(\'hola\')\\n"},"reason":"Crear el archivo solicitado"}]}')
+    lines.append("")
+    lines.append('Usuario: "ejecuta tests con python"')
+    lines.append('{"thinking":"Necesito correr los tests","plan":"Ejecutar pytest","steps":[{"action":"shell_run","args":{"command":"python -m pytest tests/ -v"},"reason":"Correr los tests"}]}')
     return "\n".join(lines)
 
 
@@ -347,11 +359,29 @@ def run_agent_loop(
     except Exception:
         pass
 
+    # Construir contexto de agent_memory
+    agent_memory = state.get("agent_memory", {})
+    agent_memory_text = ""
+    if agent_memory.get("files_read"):
+        agent_memory_text += f"Archivos leídos recientemente: {agent_memory['files_read'][-10:]}\n"
+    if agent_memory.get("files_edited"):
+        agent_memory_text += f"Archivos editados recientemente: {agent_memory['files_edited'][-10:]}\n"
+    if agent_memory.get("decisions"):
+        agent_memory_text += f"Decisiones tomadas: {[d.get('decision', d) if isinstance(d, dict) else d for d in agent_memory['decisions'][-5:]]}\n"
+    if agent_memory.get("open_tasks"):
+        agent_memory_text += f"Tareas pendientes: {agent_memory['open_tasks']}\n"
+    if agent_memory.get("discovered_bugs"):
+        agent_memory_text += f"Bugs descubiertos: {agent_memory['discovered_bugs'][-5:]}\n"
+
     base_system = (
         "Eres Violeta en MODO AGENTE. Ejecutas tareas paso a paso usando herramientas. "
         "El usuario te da una instrucción y tú decides qué hacer.\n\n"
         f"{tools_block}\n\n"
         f"TU MEMORIA SOBRE EL USUARIO:\n{memory_context}\n\n"
+    )
+    if agent_memory_text:
+        base_system += f"MEMORIA DEL AGENTE (entre sesiones):\n{agent_memory_text}\n"
+    base_system += (
         "CÓMO RESPONDER (FORMATO OBLIGATORIO):\n"
         'Responde SOLO con JSON: {"thinking": "...", "plan": "qué voy a hacer", "steps": [{"action": "...", "args": {...}, "reason": "..."}]}\n\n'
         "REGLAS:\n"
