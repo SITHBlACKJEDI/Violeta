@@ -1,6 +1,7 @@
-"""Violeta Agent - IA que aprende y recuerda por sí misma."""
+"""Violeta Agent — IA que aprende, recuerda y se autoprograma."""
 
 import re
+import json
 from .memory import Memory
 from .sessions import SessionManager
 from .personality import Personality
@@ -11,8 +12,8 @@ from .prompts import build_system_prompt
 class VioletaAgent:
     def __init__(self):
         self.memory = Memory()
+        self.personality = Personality(memory=self.memory)
         self.sessions = SessionManager()
-        self.personality = Personality()
         self.router = ModelRouter()
         self.current_session = None
 
@@ -31,10 +32,9 @@ class VioletaAgent:
 
         return self.current_session
 
+    # === DETECCIÓN DE INTENCIONES (regex, se refuerza con [MEMORY:*]) ===
     def _detect_name_in_message(self, message: str) -> str:
-        """Detecta si el usuario está dando su nombre."""
         lower = message.lower().strip()
-
         patterns = [
             r'mi nombre es (\w+)',
             r'me llamo (\w+)',
@@ -44,25 +44,20 @@ class VioletaAgent:
             r'el nombre es (\w+)',
             r'nombre[:\s]+(\w+)',
         ]
-
         for pattern in patterns:
             match = re.search(pattern, lower)
             if match:
                 name = match.group(1).capitalize()
                 if name not in ['Violeta', 'Oscar', 'Que', 'Como', 'Hola', 'Que']:
                     return name
-
         if len(lower.split()) <= 3 and not any(c in lower for c in ['?', '¿', '!']):
             if lower.isalpha() and len(lower) >= 3:
                 return message.strip().capitalize()
-
         return ""
 
     def _detect_learning_in_message(self, message: str) -> list:
-        """Detecta cosas que el usuario quiere que Violeta recuerde."""
         learnings = []
         lower = message.lower()
-
         patterns = [
             r'recuerda que (.+)',
             r'guarda que (.+)',
@@ -71,14 +66,121 @@ class VioletaAgent:
             r'importante: (.+)',
             r'nota: (.+)',
         ]
-
         for pattern in patterns:
             match = re.search(pattern, lower)
             if match:
                 learnings.append(match.group(1).strip())
-
         return learnings
 
+    # === PARSER DE BLOQUES [MEMORY:*] ===
+    def _parse_memory_blocks(self, content: str) -> tuple[str, list]:
+        """Extrae bloques [MEMORY:*] del output del modelo.
+
+        Devuelve (contenido_limpio, lista_de_acciones).
+        Cada acción es un dict con 'type' y 'data'.
+        """
+        actions = []
+        pattern = re.compile(
+            r'\[MEMORY:(save|delete|search|read_session)\]\s*(\{.*?\})\s*\[/MEMORY\]',
+            re.DOTALL,
+        )
+
+        def _extract(match):
+            action_type = match.group(1)
+            try:
+                data = json.loads(match.group(2))
+            except Exception:
+                return ""
+            actions.append({"type": action_type, "data": data})
+            return ""
+
+        clean = pattern.sub(_extract, content)
+        return clean.strip(), actions
+
+    def _execute_memory_action(self, action: dict, user: str = "") -> str:
+        """Ejecuta una acción de memoria y devuelve un mensaje de resultado (interno)."""
+        t = action["type"]
+        d = action["data"]
+        user = user or self.memory.get_user_name()
+
+        try:
+            if t == "save":
+                cat = d.get("category", "").lower()
+                if cat == "fact":
+                    self.memory.add_fact(d.get("key", "fact"), d.get("value", ""), user=user)
+                elif cat == "preference":
+                    self.memory.add_preference(d.get("key", "pref"), d.get("value", ""), user=user)
+                elif cat == "skill":
+                    self.memory.add_skill(d.get("name", "skill"), d.get("value", ""), user=user)
+                elif cat == "learning":
+                    self.memory.add_learning(
+                        d.get("value", ""),
+                        category=d.get("key", "general"),
+                        about_user=True,
+                        user=user,
+                    )
+                elif cat == "project":
+                    self.memory.add_project(
+                        name=d.get("name", "proyecto")[:50],
+                        description=d.get("value", "") or d.get("description", ""),
+                        project_type=d.get("project_type", ""),
+                        user=user,
+                    )
+                elif cat == "personality_evolution":
+                    self.memory.add_personality_evolution(
+                        trait=d.get("trait", ""),
+                        source=d.get("source", "system"),
+                        context=d.get("context", ""),
+                        user=user,
+                    )
+                elif cat == "user_note":
+                    if user:
+                        self.memory.add_user_note(user, d.get("value", ""))
+                else:
+                    return f"[memoria] categoría desconocida: {cat}"
+                return f"[memoria] guardado en {cat}"
+
+            elif t == "delete":
+                cat = d.get("category", "").lower()
+                idx = int(d.get("index", -1))
+                if idx < 0:
+                    return "[memoria] índice inválido"
+                method = getattr(self.memory, f"delete_{cat}", None)
+                if method:
+                    ok = method(idx)
+                    return f"[memoria] {'borrado' if ok else 'no encontrado'} en {cat}"
+                return f"[memoria] categoría no borrable: {cat}"
+
+            elif t == "search":
+                query = d.get("query", "")
+                results = self.memory.search(query)
+                if results:
+                    summary = "; ".join(
+                        f"[{r['type']}] {str(r['data'])[:80]}" for r in results[:5]
+                    )
+                    return f"[memoria] encontré {len(results)} resultados: {summary}"
+                return f"[memoria] sin resultados para '{query}'"
+
+            elif t == "read_session":
+                sid = d.get("session_id", "")
+                session = self.sessions.get(sid)
+                if session:
+                    msgs = session.get("messages", [])
+                    summary = f"Sesión '{session.get('name', '?')}' con {len(msgs)} mensajes"
+                    if msgs:
+                        last = msgs[-3:]
+                        summary += ". Últimos: " + " | ".join(
+                            m["content"][:60] for m in last
+                        )
+                    return f"[memoria] {summary}"
+                return f"[memoria] sesión {sid} no encontrada"
+
+        except Exception as e:
+            return f"[memoria] error: {e}"
+
+        return "[memoria] acción no procesada"
+
+    # === CHAT PRINCIPAL ===
     def chat(self, user_message: str, temperature: float = 0.7) -> dict:
         if not self.current_session:
             self.start_session()
@@ -89,6 +191,7 @@ class VioletaAgent:
 
         user = self.memory.get_user_name()
 
+        # Detección pasiva (regex) — actúa como complemento de los bloques [MEMORY:*]
         if self.memory.needs_user_name():
             detected_name = self._detect_name_in_message(user_message)
             if detected_name:
@@ -102,14 +205,34 @@ class VioletaAgent:
 
         self.memory.extract_from_message(user_message, user)
 
+        # Construir contexto completo (personalidad base+evolutiva + memoria + tools)
         system = self._build_context()
         result = self.router.generate(user_message, system, temperature)
 
         if result.get("success"):
+            raw_content = result["content"]
+            # Parsear bloques [MEMORY:*] ejecutándolos en backend
+            clean_content, actions = self._parse_memory_blocks(raw_content)
+            memory_notes = []
+            for action in actions:
+                note = self._execute_memory_action(action, user=user)
+                memory_notes.append(note)
+
+            # Si hubo acciones, registrarlas en daily_log para auditoría
+            if memory_notes:
+                self.memory.add_daily_log(
+                    f"Acciones de memoria: {'; '.join(memory_notes)}",
+                    category="memory_ops",
+                )
+
+            result["content"] = clean_content
+            result["memory_actions"] = memory_notes
+            result["memory_actions_count"] = len(memory_notes)
+
             self.sessions.add_message(
                 self.current_session["id"],
                 "assistant",
-                result["content"],
+                clean_content,
                 result.get("backend_used", ""),
                 result.get("model_used", ""),
             )
@@ -132,7 +255,6 @@ class VioletaAgent:
         daily = self.memory.get_daily_log(limit=3)
 
         parts = []
-
         session_count = profile.get("session_count", 0)
         if session_count <= 1:
             parts.append(f"Hola {user}, soy Violeta. Es la primera vez que trabajamos juntos.")
@@ -239,9 +361,10 @@ class VioletaAgent:
         return summary
 
     def _build_context(self) -> str:
+        personality_text = self.personality.to_context_string()
         memory_text = self.memory.to_context_string()
-        conversation_text = ""
 
+        conversation_text = ""
         if self.current_session and self.current_session.get("messages"):
             recent = self.current_session["messages"][-10:]
             conversation_text = "\n".join(
@@ -249,7 +372,12 @@ class VioletaAgent:
                 for m in recent
             )
 
-        return build_system_prompt(memory_text, conversation_text)
+        return build_system_prompt(
+            personality_context=personality_text,
+            memory_context=memory_text,
+            conversation=conversation_text,
+            include_tools=True,
+        )
 
     def get_status(self) -> dict:
         backends = self.router.list_backends()

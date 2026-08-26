@@ -1,3 +1,6 @@
+// Violeta Frontend — App principal
+// Panel derecho con 9 categorías de memoria, editables, con personalidad evolutiva.
+
 const chatMessages = document.getElementById('chat-messages');
 const userInput = document.getElementById('user-input');
 const sendBtn = document.getElementById('send-btn');
@@ -20,26 +23,71 @@ let isProcessing = false;
 let renamingSessionId = null;
 let deletingSessionId = null;
 let memoryTab = 'all';
+let memoryData = {};
 
 const BACKEND_MODELS = {
-    ollama_local: ['dolphin-llama3:latest', 'ornith:latest', 'carstenuhlig/omnicoder-9b:latest'],
+    ollama_local: ['carstenuhlig/omnicoder-9b:latest', 'dolphin-llama3:latest', 'ornith:latest'],
     ollama_cloud: ['deepseek-v4-flash:cloud', 'deepseek-v3.2:cloud', 'deepseek-v4-pro:cloud', 'minimax-m2.5:cloud', 'glm-5.2:cloud', 'qwen3-coder:480b-cloud', 'mistral-large-3:675b-cloud', 'gemma4:31b-cloud', 'gemini-3-flash-preview:cloud', 'devstral-2:123b-cloud', 'kimi-k2.6:cloud', 'qwen3.5:397b-cloud'],
     llamacpp: ['qwen3.6-35b-a3b'],
+};
+
+// Categorías disponibles con su configuración
+const MEMORY_CATEGORIES = {
+    user: { label: 'Usuario', apiDelete: null, color: '#05d9e8', icon: '👤' },
+    projects: { label: 'Proyectos', apiDelete: 'project', apiEdit: 'project', color: '#f5f532', icon: '📁' },
+    learning: { label: 'Aprendizaje', apiDelete: 'learning', apiEdit: 'learning', color: '#01ff70', icon: '🧠' },
+    episodes: { label: 'Episodios', apiDelete: 'episode', apiEdit: 'episode', color: '#05d9e8', icon: '📔' },
+    facts: { label: 'Hechos', apiDelete: 'fact', apiEdit: 'fact', color: '#ff2a6d', icon: '📌' },
+    preferences: { label: 'Preferencias', apiDelete: 'preference', apiEdit: 'preference', color: '#d300c5', icon: '⚙️' },
+    skills: { label: 'Habilidades', apiDelete: 'skill', apiEdit: 'skill', color: '#ff6b35', icon: '🎯' },
+    daily_log: { label: 'Bitácora', apiDelete: 'daily_log', apiEdit: 'daily_log', color: '#7a7a9a', icon: '🗓️' },
+    personality_evolution: { label: 'Personalidad', apiDelete: 'personality_evolution', apiEdit: 'personality_evolution', color: '#ff79c6', icon: '✨' },
 };
 
 // --- INIT ---
 async function init() {
     const needsName = await checkUserSetup();
-    if (needsName) {
-        showNameModal();
-    }
+    if (needsName) showNameModal();
     await loadSessions();
     await loadMemory();
     await loadPersonality();
     await loadGreeting();
-    updateModelOptions();
+    await syncBackendAndModel();
     checkHealth();
     setupResizers();
+}
+
+// Sincroniza los selectores con el backend activo real (el servidor es la verdad).
+async function syncBackendAndModel() {
+    try {
+        const resp = await fetch('/api/backends');
+        const backends = await resp.json();
+        const active = backends.find(b => b.active) || backends[0];
+        if (!active) {
+            updateModelOptions();
+            return;
+        }
+        backendSelect.value = active.name;
+        updateModelOptions();
+        // Seleccionar el modelo activo del backend (o el modelo guardado en el backend)
+        if (active.model) {
+            const exists = Array.from(modelSelect.options).some(o => o.value === active.model);
+            if (exists) {
+                modelSelect.value = active.model;
+            } else if (BACKEND_MODELS[active.name]?.length > 0) {
+                // Si el modelo activo no está en la lista visible, usar el primero disponible
+                modelSelect.value = BACKEND_MODELS[active.name][0];
+                await fetch('/api/backends/select', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ backend: active.name, model: modelSelect.value }),
+                });
+            }
+        }
+    } catch (e) {
+        console.error('syncBackendAndModel', e);
+        updateModelOptions();
+    }
 }
 
 async function checkUserSetup() {
@@ -47,14 +95,11 @@ async function checkUserSetup() {
         const resp = await fetch('/api/user/setup');
         const data = await resp.json();
         return data.needs_name;
-    } catch (e) {
-        return false;
-    }
+    } catch (e) { return false; }
 }
 
 function showNameModal() {
-    const modal = document.getElementById('name-modal');
-    modal.classList.add('active');
+    document.getElementById('name-modal').classList.add('active');
     document.getElementById('name-input').focus();
 }
 
@@ -63,15 +108,13 @@ document.getElementById('btn-confirm-name').addEventListener('click', async () =
     if (!name) return;
     try {
         await fetch('/api/user/setup', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name }),
         });
         document.getElementById('name-modal').classList.remove('active');
         await loadGreeting();
-    } catch (e) {
-        console.error('Error setting user name:', e);
-    }
+        await loadMemory();
+    } catch (e) { console.error(e); }
 });
 
 document.getElementById('name-input').addEventListener('keydown', (e) => {
@@ -82,14 +125,11 @@ async function loadGreeting() {
     try {
         const resp = await fetch('/api/greeting');
         const data = await resp.json();
-        const text = data.content || data.greeting;
-        if (text) {
+        if (data.content) {
             chatMessages.innerHTML = '';
-            addMessage('assistant', text, false);
+            addMessage('assistant', data.content, false);
         }
-    } catch (e) {
-        console.error('Error loading greeting:', e);
-    }
+    } catch (e) { console.error(e); }
 }
 
 // --- SESSIONS ---
@@ -98,12 +138,8 @@ async function loadSessions() {
         const resp = await fetch('/api/sessions');
         sessions = await resp.json();
         renderSessions();
-        if (sessions.length > 0 && !currentSession) {
-            switchToSession(sessions[0].id);
-        }
-    } catch (e) {
-        console.error('Error loading sessions:', e);
-    }
+        if (sessions.length > 0 && !currentSession) switchToSession(sessions[0].id);
+    } catch (e) { console.error(e); }
 }
 
 function renderSessions() {
@@ -112,10 +148,8 @@ function renderSessions() {
         const div = document.createElement('div');
         div.className = `session-item ${currentSession && currentSession.id === s.id ? 'active' : ''}`;
         div.dataset.id = s.id;
-
         const time = new Date(s.updated || s.created);
         const timeStr = time.toLocaleDateString('es', { day: '2-digit', month: 'short' });
-
         div.innerHTML = `
             <span class="session-name">${escapeHtml(s.name)}</span>
             <span class="session-time">${timeStr}</span>
@@ -126,30 +160,12 @@ function renderSessions() {
                 <button class="btn-delete-session" title="Eliminar">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                 </button>
-            </div>
-        `;
-
-        div.addEventListener('click', (e) => {
-            if (e.target.closest('.session-actions')) return;
-            switchToSession(s.id);
-        });
-
+            </div>`;
+        div.addEventListener('click', (e) => { if (!e.target.closest('.session-actions')) switchToSession(s.id); });
         const nameEl = div.querySelector('.session-name');
-        nameEl.addEventListener('dblclick', (e) => {
-            e.stopPropagation();
-            startRename(s.id, nameEl);
-        });
-
-        div.querySelector('.btn-rename-session').addEventListener('click', (e) => {
-            e.stopPropagation();
-            startRename(s.id, nameEl);
-        });
-
-        div.querySelector('.btn-delete-session').addEventListener('click', (e) => {
-            e.stopPropagation();
-            showDeleteModal(s.id);
-        });
-
+        nameEl.addEventListener('dblclick', (e) => { e.stopPropagation(); startRename(s.id, nameEl); });
+        div.querySelector('.btn-rename-session').addEventListener('click', (e) => { e.stopPropagation(); startRename(s.id, nameEl); });
+        div.querySelector('.btn-delete-session').addEventListener('click', (e) => { e.stopPropagation(); showDeleteModal(s.id); });
         sessionsList.appendChild(div);
     });
 }
@@ -164,9 +180,7 @@ async function switchToSession(sessionId) {
         currentSessionName.textContent = currentSession.name;
         renderSessions();
         renderMessages(currentSession.messages || []);
-    } catch (e) {
-        console.error('Error switching session:', e);
-    }
+    } catch (e) { console.error(e); }
 }
 
 async function createNewSession() {
@@ -176,9 +190,7 @@ async function createNewSession() {
         sessions.unshift(session);
         renderSessions();
         switchToSession(session.id);
-    } catch (e) {
-        console.error('Error creating session:', e);
-    }
+    } catch (e) { console.error(e); }
 }
 
 function startRename(sessionId, nameEl) {
@@ -190,19 +202,16 @@ function startRename(sessionId, nameEl) {
     input.textContent = session.name;
     nameEl.replaceWith(input);
     input.focus();
-
     const range = document.createRange();
     range.selectNodeContents(input);
     const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-
     const finishRename = async () => {
         const newName = input.textContent.trim() || session.name;
         try {
             await fetch(`/api/sessions/${sessionId}/rename`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: newName }),
             });
             session.name = newName;
@@ -210,12 +219,9 @@ function startRename(sessionId, nameEl) {
                 currentSession.name = newName;
                 currentSessionName.textContent = newName;
             }
-        } catch (e) {
-            console.error('Error renaming:', e);
-        }
+        } catch (e) { console.error(e); }
         renderSessions();
     };
-
     input.addEventListener('blur', finishRename);
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
@@ -240,18 +246,14 @@ document.getElementById('btn-confirm-delete').addEventListener('click', async ()
             if (sessions.length > 0) switchToSession(sessions[0].id);
         }
         renderSessions();
-    } catch (e) {
-        console.error('Error deleting:', e);
-    }
+    } catch (e) { console.error(e); }
     document.getElementById('delete-modal').classList.remove('active');
     deletingSessionId = null;
 });
-
 document.getElementById('btn-cancel-delete').addEventListener('click', () => {
     document.getElementById('delete-modal').classList.remove('active');
     deletingSessionId = null;
 });
-
 document.getElementById('btn-close-delete').addEventListener('click', () => {
     document.getElementById('delete-modal').classList.remove('active');
     deletingSessionId = null;
@@ -260,10 +262,7 @@ document.getElementById('btn-close-delete').addEventListener('click', () => {
 // --- MESSAGES ---
 function renderMessages(messages) {
     chatMessages.innerHTML = '';
-    if (messages.length === 0) {
-        loadGreeting();
-        return;
-    }
+    if (messages.length === 0) { loadGreeting(); return; }
     messages.forEach(m => addMessage(m.role, m.content, false));
 }
 
@@ -291,7 +290,6 @@ function addTypingIndicator() {
     chatMessages.appendChild(div);
     chatMessages.scrollTop = chatMessages.scrollHeight;
 }
-
 function removeTypingIndicator() {
     const t = document.getElementById('typing');
     if (t) t.remove();
@@ -301,10 +299,7 @@ function removeTypingIndicator() {
 async function sendMessage() {
     const message = userInput.value.trim();
     if (!message || isProcessing) return;
-
-    if (!currentSession) {
-        await createNewSession();
-    }
+    if (!currentSession) await createNewSession();
 
     isProcessing = true;
     sendBtn.disabled = true;
@@ -316,8 +311,7 @@ async function sendMessage() {
 
     try {
         const resp = await fetch('/api/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 message,
                 backend: backendSelect.value,
@@ -325,29 +319,40 @@ async function sendMessage() {
                 session_id: currentSession.id,
             }),
         });
-
         removeTypingIndicator();
-
         if (!resp.ok) {
             const err = await resp.json();
             addMessage('assistant', `Error: ${err.detail || 'No se pudo obtener respuesta'}`);
         } else {
             const data = await resp.json();
-            addMessage('assistant', data.content);
-
+            let displayContent = data.content;
+            // Si hubo acciones de memoria, mostrar una nota discreta
+            if (data.memory_actions_count > 0) {
+                const actionWords = data.memory_actions
+                    .map(a => a.replace('[memoria] ', ''))
+                    .filter(Boolean);
+                if (actionWords.length > 0) {
+                    displayContent += `\n\n💾 ${actionWords.join(' · ')}`;
+                }
+            }
+            addMessage('assistant', displayContent);
+            // Mostrar qué backend/modelo respondió (útil cuando experimentas con modelos)
+            const modelInfo = data.active_model
+                ? ` <span class="model-badge">${data.active_backend}/${data.active_model.split(':')[0]}</span>`
+                : '';
+            const lastMsg = chatMessages.querySelector('.message.assistant:last-child .message-content');
+            if (lastMsg && modelInfo) lastMsg.insertAdjacentHTML('beforeend', modelInfo);
             if (currentSession) {
                 currentSession.messages = currentSession.messages || [];
                 currentSession.messages.push({ role: 'user', content: message });
                 currentSession.messages.push({ role: 'assistant', content: data.content });
             }
-
             loadMemory();
         }
     } catch (e) {
         removeTypingIndicator();
         addMessage('assistant', `Error de conexion: ${e.message}`);
     }
-
     isProcessing = false;
     sendBtn.disabled = false;
     userInput.focus();
@@ -365,201 +370,418 @@ function updateModelOptions() {
         modelSelect.appendChild(opt);
     });
 }
-
-backendSelect.addEventListener('change', updateModelOptions);
+backendSelect.addEventListener('change', async () => {
+    updateModelOptions();
+    // Persistir el cambio inmediatamente
+    if (modelSelect.value) {
+        try {
+            await fetch('/api/backends/select', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ backend: backendSelect.value, model: modelSelect.value }),
+            });
+        } catch (e) { console.error(e); }
+    }
+    checkHealth();
+});
+modelSelect.addEventListener('change', async () => {
+    // Persistir el cambio de modelo inmediatamente
+    try {
+        await fetch('/api/backends/select', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ backend: backendSelect.value, model: modelSelect.value }),
+        });
+    } catch (e) { console.error(e); }
+});
 
 async function checkHealth() {
     try {
         const resp = await fetch('/api/backends/health');
         const data = await resp.json();
         statusDot.className = data[backendSelect.value] ? 'status-dot online' : 'status-dot offline';
-    } catch {
-        statusDot.className = 'status-dot offline';
-    }
+    } catch { statusDot.className = 'status-dot offline'; }
 }
 
-// --- MEMORY ---
+// === MEMORIA — panel derecho completo ===
 async function loadMemory() {
     try {
         const resp = await fetch('/api/memory');
-        const data = await resp.json();
-        renderMemory(data);
-    } catch (e) {
-        console.error('Error loading memory:', e);
-    }
+        memoryData = await resp.json();
+        renderMemory();
+    } catch (e) { console.error(e); }
 }
 
-function renderMemory(data) {
+function renderMemory() {
     memoryList.innerHTML = '';
+    const data = memoryData;
 
+    // Tabs (9 categorías + 'all')
     const tabs = document.createElement('div');
     tabs.className = 'memory-tabs';
-    tabs.innerHTML = `
-        <button class="mem-tab ${memoryTab === 'all' ? 'active' : ''}" data-tab="all">Todo</button>
-        <button class="mem-tab ${memoryTab === 'user' ? 'active' : ''}" data-tab="user">Usuario</button>
-        <button class="mem-tab ${memoryTab === 'learning' ? 'active' : ''}" data-tab="learning">Aprendizaje</button>
-        <button class="mem-tab ${memoryTab === 'episodes' ? 'active' : ''}" data-tab="episodes">Bitácora</button>
-        <button class="mem-tab ${memoryTab === 'projects' ? 'active' : ''}" data-tab="projects">Proyectos</button>
-    `;
+    const allTab = `<button class="mem-tab ${memoryTab === 'all' ? 'active' : ''}" data-tab="all">Todo</button>`;
+    const catTabs = Object.entries(MEMORY_CATEGORIES).map(([key, cfg]) =>
+        `<button class="mem-tab ${memoryTab === key ? 'active' : ''}" data-tab="${key}">${cfg.icon} ${cfg.label}</button>`
+    ).join('');
+    tabs.innerHTML = allTab + catTabs;
     memoryList.appendChild(tabs);
 
     tabs.querySelectorAll('.mem-tab').forEach(tab => {
         tab.addEventListener('click', () => {
             memoryTab = tab.dataset.tab;
-            renderMemory(data);
+            renderMemory();
         });
     });
 
     const content = document.createElement('div');
     content.className = 'memory-content';
 
-    const items = [];
+    // Botón "+ Añadir" por categoría visible
+    const addBar = document.createElement('div');
+    addBar.className = 'memory-add-bar';
+    addBar.innerHTML = `<button class="btn-add-cat" id="btn-add-cat">+ Añadir a ${memoryTab === 'all' ? 'memoria' : MEMORY_CATEGORIES[memoryTab]?.label || 'memoria'}</button>`;
+    content.appendChild(addBar);
+    addBar.querySelector('#btn-add-cat').addEventListener('click', () => {
+        const targetCat = memoryTab === 'all' ? 'facts' : memoryTab;
+        showEditModal({ mode: 'add', category: targetCat });
+    });
 
-    if (memoryTab === 'user' || memoryTab === 'all') {
+    const sections = [];
+
+    // USUARIO (no es lista, es objeto)
+    if (memoryTab === 'all' || memoryTab === 'user') {
         const userName = data.identity?.user_name || '';
         if (userName) {
             const profile = data.users?.[userName] || {};
-            items.push({ category: 'user', index: 0, key: 'Nombre', value: userName, apiCategory: 'user', noDelete: true });
-            if (profile.first_seen) {
-                items.push({ category: 'user', index: 1, key: 'Primera vez', value: profile.first_seen.substring(0, 10), apiCategory: 'user', noDelete: true });
-            }
-            if (profile.session_count) {
-                items.push({ category: 'user', index: 2, key: 'Sesiones', value: `${profile.session_count} sesiones`, apiCategory: 'user', noDelete: true });
-            }
-            if (profile.communication_style) {
-                items.push({ category: 'user', index: 3, key: 'Estilo', value: profile.communication_style, apiCategory: 'user' });
-            }
-            if (profile.notes) {
-                profile.notes.slice(-3).forEach((note, i) => {
-                    items.push({ category: 'user', index: 10 + i, key: 'Nota', value: note.note || note, apiCategory: 'user' });
+            const userItems = [];
+            userItems.push({ key: 'Nombre', value: userName, noDelete: true });
+            if (profile.first_seen) userItems.push({ key: 'Primera vez', value: profile.first_seen.substring(0, 10), noDelete: true });
+            if (profile.session_count !== undefined) userItems.push({ key: 'Sesiones', value: `${profile.session_count}`, noDelete: true });
+            if (profile.communication_style) userItems.push({ key: 'Estilo comunicación', value: profile.communication_style, noDelete: true });
+            if (profile.work_style) userItems.push({ key: 'Estilo trabajo', value: profile.work_style, noDelete: true });
+            if (profile.notes && profile.notes.length > 0) {
+                profile.notes.forEach((note, i) => {
+                    userItems.push({ key: `Nota ${i+1}`, value: note.note || note, isNote: true, noteIdx: i });
                 });
             }
+            sections.push({ category: 'user', label: '👤 Usuario', items: userItems });
         }
     }
 
-    if (memoryTab === 'learning' || memoryTab === 'all') {
-        const learnings = (data.learning || []).slice(-8).reverse();
-        learnings.forEach((item, i) => {
-            items.push({ category: 'learning', index: i, key: item.category || 'general', value: item.observation || '', apiCategory: 'learning' });
-        });
-    }
+    // Resto de categorías (listas reales)
+    const listCats = ['projects', 'learning', 'episodes', 'facts', 'preferences', 'skills', 'daily_log', 'personality_evolution'];
+    listCats.forEach(cat => {
+        if (memoryTab !== 'all' && memoryTab !== cat) return;
+        const items = (data[cat] || []).slice().reverse();
+        if (items.length === 0 && memoryTab === cat) {
+            sections.push({ category: cat, label: `${MEMORY_CATEGORIES[cat].icon} ${MEMORY_CATEGORIES[cat].label}`, items: [], empty: true });
+            return;
+        }
+        const rendered = items.map((item, i) => {
+            const realIndex = (data[cat] || []).length - 1 - i;
+            return renderMemoryItem(cat, item, realIndex);
+        }).filter(Boolean);
+        if (rendered.length > 0 || memoryTab === cat) {
+            sections.push({ category: cat, label: `${MEMORY_CATEGORIES[cat].icon} ${MEMORY_CATEGORIES[cat].label}`, items: rendered, empty: rendered.length === 0 });
+        }
+    });
 
-    if (memoryTab === 'episodes' || memoryTab === 'all') {
-        const episodes = (data.episodes || []).slice(-5).reverse();
-        episodes.forEach((item, i) => {
-            items.push({ category: 'episodes', index: i, key: item.timestamp?.substring(0, 10) || '?', value: item.summary || '', apiCategory: 'episode' });
-        });
-    }
-
-    if (memoryTab === 'projects' || memoryTab === 'all') {
-        const projects = (data.projects || []).slice(-5);
-        projects.forEach((item, i) => {
-            items.push({ category: 'projects', index: i, key: item.name || '', value: item.description || 'Sin descripción', apiCategory: 'project' });
-        });
-    }
-
-    if (memoryTab === 'all') {
-        const facts = (data.facts || []).slice(-5);
-        facts.forEach((item, i) => {
-            items.push({ category: 'facts', index: i, key: item.key || '', value: item.value || '', apiCategory: 'fact' });
-        });
-        const prefs = (data.preferences || []).slice(-5);
-        prefs.forEach((item, i) => {
-            items.push({ category: 'preferences', index: i, key: item.key || '', value: item.value || '', apiCategory: 'preference' });
-        });
-    }
-
-    if (items.length === 0) {
+    if (sections.length === 0 || sections.every(s => s.empty)) {
         const userName = data.identity?.user_name;
-        if (!userName) {
-            content.innerHTML = '<div class="memory-empty">Dime tu nombre para empezar a conocerte.</div>';
-        } else {
-            content.innerHTML = '<div class="memory-empty">Sin registros aún. Chatea conmigo para que aprenda.</div>';
-        }
+        const emptyMsg = !userName
+            ? 'Dime tu nombre para empezar a conocerte.'
+            : 'Sin registros aún. Chatea conmigo o usa "+ Añadir" para empezar.';
+        content.insertAdjacentHTML('beforeend', `<div class="memory-empty">${emptyMsg}</div>`);
         memoryList.appendChild(content);
         return;
     }
 
-    const catColors = {
-        user: '#05d9e8', episodes: '#05d9e8', projects: '#f5f532', learning: '#01ff70',
-        facts: '#ff2a6d', preferences: '#d300c5', skills: '#ff6b35', daily_log: '#7a7a9a'
-    };
-
-    items.forEach(item => {
-        const div = document.createElement('div');
-        div.className = 'memory-item';
-        const color = catColors[item.category] || '#7a7a9a';
-        const deleteBtn = item.noDelete ? '' : `
-            <button class="mem-delete" data-cat="${item.apiCategory}" data-idx="${item.index}" title="Eliminar">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-            </button>`;
-        div.innerHTML = `
-            <span class="mem-key" style="color:${color}">${escapeHtml(item.key.substring(0, 18))}</span>
-            <span class="mem-value">${escapeHtml(item.value.substring(0, 60))}</span>
-            ${deleteBtn}
-        `;
-        content.appendChild(div);
+    sections.forEach(sec => {
+        const secEl = document.createElement('div');
+        secEl.className = 'memory-section-block';
+        if (memoryTab === 'all') {
+            secEl.innerHTML = `<div class="memory-section-title">${sec.label}</div>`;
+        }
+        if (sec.empty) {
+            secEl.insertAdjacentHTML('beforeend', '<div class="memory-empty-mini">vacío</div>');
+        } else {
+            sec.items.forEach(item => {
+                if (item.html) secEl.insertAdjacentHTML('beforeend', item.html);
+            });
+        }
+        content.appendChild(secEl);
     });
 
     memoryList.appendChild(content);
 
+    // Wire edit/delete buttons
+    content.querySelectorAll('.mem-edit').forEach(btn => {
+        btn.addEventListener('click', () => {
+            showEditModal({
+                mode: 'edit',
+                category: btn.dataset.cat,
+                index: parseInt(btn.dataset.idx),
+                field: btn.dataset.field || 'value',
+            });
+        });
+    });
     content.querySelectorAll('.mem-delete').forEach(btn => {
         btn.addEventListener('click', async () => {
-            const cat = btn.dataset.cat;
-            const idx = btn.dataset.idx;
+            if (!confirm('¿Eliminar este registro?')) return;
             try {
-                await fetch(`/api/memory/${cat}/${idx}`, { method: 'DELETE' });
+                await fetch(`/api/memory/${btn.dataset.cat}/${btn.dataset.idx}`, { method: 'DELETE' });
                 loadMemory();
-            } catch (e) {
-                console.error('Error deleting memory:', e);
-            }
+            } catch (e) { console.error(e); }
         });
     });
 }
 
-btnAddMemory.addEventListener('click', async () => {
-    const key = memoryKey.value.trim();
-    const value = memoryValue.value.trim();
-    if (!key || !value) return;
-    try {
-        await fetch('/api/memory', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ category: 'fact', key, value }),
-        });
-        memoryKey.value = '';
-        memoryValue.value = '';
-        loadMemory();
-    } catch (e) {
-        console.error('Error adding memory:', e);
-    }
-});
+function renderMemoryItem(category, item, index) {
+    const cfg = MEMORY_CATEGORIES[category];
+    if (!cfg) return null;
+    const color = cfg.color;
+    let key = '', value = '';
 
-// --- SETTINGS ---
-async function loadPersonality() {
-    try {
-        const resp = await fetch('/api/personality');
-        const data = await resp.json();
-        document.getElementById('cfg-name').value = data.name || '';
-        document.getElementById('cfg-profession').value = data.profession || '';
-        document.getElementById('cfg-backstory').value = data.backstory || '';
-        document.getElementById('cfg-tone').value = data.tone || '';
-        document.getElementById('cfg-traits').value = (data.traits || []).join(', ');
-        document.getElementById('cfg-values').value = (data.values || []).join(', ');
-    } catch (e) {
-        console.error('Error loading personality:', e);
+    if (category === 'projects') {
+        key = item.name || '';
+        value = item.description || 'Sin descripción';
+    } else if (category === 'learning') {
+        key = item.category || 'general';
+        value = item.observation || '';
+    } else if (category === 'episodes') {
+        key = (item.timestamp || '').substring(0, 10);
+        value = item.summary || '';
+    } else if (category === 'facts' || category === 'preferences') {
+        key = item.key || '';
+        value = item.value || '';
+    } else if (category === 'skills') {
+        key = item.name || '';
+        value = item.description || '';
+    } else if (category === 'daily_log') {
+        key = item.category || 'general';
+        value = item.entry || '';
+    } else if (category === 'personality_evolution') {
+        key = `[${item.source || 'system'}]`;
+        value = item.trait || '';
     }
+
+    const editField = (category === 'projects') ? 'description' : (category === 'personality_evolution' ? 'trait' : 'value');
+    const html = `
+        <div class="memory-item">
+            <span class="mem-key" style="color:${color}">${escapeHtml(key.substring(0, 22))}</span>
+            <span class="mem-value">${escapeHtml(value.substring(0, 80))}</span>
+            <button class="mem-edit" data-cat="${cfg.apiEdit}" data-idx="${index}" data-field="${editField}" title="Editar">✏️</button>
+            <button class="mem-delete" data-cat="${cfg.apiDelete}" data-idx="${index}" title="Eliminar">🗑️</button>
+        </div>`;
+    return { html };
 }
 
-btnSettings.addEventListener('click', () => {
-    document.getElementById('settings-modal').classList.add('active');
+// === MODAL DE EDICIÓN REUTILIZABLE ===
+function showEditModal({ mode, category, index, field }) {
+    const modal = document.getElementById('edit-memory-modal');
+    const title = document.getElementById('edit-memory-title');
+    const fieldKey = document.getElementById('edit-field-key');
+    const fieldValue = document.getElementById('edit-field-value');
+    const fieldContext = document.getElementById('edit-field-context');
+    const fieldSource = document.getElementById('edit-field-source');
+    const fieldName = document.getElementById('edit-field-name');
+    const fieldDescription = document.getElementById('edit-field-description');
+
+    // Reset all rows
+    [fieldKey, fieldValue, fieldContext, fieldSource, fieldName, fieldDescription].forEach(el => {
+        if (el) el.closest('.edit-row').style.display = 'none';
+    });
+
+    const catLabel = MEMORY_CATEGORIES[category]?.label || category;
+    title.textContent = mode === 'add' ? `+ Añadir a ${catLabel}` : `✏️ Editar ${catLabel}`;
+
+    // Show fields based on category
+    if (category === 'facts' || category === 'preferences') {
+        fieldKey.closest('.edit-row').style.display = 'flex';
+        fieldValue.closest('.edit-row').style.display = 'flex';
+    } else if (category === 'skills') {
+        fieldName.closest('.edit-row').style.display = 'flex';
+        fieldDescription.closest('.edit-row').style.display = 'flex';
+    } else if (category === 'learning') {
+        fieldValue.closest('.edit-row').style.display = 'flex';
+        fieldContext.closest('.edit-row').style.display = 'flex';
+    } else if (category === 'projects') {
+        fieldName.closest('.edit-row').style.display = 'flex';
+        fieldDescription.closest('.edit-row').style.display = 'flex';
+    } else if (category === 'daily_log') {
+        fieldValue.closest('.edit-row').style.display = 'flex';
+        fieldContext.closest('.edit-row').style.display = 'flex';
+    } else if (category === 'personality_evolution') {
+        fieldValue.closest('.edit-row').style.display = 'flex';
+        fieldSource.closest('.edit-row').style.display = 'flex';
+    }
+
+    // Pre-fill if editing
+    if (mode === 'edit' && memoryData[category] && memoryData[category][index]) {
+        const item = memoryData[category][index];
+        if (category === 'facts' || category === 'preferences') {
+            fieldKey.value = item.key || '';
+            fieldValue.value = item.value || '';
+        } else if (category === 'skills') {
+            fieldName.value = item.name || '';
+            fieldDescription.value = item.description || '';
+        } else if (category === 'learning') {
+            fieldValue.value = item.observation || '';
+            fieldContext.value = item.category || '';
+        } else if (category === 'projects') {
+            fieldName.value = item.name || '';
+            fieldDescription.value = item.description || '';
+        } else if (category === 'daily_log') {
+            fieldValue.value = item.entry || '';
+            fieldContext.value = item.category || '';
+        } else if (category === 'personality_evolution') {
+            fieldValue.value = item.trait || '';
+            fieldSource.value = item.source || 'system';
+        }
+    } else {
+        fieldKey.value = ''; fieldValue.value = ''; fieldContext.value = '';
+        fieldSource.value = 'system'; fieldName.value = ''; fieldDescription.value = '';
+    }
+
+    modal.dataset.mode = mode;
+    modal.dataset.category = category;
+    modal.dataset.index = index || '';
+    modal.dataset.field = field || '';
+    modal.classList.add('active');
+}
+
+document.getElementById('btn-close-edit-memory')?.addEventListener('click', () => {
+    document.getElementById('edit-memory-modal').classList.remove('active');
 });
 
-document.getElementById('btn-close-settings').addEventListener('click', () => {
+document.getElementById('btn-save-edit-memory')?.addEventListener('click', async () => {
+    const modal = document.getElementById('edit-memory-modal');
+    const mode = modal.dataset.mode;
+    const category = modal.dataset.category;
+    const index = modal.dataset.index;
+    const fieldKey = document.getElementById('edit-field-key').value.trim();
+    const fieldValue = document.getElementById('edit-field-value').value.trim();
+    const fieldContext = document.getElementById('edit-field-context').value.trim();
+    const fieldSource = document.getElementById('edit-field-source').value;
+    const fieldName = document.getElementById('edit-field-name').value.trim();
+    const fieldDescription = document.getElementById('edit-field-description').value.trim();
+
+    try {
+        if (mode === 'add') {
+            let resp;
+            if (category === 'facts') {
+                resp = await fetch('/api/facts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: fieldKey || 'hecho', value: fieldValue }) });
+            } else if (category === 'preferences') {
+                resp = await fetch('/api/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: fieldKey || 'pref', value: fieldValue }) });
+            } else if (category === 'skills') {
+                resp = await fetch('/api/skills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: fieldName || 'habilidad', description: fieldDescription }) });
+            } else if (category === 'learning') {
+                resp = await fetch('/api/learning', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ observation: fieldValue, category: fieldContext || 'general', about_user: true }) });
+            } else if (category === 'projects') {
+                resp = await fetch('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: fieldName || 'proyecto', description: fieldDescription }) });
+            } else if (category === 'daily_log') {
+                resp = await fetch('/api/daily-log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entry: fieldValue, category: fieldContext || 'general' }) });
+            } else if (category === 'personality_evolution') {
+                resp = await fetch('/api/personality/evolution', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trait: fieldValue, source: fieldSource, context: fieldContext }) });
+            }
+        } else {
+            // edit
+            const field = modal.dataset.field || 'value';
+            let editValue = fieldValue;
+            if (category === 'projects' && field === 'description') editValue = fieldDescription;
+            if (category === 'personality_evolution' && field === 'trait') editValue = fieldValue;
+            if (category === 'skills' && field === 'value') editValue = fieldDescription;
+            await fetch(`/api/memory/${category}/${index}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category, index: parseInt(index), field, value: editValue }),
+            });
+        }
+        modal.classList.remove('active');
+        loadMemory();
+    } catch (e) { console.error(e); }
+});
+
+// Mantener compatibilidad con botón viejo "Agregar" del footer del sidebar
+btnAddMemory?.addEventListener('click', async () => {
+    const key = memoryKey?.value.trim();
+    const value = memoryValue?.value.trim();
+    if (!key || !value) return;
+    try {
+        await fetch('/api/memory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: 'fact', key, value }) });
+        if (memoryKey) memoryKey.value = '';
+        if (memoryValue) memoryValue.value = '';
+        loadMemory();
+    } catch (e) { console.error(e); }
+});
+
+// --- PERSONALITY (settings) ---
+async function loadPersonality() {
+    try {
+        const resp = await fetch('/api/personality/full');
+        const data = await resp.json();
+        const base = data.base || {};
+        document.getElementById('cfg-name').value = base.name || '';
+        document.getElementById('cfg-profession').value = base.profession || '';
+        document.getElementById('cfg-backstory').value = base.backstory || '';
+        document.getElementById('cfg-tone').value = base.tone || '';
+        document.getElementById('cfg-traits').value = (base.traits || []).join(', ');
+        document.getElementById('cfg-values').value = (base.values || []).join(', ');
+        renderEvolutionList(data.evolution || []);
+    } catch (e) { console.error(e); }
+}
+
+function renderEvolutionList(evolution) {
+    const list = document.getElementById('evolution-list');
+    if (!list) return;
+    list.innerHTML = '';
+    if (evolution.length === 0) {
+        list.innerHTML = '<div class="evolution-empty">Aún no he aprendido rasgos evolutivos. Aparecerán aquí cuando aprenda algo nuevo.</div>';
+        return;
+    }
+    evolution.slice().reverse().forEach((item) => {
+        const realIndex = evolution.indexOf(item);
+        const div = document.createElement('div');
+        div.className = 'evolution-item';
+        div.innerHTML = `
+            <div class="evolution-trait">${escapeHtml(item.trait || '')}</div>
+            <div class="evolution-meta">
+                <span class="evolution-source">[${escapeHtml(item.source || 'system')}]</span>
+                ${item.context ? `<span class="evolution-context">${escapeHtml(item.context)}</span>` : ''}
+            </div>
+            <div class="evolution-actions">
+                <button class="evo-edit" data-idx="${realIndex}">✏️</button>
+                <button class="evo-delete" data-idx="${realIndex}">🗑️</button>
+            </div>`;
+        list.appendChild(div);
+    });
+    list.querySelectorAll('.evo-edit').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.idx);
+            showEditModal({ mode: 'edit', category: 'personality_evolution', index: idx, field: 'trait' });
+            document.getElementById('edit-memory-modal').classList.add('active');
+        });
+    });
+    list.querySelectorAll('.evo-delete').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            if (!confirm('¿Eliminar este rasgo?')) return;
+            try {
+                await fetch(`/api/personality/evolution/${btn.dataset.idx}`, { method: 'DELETE' });
+                loadPersonality();
+            } catch (e) { console.error(e); }
+        });
+    });
+}
+
+btnSettings?.addEventListener('click', () => {
+    document.getElementById('settings-modal').classList.add('active');
+    loadPersonality();
+});
+
+document.getElementById('btn-close-settings')?.addEventListener('click', () => {
     document.getElementById('settings-modal').classList.remove('active');
 });
 
-document.getElementById('btn-save-config').addEventListener('click', async () => {
+document.getElementById('btn-save-config')?.addEventListener('click', async () => {
     const updates = {
         name: document.getElementById('cfg-name').value,
         profession: document.getElementById('cfg-profession').value,
@@ -568,37 +790,39 @@ document.getElementById('btn-save-config').addEventListener('click', async () =>
         traits: document.getElementById('cfg-traits').value.split(',').map(s => s.trim()).filter(Boolean),
         values: document.getElementById('cfg-values').value.split(',').map(s => s.trim()).filter(Boolean),
     };
-
     for (const [key, value] of Object.entries(updates)) {
         await fetch('/api/personality', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key, value: Array.isArray(value) ? value.join(', ') : value }),
         });
     }
-
     document.getElementById('settings-modal').classList.remove('active');
+    loadPersonality();
+});
+
+document.getElementById('btn-add-evolution')?.addEventListener('click', () => {
+    showEditModal({ mode: 'add', category: 'personality_evolution' });
+    document.getElementById('edit-memory-modal').classList.add('active');
 });
 
 // --- RENAME MODAL ---
-btnEditName.addEventListener('click', () => {
+btnEditName?.addEventListener('click', () => {
     if (!currentSession) return;
     document.getElementById('rename-input').value = currentSession.name;
     document.getElementById('rename-modal').classList.add('active');
     document.getElementById('rename-input').focus();
 });
 
-document.getElementById('btn-close-rename').addEventListener('click', () => {
+document.getElementById('btn-close-rename')?.addEventListener('click', () => {
     document.getElementById('rename-modal').classList.remove('active');
 });
 
-document.getElementById('btn-confirm-rename').addEventListener('click', async () => {
+document.getElementById('btn-confirm-rename')?.addEventListener('click', async () => {
     const newName = document.getElementById('rename-input').value.trim();
     if (!newName || !currentSession) return;
     try {
         await fetch(`/api/sessions/${currentSession.id}/rename`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: newName }),
         });
         currentSession.name = newName;
@@ -606,13 +830,11 @@ document.getElementById('btn-confirm-rename').addEventListener('click', async ()
         const s = sessions.find(s => s.id === currentSession.id);
         if (s) s.name = newName;
         renderSessions();
-    } catch (e) {
-        console.error('Error renaming:', e);
-    }
+    } catch (e) { console.error(e); }
     document.getElementById('rename-modal').classList.remove('active');
 });
 
-document.getElementById('rename-input').addEventListener('keydown', (e) => {
+document.getElementById('rename-input')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') document.getElementById('btn-confirm-rename').click();
 });
 
@@ -622,11 +844,7 @@ function setupResizers() {
     const resizerRight = document.getElementById('resizer-right');
     const sidebarLeft = document.getElementById('sidebar-left');
     const sidebarRight = document.getElementById('sidebar-right');
-
-    let isResizing = false;
-    let currentResizer = null;
-    let startX = 0;
-    let startWidth = 0;
+    let isResizing = false, currentResizer = null, startX = 0, startWidth = 0;
 
     function onMouseDown(e, resizer, sidebar, isLeft) {
         isResizing = true;
@@ -636,20 +854,12 @@ function setupResizers() {
         resizer.classList.add('active');
         document.body.style.cursor = 'col-resize';
         document.body.style.userSelect = 'none';
-
         function onMouseMove(e) {
             if (!isResizing) return;
             const dx = e.clientX - startX;
-            let newWidth;
-            if (isLeft) {
-                newWidth = startWidth + dx;
-            } else {
-                newWidth = startWidth - dx;
-            }
-            newWidth = Math.max(200, Math.min(500, newWidth));
-            sidebar.style.width = newWidth + 'px';
+            const newWidth = isLeft ? startWidth + dx : startWidth - dx;
+            sidebar.style.width = Math.max(200, Math.min(500, newWidth)) + 'px';
         }
-
         function onMouseUp() {
             isResizing = false;
             currentResizer.classList.remove('active');
@@ -658,26 +868,23 @@ function setupResizers() {
             document.removeEventListener('mousemove', onMouseMove);
             document.removeEventListener('mouseup', onMouseUp);
         }
-
         document.addEventListener('mousemove', onMouseMove);
         document.addEventListener('mouseup', onMouseUp);
     }
-
-    resizerLeft.addEventListener('mousedown', (e) => onMouseDown(e, resizerLeft, sidebarLeft, true));
-    resizerRight.addEventListener('mousedown', (e) => onMouseDown(e, resizerRight, sidebarRight, false));
+    resizerLeft?.addEventListener('mousedown', (e) => onMouseDown(e, resizerLeft, sidebarLeft, true));
+    resizerRight?.addEventListener('mousedown', (e) => onMouseDown(e, resizerRight, sidebarRight, false));
 }
 
 // --- INPUT ---
-sendBtn.addEventListener('click', sendMessage);
-userInput.addEventListener('keydown', (e) => {
+sendBtn?.addEventListener('click', sendMessage);
+userInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 });
-userInput.addEventListener('input', () => {
+userInput?.addEventListener('input', () => {
     userInput.style.height = 'auto';
     userInput.style.height = Math.min(userInput.scrollHeight, 150) + 'px';
 });
-
-btnNewChat.addEventListener('click', createNewSession);
+btnNewChat?.addEventListener('click', createNewSession);
 
 // --- UTILS ---
 function escapeHtml(str) {

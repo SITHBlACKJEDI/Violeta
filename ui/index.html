@@ -141,7 +141,58 @@
                     <label>Valores (separados por coma)</label>
                     <input type="text" id="cfg-values" class="config-input">
                 </div>
+
+                <div class="config-group">
+                    <label>Rasgos evolutivos (Violeta los aprende con el uso)</label>
+                    <div class="evolution-header">
+                        <span class="evolution-hint">Estos rasgos crecen según lo que aprendo de ti y de mí misma.</span>
+                        <button class="btn-add-evolution" id="btn-add-evolution">+ Añadir rasgo</button>
+                    </div>
+                    <div id="evolution-list" class="evolution-list"></div>
+                </div>
+
                 <button class="btn-save-config" id="btn-save-config">GUARDAR CONFIGURACION</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- EDIT MEMORY MODAL (reutilizable para añadir/editar cualquier categoría) -->
+    <div class="modal-overlay" id="edit-memory-modal">
+        <div class="modal modal-small">
+            <div class="modal-header">
+                <h3 id="edit-memory-title">Editar memoria</h3>
+                <button class="btn-close" id="btn-close-edit-memory">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="edit-row">
+                    <label>Clave / Nombre</label>
+                    <input type="text" id="edit-field-key" class="config-input" placeholder="clave">
+                </div>
+                <div class="edit-row">
+                    <label>Valor</label>
+                    <textarea id="edit-field-value" class="config-input" rows="3" placeholder="valor o contenido"></textarea>
+                </div>
+                <div class="edit-row">
+                    <label>Categoría / Contexto</label>
+                    <input type="text" id="edit-field-context" class="config-input" placeholder="general">
+                </div>
+                <div class="edit-row">
+                    <label>Origen</label>
+                    <select id="edit-field-source" class="config-input">
+                        <option value="system">system (yo misma)</option>
+                        <option value="user">user (me lo dijiste)</option>
+                        <option value="observation">observation (inferido)</option>
+                    </select>
+                </div>
+                <div class="edit-row">
+                    <label>Nombre</label>
+                    <input type="text" id="edit-field-name" class="config-input" placeholder="nombre">
+                </div>
+                <div class="edit-row">
+                    <label>Descripción</label>
+                    <textarea id="edit-field-description" class="config-input" rows="3" placeholder="descripción"></textarea>
+                </div>
+                <button class="btn-save-config" id="btn-save-edit-memory">GUARDAR</button>
             </div>
         </div>
     </div>

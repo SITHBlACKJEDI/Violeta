@@ -41,6 +41,7 @@ class Memory:
             "facts": [],
             "skills": [],
             "daily_log": [],
+            "personality_evolution": [],
         }
 
     def load(self):
@@ -328,6 +329,51 @@ class Memory:
         if date:
             logs = [l for l in logs if l["timestamp"][:10] == date]
         return logs[-limit:]
+
+    # === PERSONALITY EVOLUTION (rasgos que Violeta aprende de sí misma y del usuario) ===
+    def add_personality_evolution(self, trait: str, source: str = "system",
+                                  context: str = "", user: str = ""):
+        """Añade un rasgo evolutivo a la personalidad de Violeta.
+
+        source: 'system' (ella misma aprende), 'user' (el usuario se lo dice),
+                'observation' (inferido de interacciones)
+        """
+        entry = {
+            "trait": trait,
+            "source": source,
+            "context": context,
+            "user": user or self._data.get("current_user", ""),
+            "timestamp": datetime.now().isoformat(),
+        }
+        if "personality_evolution" not in self._data:
+            self._data["personality_evolution"] = []
+        self._data["personality_evolution"].append(entry)
+        self.save()
+        return entry
+
+    def get_personality_evolution(self, user: str = None, limit: int = 50):
+        items = self._data.get("personality_evolution", [])
+        if user:
+            items = [i for i in items if i.get("user") == user]
+        return items[-limit:]
+
+    def update_personality_evolution(self, index: int, **kwargs):
+        items = self._data.get("personality_evolution", [])
+        if 0 <= index < len(items):
+            for k, v in kwargs.items():
+                items[index][k] = v
+            items[index]["timestamp"] = datetime.now().isoformat()
+            self.save()
+            return items[index]
+        return None
+
+    def delete_personality_evolution(self, index: int):
+        items = self._data.get("personality_evolution", [])
+        if 0 <= index < len(items):
+            items.pop(index)
+            self.save()
+            return True
+        return False
 
     # === AUTO-DETECCIÓN ===
     def extract_from_message(self, message: str, user: str = ""):

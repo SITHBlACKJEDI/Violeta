@@ -12,10 +12,10 @@ app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
 agent = VioletaAgent()
 
-agent.router.register("ollama_local", OllamaBackend(model="dolphin-llama3:latest", cloud=False))
+agent.router.register("ollama_local", OllamaBackend(model="carstenuhlig/omnicoder-9b:latest", cloud=False))
 agent.router.register("ollama_cloud", OllamaBackend(model="deepseek-v4-flash:cloud", cloud=True))
 agent.router.register("llamacpp", LlamacppBackend(base_url="http://localhost:8080"))
-agent.router.select("ollama_local")
+agent.router.select("ollama_local", "carstenuhlig/omnicoder-9b:latest")
 
 agent.start_session()
 
@@ -26,6 +26,12 @@ class ChatRequest(BaseModel):
     model: Optional[str] = None
     temperature: Optional[float] = 0.7
     session_id: Optional[str] = None
+
+
+class MemoryToolRequest(BaseModel):
+    """Invoca una acción de memoria directamente (sin pasar por el chat)."""
+    type: str  # save | delete | search | read_session
+    data: dict = {}
 
 
 class SessionCreateRequest(BaseModel):
@@ -95,16 +101,37 @@ async def greeting():
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
-    if req.backend or req.model:
-        current_model = agent.router.active_backend.model if hasattr(agent.router.active_backend, 'model') else None
-        agent.router.select(
-            req.backend or "ollama_local",
-            req.model or current_model,
-        )
+    # Si el frontend envía backend o modelo, sincronizamos SIEMPRE.
+    # Si no envía nada, mantenemos el activo (no rompemos flujos sin selector).
+    target_backend = req.backend
+    target_model = req.model
+    if not target_backend and not target_model:
+        # sin cambios
+        pass
+    else:
+        # Default sensato: si el usuario cambia backend sin modelo,
+        # usamos el modelo actual de ese backend o el que ya está activo.
+        if not target_backend:
+            target_backend = next(
+                (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
+                "ollama_local",
+            )
+        if not target_model:
+            target_model = (
+                agent.router.active_model
+                or getattr(agent.router.active_backend, "model", None)
+            )
+        agent.router.select(target_backend, target_model)
 
     result = agent.chat(req.message, req.temperature)
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["error"])
+    # Devolvemos también qué backend/modelo se usó realmente
+    result["active_backend"] = next(
+        (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
+        None,
+    )
+    result["active_model"] = agent.router.active_model
     return result
 
 
@@ -180,6 +207,56 @@ async def update_personality(req: PersonalityUpdateRequest):
     return {"success": True, "key": req.key, "value": req.value}
 
 
+# === PERSONALIDAD EVOLUTIVA (memoria) ===
+class PersonalityEvolutionRequest(BaseModel):
+    trait: str
+    source: Optional[str] = "system"
+    context: Optional[str] = ""
+
+
+@app.get("/api/personality/evolution")
+async def get_personality_evolution():
+    return agent.personality.get_evolution()
+
+
+@app.post("/api/personality/evolution")
+async def add_personality_evolution(req: PersonalityEvolutionRequest):
+    return agent.memory.add_personality_evolution(
+        trait=req.trait,
+        source=req.source,
+        context=req.context,
+    )
+
+
+@app.put("/api/personality/evolution/{index}")
+async def update_personality_evolution(index: int, req: PersonalityEvolutionRequest):
+    updated = agent.memory.update_personality_evolution(
+        index, trait=req.trait, source=req.source, context=req.context
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Indice fuera de rango")
+    return updated
+
+
+@app.delete("/api/personality/evolution/{index}")
+async def delete_personality_evolution(index: int):
+    ok = agent.memory.delete_personality_evolution(index)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Indice fuera de rango")
+    return {"success": True}
+
+
+@app.get("/api/personality/full")
+async def get_personality_full():
+    """Devuelve personalidad base + evolutiva + contexto combinado."""
+    return {
+        "base": agent.personality.to_dict(),
+        "evolution": agent.personality.get_evolution(),
+        "all_traits": agent.personality.get_all_traits(),
+        "context_string": agent.personality.to_context_string(),
+    }
+
+
 # === USER SETUP ===
 @app.get("/api/user/setup")
 async def check_user_setup():
@@ -226,12 +303,45 @@ async def add_memory(req: MemoryAddRequest):
     elif req.category == "preference":
         entry = agent.memory.add_preference(req.key, req.value)
     elif req.category == "skill":
-        entry = agent.memory.add_skill(req.name, req.value)
+        entry = agent.memory.add_skill(req.key, req.value)
     elif req.category == "learning":
         entry = agent.memory.add_learning(req.value, req.category)
     else:
         raise HTTPException(status_code=400, detail=f"Categoria '{req.category}' no valida")
     return entry
+
+
+# === MEMORY EDIT (genérico por categoría) ===
+class MemoryEditRequest(BaseModel):
+    category: str
+    index: int
+    field: Optional[str] = None  # 'value' por defecto
+    value: str = ""
+
+
+@app.put("/api/memory/{category}/{index}")
+async def edit_memory(category: str, index: int, req: MemoryEditRequest):
+    """Edita el campo `value` (o el indicado) de un item por categoría e índice."""
+    field = req.field or "value"
+    data = agent.memory._data
+    lists = {
+        "fact": data.get("facts", []),
+        "preference": data.get("preferences", []),
+        "skill": data.get("skills", []),
+        "learning": data.get("learning", []),
+        "project": data.get("projects", []),
+        "episode": data.get("episodes", []),
+        "daily_log": data.get("daily_log", []),
+        "personality_evolution": data.get("personality_evolution", []),
+    }
+    if category not in lists:
+        raise HTTPException(status_code=400, detail=f"Categoria '{category}' no editable")
+    items = lists[category]
+    if not (0 <= index < len(items)):
+        raise HTTPException(status_code=404, detail="Indice fuera de rango")
+    items[index][field] = req.value
+    agent.memory.save()
+    return {"success": True, "category": category, "index": index, "field": field, "value": req.value}
 
 
 @app.delete("/api/memory/{category}/{index}")
@@ -367,6 +477,19 @@ async def search_memory(q: str = ""):
     if not q:
         return []
     return agent.memory.search(q)
+
+
+# === MEMORY TOOL — invocación directa (CLI / fallback) ===
+@app.post("/api/memory/tool")
+async def memory_tool(req: MemoryToolRequest):
+    """Ejecuta una acción de memoria sin pasar por el chat.
+
+    Útil para la terminal CLI interna y como fallback si el modelo no emite
+    bloques [MEMORY:*] correctamente.
+    """
+    action = {"type": req.type, "data": req.data}
+    note = agent._execute_memory_action(action, user=agent.memory.get_user_name())
+    return {"success": True, "note": note}
 
 
 @app.get("/api/health")
