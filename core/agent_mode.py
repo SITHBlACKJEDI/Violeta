@@ -1,0 +1,441 @@
+"""Modo agente de Violeta — recibe instrucciones en lenguaje natural,
+planifica con el modelo, ejecuta paso a paso pidiendo confirmación cuando hace falta.
+
+Inspirado en Claude Code / OpenCode / Hermes Agent.
+"""
+from __future__ import annotations
+
+import json
+import re
+import os
+from pathlib import Path
+from typing import Optional, Dict, List, Any
+
+from .filesystem import (
+    list_dir, read_file, write_file, edit_file, mkdir, delete as fs_delete, search_files,
+    is_path_allowed,
+)
+from .shell import run_command, ALLOWED_COMMANDS
+
+
+AGENT_STATE_FILE = Path(__file__).parent.parent / "data" / "agent_state.json"
+
+
+def load_agent_state() -> dict:
+    if AGENT_STATE_FILE.exists():
+        try:
+            return json.loads(AGENT_STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"cwd": "C:/AI/ESCARLATIA", "history": []}
+
+
+def save_agent_state(state: dict):
+    AGENT_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    AGENT_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# === DEFINICIÓN DE HERRAMIENTAS (declaradas al modelo) ===
+AGENT_TOOLS = [
+    {
+        "name": "fs_list",
+        "description": "Lista el contenido de un directorio. Devuelve archivos y subdirectorios.",
+        "args": {"path": "string (requerido, debe estar dentro del sandbox)"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "fs_read",
+        "description": "Lee el contenido de un archivo de texto.",
+        "args": {"path": "string", "start_line": "int opcional", "max_lines": "int opcional (default 500)"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "fs_search",
+        "description": "Busca archivos por nombre dentro de un directorio.",
+        "args": {"path": "string", "pattern": "string", "max_results": "int opcional"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "fs_mkdir",
+        "description": "Crea un directorio (con parents por defecto).",
+        "args": {"path": "string"},
+        "requires_confirm": True,
+    },
+    {
+        "name": "fs_write",
+        "description": "Crea o sobrescribe un archivo con contenido nuevo.",
+        "args": {"path": "string", "content": "string"},
+        "requires_confirm": True,
+    },
+    {
+        "name": "fs_edit",
+        "description": "Edita un archivo reemplazando un fragmento exacto por otro.",
+        "args": {"path": "string", "old_text": "string", "new_text": "string", "replace_all": "bool opcional"},
+        "requires_confirm": True,
+    },
+    {
+        "name": "fs_delete",
+        "description": "Borra un archivo o directorio. IRREVERSIBLE.",
+        "args": {"path": "string"},
+        "requires_confirm": True,
+    },
+    {
+        "name": "shell_run",
+        "description": f"Ejecuta un comando de shell. Whitelist: {sorted(ALLOWED_COMMANDS)}. NO usar rm/del/format.",
+        "args": {"command": "string (ej: 'git status', 'python script.py', 'pip list')", "cwd": "string opcional"},
+        "requires_confirm": True,
+    },
+]
+
+
+def build_tools_block(cwd: str) -> str:
+    """Genera el bloque de tools en lenguaje natural para el prompt."""
+    lines = ["HERRAMIENTAS DISPONIBLES (modo agente):"]
+    for t in AGENT_TOOLS:
+        sig = ", ".join(f"{k}: {v}" for k, v in t["args"].items())
+        confirm = " ⚠️ REQUIERE CONFIRMACIÓN" if t["requires_confirm"] else ""
+        lines.append(f"  - {t['name']}({sig}){confirm}")
+        lines.append(f"      {t['description']}")
+    lines.append("")
+    lines.append(f"SANDBOX (paths permitidos): C:\\AI, C:\\DISCOPLUTON, C:\\Users\\USUARIO\\Documents")
+    lines.append(f"DIRECTORIO DE TRABAJO ACTUAL (cwd): {cwd}")
+    lines.append("")
+    lines.append("CÓMO RESPONDER (FORMATO OBLIGATORIO):")
+    lines.append('Responde SIEMPRE con un objeto JSON con esta forma:')
+    lines.append('  {')
+    lines.append('    "thinking": "razonamiento breve en español",')
+    lines.append('    "plan": "explicación en lenguaje natural de lo que vas a hacer",')
+    lines.append('    "steps": [')
+    lines.append('      {"action": "<nombre_tool>", "args": {...}, "reason": "por qué este paso"}')
+    lines.append('    ]')
+    lines.append('  }')
+    lines.append("")
+    lines.append("REGLAS DURAS:")
+    lines.append("1. SIEMPRE devuelve el JSON aunque solo sea un paso.")
+    lines.append("2. El campo 'plan' debe ser legible: 'Voy a: 1. leer X, 2. modificar Y, 3. ejecutar Z'.")
+    lines.append("3. Si la tarea no requiere tools, devuelve steps vacío y responde normal en 'thinking'.")
+    lines.append("4. NUNCA propongas acciones fuera del sandbox.")
+    lines.append("5. Para borrados y shell sensible, el usuario confirmará de todas formas — no asumas que puede ejecutarse.")
+    lines.append("6. Si necesitas info que no tienes (ej: contenido de un archivo), el primer step debe ser fs_read.")
+    lines.append("7. Mantén los steps mínimos y ordenados.")
+    return "\n".join(lines)
+
+
+def parse_agent_response(content: str) -> dict:
+    """Extrae el JSON de plan de la respuesta del modelo.
+
+    El modelo a veces envuelve el JSON en ```json ... ```. Manejamos ambos casos.
+    """
+    text = content.strip()
+
+    # 1) Intenta encontrar bloque ```json ... ```
+    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if m:
+        try:
+            return _validate_plan(json.loads(m.group(1)))
+        except json.JSONDecodeError:
+            pass
+
+    # 2) Busca el primer { ... } balanceado de fuera a dentro
+    start = text.find("{")
+    if start != -1:
+        depth = 0
+        for i in range(start, len(text)):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    candidate = text[start:i + 1]
+                    try:
+                        return _validate_plan(json.loads(candidate))
+                    except json.JSONDecodeError:
+                        break
+
+    # 3) Fallback: tratar todo el contenido como texto libre
+    return {
+        "thinking": content[:500],
+        "plan": content[:500],
+        "steps": [],
+        "raw": True,
+    }
+
+
+def _validate_plan(obj: Any) -> dict:
+    """Asegura que el plan tiene la forma esperada."""
+    if not isinstance(obj, dict):
+        return {"thinking": "", "plan": str(obj)[:500], "steps": [], "raw": True}
+    return {
+        "thinking": str(obj.get("thinking", ""))[:1000],
+        "plan": str(obj.get("plan", ""))[:1000],
+        "steps": obj.get("steps", []) if isinstance(obj.get("steps"), list) else [],
+        "raw": False,
+    }
+
+
+def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
+    """Ejecuta un step del plan. Devuelve {success, result, needs_confirm}."""
+    action = step.get("action", "").strip()
+    args = step.get("args", {}) or {}
+    reason = step.get("reason", "")
+
+    # ¿La acción requiere confirmación?
+    tool_def = next((t for t in AGENT_TOOLS if t["name"] == action), None)
+    if not tool_def:
+        return {"success": False, "error": f"Herramienta desconocida: {action}"}
+
+    if tool_def["requires_confirm"] and not auto_confirm:
+        return {
+            "success": False,
+            "needs_confirm": True,
+            "reason": reason,
+            "action": action,
+            "args": args,
+        }
+
+    try:
+        if action == "fs_list":
+            r = list_dir(args.get("path", cwd), args.get("show_hidden", False))
+        elif action == "fs_read":
+            r = read_file(
+                args.get("path", ""),
+                int(args.get("start_line", 0)),
+                int(args.get("max_lines", 500)),
+            )
+        elif action == "fs_search":
+            r = search_files(
+                args.get("path", cwd),
+                args.get("pattern", ""),
+                int(args.get("max_results", 100)),
+            )
+        elif action == "fs_mkdir":
+            r = mkdir(args.get("path", ""), bool(args.get("parents", True)))
+        elif action == "fs_write":
+            r = write_file(args.get("path", ""), args.get("content", ""), bool(args.get("overwrite", True)))
+        elif action == "fs_edit":
+            r = edit_file(
+                args.get("path", ""),
+                args.get("old_text", ""),
+                args.get("new_text", ""),
+                bool(args.get("replace_all", False)),
+            )
+        elif action == "fs_delete":
+            r = fs_delete(args.get("path", ""), confirm=True)
+        elif action == "shell_run":
+            cmd = args.get("command", "")
+            shell_cwd = args.get("cwd", cwd)
+            if not is_path_allowed(shell_cwd):
+                return {"success": False, "error": f"cwd fuera del sandbox: {shell_cwd}"}
+            r = run_command(cmd, shell_cwd, int(args.get("timeout", 30)), confirm=True)
+        else:
+            return {"success": False, "error": f"Acción no implementada: {action}"}
+
+        return {"success": r.get("success", False), "result": r, "action": action}
+    except Exception as e:
+        return {"success": False, "error": str(e), "action": action}
+
+
+def step_to_human(step: dict) -> str:
+    """Convierte un step a descripción legible para mostrar al usuario."""
+    action = step.get("action", "?")
+    args = step.get("args", {}) or {}
+    if action == "fs_list":
+        return f"📂 Listar: {args.get('path', '?')}"
+    if action == "fs_read":
+        return f"📄 Leer: {args.get('path', '?')}"
+    if action == "fs_search":
+        return f"🔍 Buscar '{args.get('pattern', '?')}' en {args.get('path', '?')}"
+    if action == "fs_write":
+        path = args.get("path", "?")
+        size = len(args.get("content", ""))
+        return f"✏️ Escribir {size} chars → {path}"
+    if action == "fs_edit":
+        return f"🔧 Editar: {args.get('path', '?')}"
+    if action == "fs_mkdir":
+        return f"📁 Crear dir: {args.get('path', '?')}"
+    if action == "fs_delete":
+        return f"🗑️ BORRAR: {args.get('path', '?')}"
+    if action == "shell_run":
+        return f"💻 Shell: {args.get('command', '?')}"
+    return f"⚙️ {action}({args})"
+
+
+# Resultado en formato compacto para que el modelo razone sobre él sin gastar tokens
+def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
+    """Serializa un resultado de step en formato legible para el modelo."""
+    if not result.get("success"):
+        return f"[ERROR] {result.get('error', 'error desconocido')}"
+    r = result.get("result", {})
+    if action == "fs_list":
+        entries = r.get("entries", [])
+        if not entries:
+            return "(directorio vacío)"
+        # Solo nombres + tipos
+        items = [f"{'DIR' if e['type']=='dir' else 'FILE'} {e['name']}" for e in entries[:50]]
+        return "\n".join(items) + (f"\n... ({r.get('count', len(entries))} total)" if r.get('count', len(entries)) > 50 else "")
+    if action == "fs_read":
+        if r.get("binary"):
+            return f"[binario, {r.get('size', 0)} bytes]"
+        content = r.get("content", "")
+        if len(content) > max_chars:
+            content = content[:max_chars] + f"\n... (truncado, {r.get('total_lines', '?')} líneas total)"
+        return content
+    if action == "fs_search":
+        results = r.get("results", [])
+        return "\n".join(results[:20]) + (f"\n... ({r.get('count', 0)} total)" if r.get('count', 0) > 20 else "")
+    if action == "fs_write":
+        return f"OK ({'sobrescrito' if r.get('overwritten') else 'creado'}, {r.get('size', 0)} chars)"
+    if action == "fs_edit":
+        return f"OK ({r.get('replacements', 0)} reemplazos)"
+    if action == "fs_mkdir":
+        return f"OK ({r.get('path')})"
+    if action == "fs_delete":
+        return f"OK ({r.get('deleted')})"
+    if action == "shell_run":
+        out = (r.get("stdout") or "").strip()
+        err = (r.get("stderr") or "").strip()
+        msg = f"exit_code={r.get('exit_code', '?')}"
+        if out:
+            out_t = out if len(out) < max_chars else out[:max_chars] + "..."
+            msg += f"\nSTDOUT:\n{out_t}"
+        if err:
+            err_t = err if len(err) < max_chars else err[:max_chars] + "..."
+            msg += f"\nSTDERR:\n{err_t}"
+        return msg or "(sin salida)"
+    return str(r)[:max_chars]
+
+
+# === EJECUCIÓN ITERATIVA: el agente decide el siguiente paso según los resultados ===
+def run_agent_loop(
+    instruction: str,
+    router,  # ModelRouter instance
+    cwd: str,
+    max_steps: int = 12,
+    backend: str = None,
+    model: str = None,
+    on_step=None,  # callback(step_index, step_dict, result_dict) para UI
+) -> dict:
+    """Ejecuta una tarea agente en modo iterativo.
+
+    1. Construye prompt con tools
+    2. Llama al modelo → primer plan
+    3. Ejecuta el primer step
+    4. Llama al modelo otra vez con el resultado del step anterior → siguiente step
+    5. Repite hasta que el modelo devuelva steps=[] (tarea terminada) o max_steps
+    """
+    history = []  # lista de {step, result_text} para dar contexto al modelo
+    tools_block = build_tools_block(cwd)
+    memory_context = ""
+
+    try:
+        from .memory import Memory
+        memory_context = Memory().to_context_string()
+    except Exception:
+        pass
+
+    base_system = (
+        "Eres Violeta en MODO AGENTE. Ejecutas tareas paso a paso usando herramientas. "
+        "El usuario te da una instrucción y tú decides qué hacer.\n\n"
+        f"{tools_block}\n\n"
+        f"TU MEMORIA SOBRE EL USUARIO:\n{memory_context}\n\n"
+        "CÓMO RESPONDER (FORMATO OBLIGATORIO):\n"
+        'Responde SOLO con JSON: {"thinking": "...", "plan": "qué voy a hacer", "steps": [{"action": "...", "args": {...}, "reason": "..."}]}\n\n'
+        "REGLAS:\n"
+        "1. SOLO 1-3 steps por respuesta (el siguiente paso). El agente itera y te pregunta después de cada resultado.\n"
+        "2. Si ya completaste la tarea o no hay más nada que hacer, devuelve steps=[].\n"
+        "3. Usa el historial de pasos previos (si lo hay) para decidir el siguiente.\n"
+        "4. NUNCA ejecutes fuera del sandbox."
+    )
+
+    final_answer = None
+    for step_num in range(max_steps):
+        # Construir prompt con historial
+        history_text = ""
+        if history:
+            history_text = "\n\nPASOS EJECUTADOS HASTA AHORA:\n"
+            for i, h in enumerate(history, 1):
+                history_text += f"\n[Paso {i}] {h['human']}\nResultado:\n{h['result']}\n"
+
+        prompt_user = f"INSTRUCCIÓN DEL USUARIO: {instruction}{history_text}\n\n¿Qué hago ahora? Responde SOLO con JSON."
+
+        result = router.generate(prompt_user, base_system, 0.4)
+        if not result.get("success"):
+            return {
+                "success": False,
+                "error": f"Modelo falló en paso {step_num + 1}: {result.get('error')}",
+                "history": history,
+            }
+
+        plan = parse_agent_response(result.get("content", ""))
+        steps = plan.get("steps", [])
+
+        if not steps:
+            final_answer = plan.get("thinking") or plan.get("plan") or "Tarea completada."
+            break
+
+        # Ejecutar el PRIMER step del plan devuelto (el modelo narra lo demás en 'plan')
+        step = steps[0]
+        step_with_human = {**step, "human": step_to_human(step)}
+
+        exec_result = execute_step(step, cwd, auto_confirm=False)  # la UI ya pidió confirmación antes
+        result_text = result_for_model(step.get("action"), exec_result)
+
+        history.append({
+            "human": step_to_human(step),
+            "action": step.get("action"),
+            "args": step.get("args"),
+            "result": result_text,
+            "success": exec_result.get("success"),
+        })
+
+        if on_step:
+            try:
+                on_step(step_num, step_with_human, exec_result)
+            except Exception:
+                pass
+
+        if not exec_result.get("success"):
+            # Si falla, paramos — el modelo verá el error y replanteará
+            # (continuamos el loop para que pueda decidir qué hacer)
+            pass
+
+    return {
+        "success": True,
+        "final_answer": final_answer or "Pasos ejecutados sin respuesta final explícita.",
+        "history": history,
+        "steps_executed": len(history),
+        "backend_used": router.active_backend.__class__.__name__ if router.active_backend else None,
+        "model_used": router.active_model,
+    }
+
+
+def result_to_human(action: str, result: dict) -> str:
+    """Convierte el resultado de un step a resumen legible."""
+    if not result.get("success"):
+        return f"❌ {result.get('error', 'error')}"
+    r = result.get("result", {})
+    if action == "fs_list":
+        entries = r.get("entries", [])
+        if not entries:
+            return "(directorio vacío)"
+        return f"{r.get('count', len(entries))} items"
+    if action == "fs_read":
+        if r.get("binary"):
+            return f"binario, {r.get('size', 0)} bytes"
+        return f"{r.get('total_lines', 0)} líneas, {r.get('size', 0)} bytes"
+    if action == "fs_search":
+        return f"{r.get('count', 0)} resultados"
+    if action == "fs_write":
+        return f"{'Sobrescrito' if r.get('overwritten') else 'Creado'} ({r.get('size', 0)} chars)"
+    if action == "fs_edit":
+        return f"{r.get('replacements', 0)} reemplazos"
+    if action == "fs_mkdir":
+        return f"creado: {r.get('path')}"
+    if action == "fs_delete":
+        return f"borrado ({r.get('deleted')})"
+    if action == "shell_run":
+        out = (r.get("stdout") or "").strip()
+        if len(out) > 200:
+            out = out[:200] + "…"
+        return f"exit {r.get('exit_code', '?')} · {out or '(sin salida)'}"
+    return "ok"

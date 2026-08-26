@@ -1,0 +1,254 @@
+"""Filesystem tools for Violeta — CRUD seguro con sandbox.
+
+Sandbox por defecto: C:\\AI, C:\\DISCOPLUTON, C:\\Users\\USUARIO\\Documents.
+Cualquier path fuera de esas raíces es rechazado.
+Operaciones destructivas requieren confirmación explícita del usuario.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+from typing import List, Optional
+
+
+# Raíces permitidas (case-insensitive en Windows)
+ALLOWED_ROOTS = [
+    Path("C:/AI"),
+    Path("C:/DISCOPLUTON"),
+    Path("C:/Users/USUARIO/Documents"),
+]
+
+# Tamaño máximo de archivo para lectura (1 MB)
+MAX_READ_BYTES = 1_000_000
+
+# Extensiones que NO se pueden editar/escribir (binarios)
+BINARY_EXTS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico",
+    ".pdf", ".zip", ".rar", ".7z", ".tar", ".gz",
+    ".exe", ".dll", ".bin", ".so", ".dylib",
+    ".mp4", ".mp3", ".wav", ".avi", ".mov",
+}
+
+
+def _normalize(path_str: str) -> Path:
+    """Normaliza un path a Path absoluto."""
+    p = Path(path_str).expanduser().resolve()
+    return p
+
+
+def is_path_allowed(path_str: str) -> bool:
+    """Devuelve True si el path está dentro de una raíz permitida."""
+    try:
+        p = _normalize(path_str)
+    except Exception:
+        return False
+    p_str = str(p).lower()
+    for root in ALLOWED_ROOTS:
+        root_str = str(root.resolve()).lower()
+        if p_str == root_str or p_str.startswith(root_str + "/") or p_str.startswith(root_str + "\\"):
+            return True
+    return False
+
+
+def is_binary(path: Path) -> bool:
+    return path.suffix.lower() in BINARY_EXTS
+
+
+def list_dir(path_str: str, show_hidden: bool = False) -> dict:
+    """Lista contenido de un directorio. Devuelve {success, entries, error}."""
+    if not path_str:
+        return {"success": False, "error": "Path vacío"}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+    p = _normalize(path_str)
+    if not p.exists():
+        return {"success": False, "error": f"No existe: {p}"}
+    if not p.is_dir():
+        return {"success": False, "error": f"No es un directorio: {p}"}
+    try:
+        entries = []
+        for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+            if not show_hidden and child.name.startswith("."):
+                continue
+            try:
+                size = child.stat().st_size if child.is_file() else None
+            except Exception:
+                size = None
+            entries.append({
+                "name": child.name,
+                "type": "dir" if child.is_dir() else "file",
+                "size": size,
+                "path": str(child),
+            })
+        return {"success": True, "path": str(p), "entries": entries, "count": len(entries)}
+    except PermissionError:
+        return {"success": False, "error": f"Sin permisos para leer: {p}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def read_file(path_str: str, start_line: int = 0, max_lines: int = 500) -> dict:
+    """Lee contenido de un archivo. Si es binario, devuelve info sin contenido."""
+    if not path_str:
+        return {"success": False, "error": "Path vacío"}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+    p = _normalize(path_str)
+    if not p.exists():
+        return {"success": False, "error": f"No existe: {p}"}
+    if not p.is_file():
+        return {"success": False, "error": f"No es un archivo: {p}"}
+    if is_binary(p):
+        try:
+            size = p.stat().st_size
+            return {"success": True, "path": str(p), "binary": True, "size": size,
+                    "content": f"[BINARIO · {size} bytes · {p.suffix}]"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        total = len(lines)
+        sliced = lines[start_line:start_line + max_lines]
+        truncated = total > (start_line + len(sliced))
+        return {
+            "success": True,
+            "path": str(p),
+            "binary": False,
+            "size": p.stat().st_size,
+            "total_lines": total,
+            "start_line": start_line,
+            "lines_returned": len(sliced),
+            "truncated": truncated,
+            "content": "\n".join(sliced),
+        }
+    except UnicodeDecodeError:
+        return {"success": False, "error": "No se pudo decodificar como texto"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def write_file(path_str: str, content: str, overwrite: bool = False) -> dict:
+    """Escribe contenido a un archivo. Requiere overwrite=True si existe."""
+    if not path_str:
+        return {"success": False, "error": "Path vacío"}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+    p = _normalize(path_str)
+    if is_binary(p):
+        return {"success": False, "error": f"No se puede escribir archivo binario: {p.suffix}"}
+    exists = p.exists()
+    if exists and not overwrite:
+        return {
+            "success": False,
+            "needs_confirmation": True,
+            "error": f"El archivo ya existe: {p}. Usa overwrite=true para sobrescribir.",
+        }
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+        return {
+            "success": True,
+            "path": str(p),
+            "created": not exists,
+            "overwritten": exists,
+            "size": len(content),
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def edit_file(path_str: str, old_text: str, new_text: str, replace_all: bool = False) -> dict:
+    """Edita un archivo reemplazando old_text por new_text."""
+    if not path_str:
+        return {"success": False, "error": "Path vacío"}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+    p = _normalize(path_str)
+    if not p.exists():
+        return {"success": False, "error": f"No existe: {p}"}
+    if is_binary(p):
+        return {"success": False, "error": f"No se puede editar archivo binario: {p.suffix}"}
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+    if replace_all:
+        count = text.count(old_text)
+        if count == 0:
+            return {"success": False, "error": "old_text no aparece en el archivo"}
+        new_full = text.replace(old_text, new_text)
+        p.write_text(new_full, encoding="utf-8")
+        return {"success": True, "path": str(p), "replacements": count}
+    else:
+        if old_text not in text:
+            return {"success": False, "error": "old_text no aparece exactamente en el archivo. Prueba con replace_all=true"}
+        # Reemplaza solo la primera ocurrencia
+        idx = text.index(old_text)
+        new_full = text[:idx] + new_text + text[idx + len(old_text):]
+        p.write_text(new_full, encoding="utf-8")
+        return {"success": True, "path": str(p), "replacements": 1}
+
+
+def mkdir(path_str: str, parents: bool = True) -> dict:
+    """Crea un directorio."""
+    if not path_str:
+        return {"success": False, "error": "Path vacío"}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+    p = _normalize(path_str)
+    try:
+        p.mkdir(parents=parents, exist_ok=True)
+        return {"success": True, "path": str(p), "created": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def delete(path_str: str, confirm: bool = False) -> dict:
+    """Borra un archivo o directorio. Requiere confirm=True."""
+    if not path_str:
+        return {"success": False, "error": "Path vacío"}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+    if not confirm:
+        return {
+            "success": False,
+            "needs_confirmation": True,
+            "error": "Operación destructiva. Pasa confirm=true para confirmar.",
+        }
+    p = _normalize(path_str)
+    if not p.exists():
+        return {"success": False, "error": f"No existe: {p}"}
+    try:
+        if p.is_dir():
+            shutil.rmtree(p)
+            return {"success": True, "path": str(p), "deleted": "directory"}
+        else:
+            p.unlink()
+            return {"success": True, "path": str(p), "deleted": "file"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def search_files(path_str: str, pattern: str, max_results: int = 100) -> dict:
+    """Búsqueda simple por nombre (glob-like). pattern es substring."""
+    if not path_str or not pattern:
+        return {"success": False, "error": "Path y pattern requeridos"}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+    root = _normalize(path_str)
+    if not root.exists():
+        return {"success": False, "error": f"No existe: {root}"}
+    pattern_lower = pattern.lower()
+    results = []
+    try:
+        for child in root.rglob("*"):
+            if pattern_lower in child.name.lower():
+                results.append(str(child))
+                if len(results) >= max_results:
+                    break
+        return {"success": True, "path": str(root), "pattern": pattern,
+                "count": len(results), "results": results, "truncated": len(results) >= max_results}
+    except Exception as e:
+        return {"success": False, "error": str(e)}

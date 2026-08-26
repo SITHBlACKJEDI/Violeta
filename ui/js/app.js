@@ -886,6 +886,300 @@ userInput?.addEventListener('input', () => {
 });
 btnNewChat?.addEventListener('click', createNewSession);
 
+// === TERMINAL CLI — MODO AGENTE ===
+// Escribes en lenguaje natural, Violeta planifica, ejecuta paso a paso con confirmación.
+
+const cliPanel = document.getElementById('cli-panel');
+const cliOutput = document.getElementById('cli-output');
+const cliInput = document.getElementById('cli-input');
+const cliCwdEl = document.getElementById('cli-cwd');
+const cliPromptEl = document.getElementById('cli-prompt');
+const btnToggleCli = document.getElementById('btn-toggle-cli');
+const btnCliClear = document.getElementById('btn-cli-clear');
+const btnCliClose = document.getElementById('btn-cli-close');
+const btnSelectProject = document.getElementById('btn-select-project');
+
+let agentCwd = 'C:/AI/ESCARLATIA';
+let agentHistory = [];
+let agentHistIdx = -1;
+let currentPlan = null;  // plan pendiente de ejecutar
+
+// === SELECTOR DE PROYECTO (al abrir la CLI) ===
+const QUICK_PROJECTS = [
+    { label: '📁 Violeta (aquí)', path: 'C:/AI/ESCARLATIA' },
+    { label: '📁 C:\\AI (raíz)', path: 'C:/AI' },
+    { label: '📁 C:\\DISCOPLUTON', path: 'C:/DISCOPLUTON' },
+    { label: '📁 Documents', path: 'C:/Users/USUARIO/Documents' },
+    { label: '✏️ Personalizado...', path: null },
+];
+
+async function selectProject() {
+    return new Promise((resolve) => {
+        const bar = document.createElement('div');
+        bar.className = 'cli-confirm-bar';
+        bar.innerHTML = `
+            <span class="cli-warn">📂 ¿Desde qué proyecto lanzamos el agente?</span>
+        `;
+        const list = document.createElement('div');
+        list.className = 'cli-project-list';
+        QUICK_PROJECTS.forEach(p => {
+            const btn = document.createElement('button');
+            btn.className = 'cli-project-btn';
+            btn.textContent = p.label;
+            btn.onclick = () => {
+                bar.remove(); list.remove();
+                if (p.path === null) {
+                    const input = prompt('Path del proyecto (debe estar en sandbox):');
+                    if (input) resolve(input);
+                    else resolve(agentCwd);
+                } else {
+                    resolve(p.path);
+                }
+            };
+            list.appendChild(btn);
+        });
+        cliOutput.appendChild(bar);
+        cliOutput.appendChild(list);
+        cliOutput.scrollTop = cliOutput.scrollHeight;
+    });
+}
+
+// === UI HELPERS ===
+function openCli() {
+    cliPanel.classList.add('open');
+    setTimeout(() => cliInput.focus(), 50);
+}
+function closeCli() {
+    cliPanel.classList.remove('open');
+    userInput.focus();
+}
+function toggleCli() {
+    if (cliPanel.classList.contains('open')) closeCli();
+    else openCliWithProjectPicker();
+}
+
+async function openCliWithProjectPicker() {
+    openCli();
+    // Si es la primera vez en esta sesión, preguntamos proyecto
+    if (!sessionStorage.getItem('agent_project_set')) {
+        const proj = await selectProject();
+        await setAgentCwd(proj);
+        sessionStorage.setItem('agent_project_set', '1');
+        cliPrint(`✓ Proyecto activo: ${agentCwd.replace(/\//g, '\\')}`, 'cli-ok');
+        cliPrint(`💬 Escribe en lenguaje natural lo que quieres que haga.`, 'cli-dim');
+        cliPrint(`   Ej: "lista los archivos del proyecto y dime qué hace"`, 'cli-dim');
+        cliPrint(`   Ctrl+L: limpia · Esc: cierra · ↑/↓: historial`, 'cli-dim');
+        cliPrint(``, 'cli-dim');
+    }
+}
+
+function cliPrint(text, cls = 'cli-out') {
+    const div = document.createElement('div');
+    div.className = `cli-line ${cls}`;
+    if (typeof text === 'string' && text.includes('\n')) {
+        const pre = document.createElement('pre');
+        pre.textContent = text;
+        div.appendChild(pre);
+    } else {
+        div.textContent = text;
+    }
+    cliOutput.appendChild(div);
+    cliOutput.scrollTop = cliOutput.scrollHeight;
+    return div;
+}
+
+function cliPrintHtml(html) {
+    const div = document.createElement('div');
+    div.className = 'cli-line';
+    div.innerHTML = html;
+    cliOutput.appendChild(div);
+    cliOutput.scrollTop = cliOutput.scrollHeight;
+    return div;
+}
+
+function cliConfirm(message) {
+    return new Promise((resolve) => {
+        const bar = document.createElement('div');
+        bar.className = 'cli-confirm-bar';
+        bar.innerHTML = `
+            <span class="cli-err">⚠ ${message}</span>
+            <button class="cli-confirm-yes">SÍ, EJECUTAR</button>
+            <button class="cli-confirm-no">CANCELAR</button>
+        `;
+        cliOutput.appendChild(bar);
+        cliOutput.scrollTop = cliOutput.scrollHeight;
+        const yes = bar.querySelector('.cli-confirm-yes');
+        const no = bar.querySelector('.cli-confirm-no');
+        const done = (v) => { bar.remove(); cliInput.disabled = false; cliInput.focus(); resolve(v); };
+        yes.onclick = () => done(true);
+        no.onclick = () => done(false);
+        cliInput.disabled = true;
+    });
+}
+
+function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(() => {
+        cliPrint('📋 Copiado al portapapeles', 'cli-ok');
+    }).catch(() => {
+        // fallback
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); cliPrint('📋 Copiado', 'cli-ok'); }
+        catch (e) { cliPrint('❌ No se pudo copiar', 'cli-err'); }
+        document.body.removeChild(ta);
+    });
+}
+
+function updateAgentCwdDisplay() {
+    cliCwdEl.textContent = '📂 ' + agentCwd.replace(/\//g, '\\');
+    cliPromptEl.textContent = `Violeta@${agentCwd.split('/').pop() || 'agent'}`;
+}
+
+async function setAgentCwd(path) {
+    try {
+        const resp = await fetch('/api/agent/cwd', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cwd: path }),
+        });
+        const data = await resp.json();
+        if (data.success) {
+            agentCwd = data.cwd;
+            updateAgentCwdDisplay();
+        } else {
+            cliPrint(`❌ ${data.detail || 'error'}`, 'cli-err');
+        }
+    } catch (e) {
+        cliPrint(`❌ ${e.message}`, 'cli-err');
+    }
+}
+
+// === MODO AGENTE: instrucción → ejecución iterativa ===
+// El backend itera: el modelo planifica 1-3 steps, ejecuta el primero, ve el resultado,
+// y decide el siguiente. Como Claude Code. La UI solo muestra el progreso.
+
+async function runAgentInstruction(instruction) {
+    agentHistory.push(instruction);
+    agentHistIdx = agentHistory.length;
+    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
+
+    // Pedir confirmación si la instrucción parece destructiva (heurística simple)
+    const looksDestructive = /\b(borra|elimina|rm|delete|format|reset|sobrescribe|reemplaza|instala|install|deploy|push|reset)\b/i.test(instruction);
+    let autoConfirm = false;
+    if (looksDestructive) {
+        cliPrint('⚠ Tarea posiblemente destructiva detectada. Te pediré OK antes de cada paso.', 'cli-warn');
+        autoConfirm = false;
+    } else {
+        // Modo normal: pide OK una vez al inicio si hay acciones destructivas en el primer plan
+        autoConfirm = false;  // siempre pedimos, es más seguro
+    }
+
+    // Llamar al endpoint iterativo
+    cliPrint('⏳ Violeta está trabajando...', 'cli-dim');
+    try {
+        const resp = await fetch('/api/agent/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                instruction,
+                cwd: agentCwd,
+                backend: backendSelect.value,
+                model: modelSelect.value,
+                max_steps: 15,
+                auto_confirm: autoConfirm,
+            }),
+        });
+        const data = await resp.json();
+
+        // Quitar el "⏳ Violeta está trabajando..."
+        const pending = cliOutput.querySelector('.cli-line.cli-dim:last-child');
+        if (pending && pending.textContent.includes('trabajando')) pending.remove();
+
+        if (!data.success && data.error) {
+            cliPrint(`❌ ${data.error}`, 'cli-err');
+            return;
+        }
+
+        // Mostrar historial paso a paso
+        if (data.history && data.history.length > 0) {
+            cliPrint(`\n📋 ${data.steps_executed} paso(s) ejecutado(s):`, 'cli-warn');
+            data.history.forEach((h, i) => {
+                const ok = h.success ? '✓' : '✗';
+                const cls = h.success ? 'cli-ok' : 'cli-err';
+                cliPrintHtml(`<span class="cli-out">${ok} [${i + 1}] ${escapeHtml(h.human)}</span>`);
+                cliPrintHtml(`<span class="cli-dim">   → ${escapeHtml(h.result_human || h.error || '')}</span>`);
+                // Botón copiar comando si fue shell_run
+                if (h.action === 'shell_run' && h.args?.command) {
+                    cliPrintHtml(`<button class="agent-copy-btn" data-cmd="${escapeHtml(h.args.command)}">📋 copiar: ${escapeHtml(h.args.command)}</button>`);
+                }
+            });
+        }
+
+        if (data.final_answer) {
+            cliPrint(`\n💬 ${data.final_answer}`, 'cli-ok');
+        }
+
+        cliPrint(`🏁 Terminado · ${data.steps_executed} pasos · ${data.backend_used}/${data.model_used}`, 'cli-dim');
+
+        // Wire copy buttons
+        cliOutput.querySelectorAll('.agent-copy-btn').forEach(btn => {
+            btn.onclick = () => copyToClipboard(btn.dataset.cmd);
+        });
+    } catch (e) {
+        cliPrint(`❌ Error: ${e.message}`, 'cli-err');
+    }
+}
+
+// === WIRE UP ===
+btnToggleCli?.addEventListener('click', toggleCli);
+btnCliClose?.addEventListener('click', closeCli);
+btnCliClear?.addEventListener('click', () => { cliOutput.innerHTML = ''; });
+btnSelectProject?.addEventListener('click', async () => {
+    const proj = await selectProject();
+    if (proj) await setAgentCwd(proj);
+});
+
+cliInput?.addEventListener('keydown', (e) => {
+    if (cliInput.disabled) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        const v = cliInput.value.trim();
+        cliInput.value = '';
+        if (v) runAgentInstruction(v);
+    } else if (e.key === 'ArrowUp') {
+        if (agentHistIdx > 0) { agentHistIdx--; cliInput.value = agentHistory[agentHistIdx] || ''; e.preventDefault(); }
+    } else if (e.key === 'ArrowDown') {
+        if (agentHistIdx < agentHistory.length) { agentHistIdx++; cliInput.value = agentHistory[agentHistIdx] || ''; e.preventDefault(); }
+    } else if (e.key === 'Escape') {
+        closeCli();
+    } else if (e.key === 'l' && e.ctrlKey) {
+        e.preventDefault();
+        cliOutput.innerHTML = '';
+    }
+});
+
+// Sugerencia: "/" en chat vacío abre CLI
+userInput?.addEventListener('keydown', (e) => {
+    if (e.key === '/' && userInput.value === '' && !cliPanel.classList.contains('open')) {
+        e.preventDefault();
+        openCli();
+    }
+});
+
+// Init: cargar cwd del servidor
+(async () => {
+    try {
+        const resp = await fetch('/api/agent/state');
+        const data = await resp.json();
+        agentCwd = data.cwd || agentCwd;
+        updateAgentCwdDisplay();
+    } catch (e) {
+        updateAgentCwdDisplay();
+    }
+})();
+
 // --- UTILS ---
 function escapeHtml(str) {
     const div = document.createElement('div');

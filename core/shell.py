@@ -1,0 +1,150 @@
+"""Shell seguro para Violeta — whitelist de comandos, cwd confinado, timeout.
+
+NO usa `shell=True` para evitar inyección. Comandos se parsean por tokens.
+Operaciones destructivas fuera de la whitelist requieren confirmación.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import shlex
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from .filesystem import is_path_allowed, _normalize
+
+
+# Whitelist de comandos permitidos (primer token)
+ALLOWED_COMMANDS = {
+    # listado / búsqueda
+    "ls", "dir", "tree", "find", "where", "which",
+    # lectura
+    "cat", "type", "head", "tail", "more",
+    # navegación
+    "pwd", "cd",
+    # sistema info
+    "echo", "date", "whoami", "hostname", "ver", "systeminfo",
+    # utilidades
+    "grep", "findstr", "wc",
+    # python (ejecutar scripts)
+    "python", "python3", "pip",
+    # git (lectura y operaciones comunes)
+    "git",
+    # curl/wget para red (con timeout corto)
+    "curl",
+    # diff
+    "diff", "fc",
+    # touch, mkdir
+    "mkdir", "touch",
+}
+
+# Comandos explícitamente prohibidos
+FORBIDDEN_COMMANDS = {
+    "rm", "del", "format", "rd", "rmdir",  # borrado -> forzar via filesystem
+    "shutdown", "restart", "taskkill", "taskkill",  # sistema
+    "reg", "regedit", "net", "sc",  # sistema/configuración
+    "powershell", "pwsh",  # demasiado poder
+    "cmd", "bash", "sh",  # shells anidados
+}
+
+# Timeout máximo
+DEFAULT_TIMEOUT = 30
+MAX_TIMEOUT = 300
+
+
+def parse_command(cmd_str: str) -> List[str]:
+    """Parsea comando respetando comillas. Devuelve lista de tokens."""
+    return shlex.split(cmd_str, posix=(sys.platform != "win32"))
+
+
+def is_command_allowed(tokens: List[str]) -> bool:
+    """Verifica si el primer token está en la whitelist."""
+    if not tokens:
+        return False
+    cmd = tokens[0].lower()
+    base = cmd.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if base in FORBIDDEN_COMMANDS:
+        return False
+    if base not in ALLOWED_COMMANDS:
+        return False
+    return True
+
+
+def run_command(cmd_str: str, cwd: Optional[str] = None, timeout: int = DEFAULT_TIMEOUT,
+                confirm: bool = False) -> dict:
+    """Ejecuta un comando de forma segura.
+
+    - Requiere que el comando esté en la whitelist
+    - cwd confinado a paths del sandbox si se especifica
+    - timeout máximo de 5 minutos
+    - Operaciones marcadas requieren confirm=True
+    """
+    if not cmd_str or not cmd_str.strip():
+        return {"success": False, "error": "Comando vacío"}
+
+    try:
+        tokens = parse_command(cmd_str)
+    except ValueError as e:
+        return {"success": False, "error": f"Error de parseo: {e}"}
+
+    if not tokens:
+        return {"success": False, "error": "Comando vacío tras parseo"}
+
+    if not is_command_allowed(tokens):
+        cmd = tokens[0]
+        return {
+            "success": False,
+            "error": f"Comando no permitido: '{cmd}'. Whitelist: {sorted(ALLOWED_COMMANDS)}",
+        }
+
+    # cwd seguro
+    if cwd:
+        if not is_path_allowed(cwd):
+            return {"success": False, "error": f"cwd fuera del sandbox: {cwd}"}
+        work_dir = str(_normalize(cwd))
+    else:
+        work_dir = os.getcwd()
+
+    # Timeout
+    timeout = min(max(1, timeout), MAX_TIMEOUT)
+
+    # Comandos que requieren confirmación adicional
+    sensitive_commands = {"git", "pip", "curl", "mkdir", "touch"}
+    needs_confirm = tokens[0].lower().rsplit("/", 1)[-1].rsplit("\\", 1)[-1] in sensitive_commands
+    if needs_confirm and not confirm:
+        return {
+            "success": False,
+            "needs_confirmation": True,
+            "error": f"Comando sensible '{tokens[0]}'. Pasa confirm=true para ejecutar.",
+        }
+
+    try:
+        result = subprocess.run(
+            tokens,
+            cwd=work_dir,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            shell=False,  # CRÍTICO: no shell injection
+            encoding="utf-8",
+            errors="replace",
+        )
+        return {
+            "success": True,
+            "command": " ".join(tokens),
+            "cwd": work_dir,
+            "exit_code": result.returncode,
+            "stdout": result.stdout,
+            "stderr": result.stderr,
+            "stdout_truncated": len(result.stdout) > 50_000,
+            "stderr_truncated": len(result.stderr) > 50_000,
+        }
+    except subprocess.TimeoutExpired:
+        return {"success": False, "error": f"Timeout ({timeout}s) ejecutando: {' '.join(tokens)}"}
+    except FileNotFoundError:
+        return {"success": False, "error": f"Comando no encontrado en PATH: {tokens[0]}"}
+    except PermissionError as e:
+        return {"success": False, "error": f"Permiso denegado: {e}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}

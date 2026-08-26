@@ -5,6 +5,15 @@ from pydantic import BaseModel
 from typing import Optional
 
 from core.agent import VioletaAgent
+from core.filesystem import (
+    list_dir, read_file, write_file, edit_file, mkdir, delete as fs_delete, search_files,
+)
+from core.shell import run_command
+from core.agent_mode import (
+    load_agent_state, save_agent_state,
+    build_tools_block, parse_agent_response, execute_step,
+    step_to_human, result_to_human, AGENT_TOOLS,
+)
 from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
@@ -32,6 +41,83 @@ class MemoryToolRequest(BaseModel):
     """Invoca una acción de memoria directamente (sin pasar por el chat)."""
     type: str  # save | delete | search | read_session
     data: dict = {}
+
+
+class FsListRequest(BaseModel):
+    path: str
+    show_hidden: Optional[bool] = False
+
+
+class FsReadRequest(BaseModel):
+    path: str
+    start_line: Optional[int] = 0
+    max_lines: Optional[int] = 500
+
+
+class FsWriteRequest(BaseModel):
+    path: str
+    content: str
+    overwrite: Optional[bool] = False
+
+
+class FsEditRequest(BaseModel):
+    path: str
+    old_text: str
+    new_text: str
+    replace_all: Optional[bool] = False
+
+
+class FsMkdirRequest(BaseModel):
+    path: str
+    parents: Optional[bool] = True
+
+
+class FsDeleteRequest(BaseModel):
+    path: str
+    confirm: Optional[bool] = False
+
+
+class FsSearchRequest(BaseModel):
+    path: str
+    pattern: str
+    max_results: Optional[int] = 100
+
+
+class ShellRunRequest(BaseModel):
+    command: str
+    cwd: Optional[str] = None
+    timeout: Optional[int] = 30
+    confirm: Optional[bool] = False
+
+
+class AgentPlanRequest(BaseModel):
+    """Genera un plan para una instrucción en lenguaje natural (no ejecuta)."""
+    instruction: str
+    cwd: Optional[str] = None
+    backend: Optional[str] = None
+    model: Optional[str] = None
+
+
+class AgentStepRequest(BaseModel):
+    """Ejecuta UN step de un plan (la UI lo llama step a step)."""
+    action: str
+    args: dict = {}
+    cwd: Optional[str] = None
+    auto_confirm: Optional[bool] = False
+
+
+class AgentCwdRequest(BaseModel):
+    cwd: str
+
+
+class AgentRunRequest(BaseModel):
+    """Ejecuta una instrucción en modo agente iterativo (como Claude Code)."""
+    instruction: str
+    cwd: Optional[str] = None
+    backend: Optional[str] = None
+    model: Optional[str] = None
+    max_steps: Optional[int] = 12
+    auto_confirm: Optional[bool] = False  # True = ejecutar todo sin pedir OK por paso (PELIGROSO)
 
 
 class SessionCreateRequest(BaseModel):
@@ -490,6 +576,242 @@ async def memory_tool(req: MemoryToolRequest):
     action = {"type": req.type, "data": req.data}
     note = agent._execute_memory_action(action, user=agent.memory.get_user_name())
     return {"success": True, "note": note}
+
+
+# === FILESYSTEM TOOLS — para terminal CLI y agente ===
+@app.post("/api/fs/list")
+async def fs_list(req: FsListRequest):
+    return list_dir(req.path, req.show_hidden)
+
+
+@app.post("/api/fs/read")
+async def fs_read(req: FsReadRequest):
+    return read_file(req.path, req.start_line, req.max_lines)
+
+
+@app.post("/api/fs/write")
+async def fs_write(req: FsWriteRequest):
+    return write_file(req.path, req.content, req.overwrite)
+
+
+@app.post("/api/fs/edit")
+async def fs_edit(req: FsEditRequest):
+    return edit_file(req.path, req.old_text, req.new_text, req.replace_all)
+
+
+@app.post("/api/fs/mkdir")
+async def fs_mkdir(req: FsMkdirRequest):
+    return mkdir(req.path, req.parents)
+
+
+@app.post("/api/fs/delete")
+async def fs_delete_endpoint(req: FsDeleteRequest):
+    return fs_delete(req.path, req.confirm)
+
+
+@app.post("/api/fs/search")
+async def fs_search(req: FsSearchRequest):
+    return search_files(req.path, req.pattern, req.max_results)
+
+
+# === SHELL TOOL — solo whitelist, confirmación explícita ===
+@app.post("/api/shell/run")
+async def shell_run(req: ShellRunRequest):
+    return run_command(req.command, req.cwd, req.timeout, req.confirm)
+
+
+@app.get("/api/fs/sandbox")
+async def fs_sandbox():
+    """Informa de las raíces permitidas y comandos disponibles."""
+    from core.filesystem import ALLOWED_ROOTS
+    from core.shell import ALLOWED_COMMANDS, FORBIDDEN_COMMANDS
+    return {
+        "allowed_roots": [str(r) for r in ALLOWED_ROOTS],
+        "allowed_commands": sorted(ALLOWED_COMMANDS),
+        "forbidden_commands": sorted(FORBIDDEN_COMMANDS),
+    }
+
+
+# === MODO AGENTE (estilo Claude Code / OpenCode) ===
+@app.get("/api/agent/state")
+async def agent_get_state():
+    """Estado persistente del agente: cwd y últimas instrucciones."""
+    state = load_agent_state()
+    return {
+        "cwd": state.get("cwd", "C:/AI/ESCARLATIA"),
+        "history": state.get("history", [])[-20:],
+        "tools": [t["name"] for t in AGENT_TOOLS],
+    }
+
+
+@app.post("/api/agent/cwd")
+async def agent_set_cwd(req: AgentCwdRequest):
+    """Cambia el directorio de trabajo del agente."""
+    from core.filesystem import is_path_allowed
+    if not is_path_allowed(req.cwd):
+        raise HTTPException(status_code=400, detail=f"cwd fuera del sandbox: {req.cwd}")
+    state = load_agent_state()
+    state["cwd"] = req.cwd
+    save_agent_state(state)
+    return {"success": True, "cwd": req.cwd}
+
+
+@app.post("/api/agent/plan")
+async def agent_plan(req: AgentPlanRequest):
+    """Genera un plan ejecutable para una instrucción en lenguaje natural.
+
+    NO ejecuta nada. Devuelve el plan + steps para que la UI los muestre
+    y los ejecute uno a uno con confirmación.
+    """
+    state = load_agent_state()
+    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+
+    # Sincronizar backend/modelo si vienen en la request
+    if req.backend or req.model:
+        target_backend = req.backend or next(
+            (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
+            "ollama_local",
+        )
+        target_model = req.model or agent.router.active_model or getattr(
+            agent.router.active_backend, "model", None
+        )
+        agent.router.select(target_backend, target_model)
+
+    tools_block = build_tools_block(cwd)
+    memory_context = agent.memory.to_context_string()
+    system_prompt = (
+        "Eres Violeta en MODO AGENTE dentro de la app Violeta/Escarlatia. "
+        "El usuario te da instrucciones en lenguaje natural (como un programador "
+        "hablando con Claude Code u OpenCode). Tu trabajo es PLANIFICAR qué hacer "
+        "usando las herramientas disponibles, y devolver un plan estructurado.\n\n"
+        f"{tools_block}\n\n"
+        f"TU MEMORIA SOBRE EL USUARIO:\n{memory_context}\n\n"
+        "RECUERDA: respondes SOLO con JSON estructurado. La UI se encarga de ejecutar."
+    )
+
+    result = agent.router.generate(req.instruction, system_prompt, 0.4)
+    if not result.get("success"):
+        raise HTTPException(status_code=500, detail=result.get("error", "fallo en el modelo"))
+
+    raw = result.get("content", "")
+    plan = parse_agent_response(raw)
+
+    # Si el plan tiene steps, pedir confirmación para los destructivos
+    requires_confirm = []
+    for i, step in enumerate(plan.get("steps", [])):
+        tool_def = next((t for t in AGENT_TOOLS if t["name"] == step.get("action")), None)
+        if tool_def and tool_def["requires_confirm"]:
+            requires_confirm.append(i)
+
+    # Guardar en historial
+    state.setdefault("history", []).append({
+        "instruction": req.instruction,
+        "plan": plan.get("plan"),
+        "cwd": cwd,
+        "timestamp": __import__("datetime").datetime.now().isoformat(),
+    })
+    state["history"] = state["history"][-50:]
+    save_agent_state(state)
+
+    return {
+        "success": True,
+        "instruction": req.instruction,
+        "cwd": cwd,
+        "thinking": plan.get("thinking"),
+        "plan": plan.get("plan"),
+        "steps": [
+            {**step, "human": step_to_human(step)}
+            for step in plan.get("steps", [])
+        ],
+        "requires_confirm_indices": requires_confirm,
+        "raw_response": raw[:2000],  # por si el JSON no parseó
+        "backend_used": result.get("backend_used"),
+        "model_used": result.get("model_used"),
+    }
+
+
+@app.post("/api/agent/execute")
+async def agent_execute(req: AgentStepRequest):
+    """Ejecuta un step individual. La UI lo llama uno por uno."""
+    state = load_agent_state()
+    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+    step = {"action": req.action, "args": req.args}
+    result = execute_step(step, cwd, req.auto_confirm)
+    return {
+        "success": result.get("success", False),
+        "action": req.action,
+        "human": step_to_human(step),
+        "result_human": result_to_human(req.action, result),
+        "result": result.get("result"),
+        "needs_confirm": result.get("needs_confirm", False),
+        "error": result.get("error"),
+    }
+
+
+@app.post("/api/agent/run")
+async def agent_run(req: AgentRunRequest):
+    """Ejecuta una tarea agente en modo iterativo.
+
+    El modelo planifica paso a paso, ejecuta, ve los resultados, y decide el siguiente
+    paso. Como Claude Code / OpenCode. Devuelve el historial completo al final.
+    """
+    from core.agent_mode import run_agent_loop
+
+    state = load_agent_state()
+    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+
+    if req.backend or req.model:
+        target_backend = req.backend or next(
+            (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
+            "ollama_local",
+        )
+        target_model = req.model or agent.router.active_model or getattr(
+            agent.router.active_backend, "model", None
+        )
+        agent.router.select(target_backend, target_model)
+
+    steps_done = []
+
+    def on_step(idx, step, exec_result):
+        steps_done.append({
+            "index": idx,
+            "human": step.get("human"),
+            "action": step.get("action"),
+            "args": step.get("args"),
+            "success": exec_result.get("success"),
+            "result_human": result_to_human(step.get("action"), exec_result),
+            "error": exec_result.get("error"),
+        })
+
+    result = run_agent_loop(
+        instruction=req.instruction,
+        router=agent.router,
+        cwd=cwd,
+        max_steps=req.max_steps or 12,
+        backend=req.backend,
+        model=req.model,
+        on_step=on_step,
+    )
+
+    # Persistir en historial
+    state.setdefault("history", []).append({
+        "instruction": req.instruction,
+        "cwd": cwd,
+        "steps": len(steps_done),
+        "timestamp": __import__("datetime").datetime.now().isoformat(),
+    })
+    state["history"] = state["history"][-50:]
+    save_agent_state(state)
+
+    return {
+        "success": result.get("success", False),
+        "final_answer": result.get("final_answer"),
+        "history": steps_done,
+        "steps_executed": len(steps_done),
+        "error": result.get("error"),
+        "backend_used": result.get("backend_used"),
+        "model_used": result.get("model_used"),
+    }
 
 
 @app.get("/api/health")
