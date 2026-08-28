@@ -1,5 +1,8 @@
 # ESCARLATIA — SPEC v0.1
 
+> ⚠️ **ESTO ES VISIÓN DE PRODUCTO, NO ESTADO.** Para el estado real del
+> proyecto, lee `STATUS.md` en la raíz.
+
 **Proyecto**: Aplicación de escritorio con agente IA autoprogramable
 **Autor**: Oscar Espinosa (ALFA)
 **Fecha**: 2026-08-11
@@ -359,3 +362,24 @@ GET    /api/health
 - [ ] **Lenguaje de la UI**: español / inglés / bilingüe
 - [ ] **Icono**: emoji o diseño custom
 - [ ] **Auto-inicio**: sí / no / configurable
+
+---
+
+## NOTA (2026-08-28): qué de este SPEC ya superó la realidad
+
+La visión de este documento (agente autoprogramable, memoria acumulativa,
+personalidad de Violeta) sigue vigente y no ha cambiado. Lo que **caducó**
+es la arquitectura concreta descrita arriba — no la reimplementes:
+
+- **Memoria**: no es SQLite + sqlite-vec (sección 3 y 6). Es JSON plano en
+  `data/memory.json`, gestionado por `core/memory.py`. Funciona bien para el
+  volumen actual; no hay vector store ni búsqueda semántica.
+- **Router de modelos**: no detecta intent por palabras clave (sección 4).
+  `core/router.py` es un selector explícito — el usuario elige backend/modelo
+  desde la UI, no hay heurística de "voz/cirujano/arquitecto".
+- **Estructura de carpetas**: no existen `models/`, `memory/` (paquete),
+  `skills/` ni `tools/` como se describen en la sección 5. La lógica real
+  vive en `core/` (agent.py, agent_mode.py, memory.py, personality.py,
+  router.py, filesystem.py, shell.py) y `backends/`.
+
+Para lo que sí existe hoy, lee `STATUS.md`.
