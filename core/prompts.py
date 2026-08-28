@@ -122,6 +122,7 @@ def build_system_prompt(
             session_index = build_session_index(sessions)
             parts.append(session_index)
         
+        parts.append(MEMORY_TOOLS_BLOCK)
         parts.append(AGENTE_BLOCK)
     elif include_tools:
         parts.append(MEMORY_TOOLS_BLOCK)
