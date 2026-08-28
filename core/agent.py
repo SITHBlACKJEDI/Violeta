@@ -304,6 +304,9 @@ class VioletaAgent:
                 agent_history = agent_result.get("history")
                 agent_final_answer = agent_result.get("final_answer")
                 
+                # Guardar qué modelo planificó los pasos del agente
+                agent_model_used = agent_result.get("model_used", agent_model or "")
+                
                 # Si el agente produce resultado, añadirlo a la respuesta
                 if agent_status == "done" and agent_final_answer:
                     clean_content += f"\n\n{agent_final_answer}"
@@ -319,6 +322,7 @@ class VioletaAgent:
             result["agent_pending_step"] = agent_pending_step
             result["agent_history"] = agent_history
             result["agent_final_answer"] = agent_final_answer
+            result["agent_model_used"] = agent_model_used
 
             self.sessions.add_message(
                 self.current_session["id"],

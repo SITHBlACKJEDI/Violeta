@@ -436,12 +436,17 @@ async function sendMessage() {
                 }
             }
             addMessage('assistant', displayContent);
-            // Mostrar qué backend/modelo respondió (útil cuando experimentas con modelos)
+            // Mostrar qué backend/modelo respondió
             const modelInfo = data.active_model
                 ? ` <span class="model-badge">${data.active_backend}/${data.active_model.split(':')[0]}</span>`
                 : '';
             const lastMsg = chatMessages.querySelector('.message.assistant:last-child .message-content');
             if (lastMsg && modelInfo) lastMsg.insertAdjacentHTML('beforeend', modelInfo);
+            // Si el agente ejecutó pasos, mostrar qué modelo planificó
+            if (data.agent_model_used && data.agent_status && lastMsg) {
+                lastMsg.insertAdjacentHTML('beforeend',
+                    `<span class="model-badge model-badge-agent">agente: ${data.agent_model_used.split(':')[0]}</span>`);
+            }
             // Mostrar aviso de fallback si hubo degradación
             if (data.fallback_notice && lastMsg) {
                 lastMsg.insertAdjacentHTML('beforeend',

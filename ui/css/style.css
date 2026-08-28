@@ -1573,6 +1573,12 @@ body::after {
     vertical-align: middle;
 }
 
+.model-badge-agent {
+    background: rgba(211, 0, 197, 0.12);
+    border-color: rgba(211, 0, 197, 0.3);
+    color: #d300c5;
+}
+
 /* Aviso de fallback (degradación visible) */
 .fallback-notice {
     margin-top: 8px;
