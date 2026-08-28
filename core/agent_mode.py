@@ -174,58 +174,6 @@ def build_tools_block(cwd: str) -> str:
     return "\n".join(lines)
 
 
-def parse_agent_response(content: str) -> dict:
-    """Extrae el JSON de plan de la respuesta del modelo.
-
-    El modelo a veces envuelve el JSON en ```json ... ```. Manejamos ambos casos.
-    """
-    text = content.strip()
-
-    # 1) Intenta encontrar bloque ```json ... ```
-    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
-    if m:
-        try:
-            return _validate_plan(json.loads(m.group(1)))
-        except json.JSONDecodeError:
-            pass
-
-    # 2) Busca el primer { ... } balanceado de fuera a dentro
-    start = text.find("{")
-    if start != -1:
-        depth = 0
-        for i in range(start, len(text)):
-            if text[i] == "{":
-                depth += 1
-            elif text[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    candidate = text[start:i + 1]
-                    try:
-                        return _validate_plan(json.loads(candidate))
-                    except json.JSONDecodeError:
-                        break
-
-    # 3) Fallback: tratar todo el contenido como texto libre
-    return {
-        "thinking": content[:500],
-        "plan": content[:500],
-        "steps": [],
-        "raw": True,
-    }
-
-
-def _validate_plan(obj: Any) -> dict:
-    """Asegura que el plan tiene la forma esperada."""
-    if not isinstance(obj, dict):
-        return {"thinking": "", "plan": str(obj)[:500], "steps": [], "raw": True}
-    return {
-        "thinking": str(obj.get("thinking", ""))[:1000],
-        "plan": str(obj.get("plan", ""))[:1000],
-        "steps": obj.get("steps", []) if isinstance(obj.get("steps"), list) else [],
-        "raw": False,
-    }
-
-
 def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
     """Ejecuta un step del plan. Devuelve {success, result, needs_confirm}."""
     action = step.get("action", "").strip()

@@ -9,8 +9,8 @@ import json
 import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-from core.agent_mode import run_agent_loop, parse_agent_response
-from core.agent_parser import parse_agent_response as new_parse_agent_response
+from core.agent_mode import run_agent_loop
+from core.agent_parser import parse_agent_response
 
 
 class FakeBackend:
@@ -35,25 +35,19 @@ class FakeRouter:
         return self.active_backend.generate(prompt, system, temperature)
 
 
-class TestOldParserFails(unittest.TestCase):
-    """Demonstrate that the OLD parser fails with Windows backslash paths."""
+class TestNewParserWorks(unittest.TestCase):
+    """Verify the new parser handles Windows backslash paths correctly."""
     
-    def test_old_parser_fails_with_backslash(self):
-        """The old parse_agent_response in agent_mode.py fails with C:\\AI\\test."""
+    def test_new_parser_handles_backslash(self):
+        """The new parse_agent_response in agent_parser.py handles C:\\AI\\test."""
         response = '```json\n{"thinking":"Voy a crear C:\\AI\\test.py","plan":"Crear archivo","steps":[{"action":"fs_mkdir","args":{"path":"C:\\AI\\ExperimentosVioleta01"},"reason":"Crear carpeta"}]}\n```'
         
-        # Old parser (in agent_mode.py)
-        old_result = parse_agent_response(response)
-        # New parser (in agent_parser.py)
-        new_result = new_parse_agent_response(response)
+        result = parse_agent_response(response)
         
-        # OLD parser returns raw=True (FAILS)
-        self.assertTrue(old_result.get("raw", False), 
-            "Old parser MUST return raw=True with Windows backslash - this is the bug")
-        
-        # NEW parser returns parse_success=True (WORKS)
-        self.assertTrue(new_result.parse_success,
+        # New parser returns parse_success=True (WORKS)
+        self.assertTrue(result.parse_success,
             "New parser MUST parse Windows backslash correctly")
+        self.assertEqual(len(result.parsed_data.get("steps", [])), 1)
 
 
 class TestNewParserIntegration(unittest.TestCase):

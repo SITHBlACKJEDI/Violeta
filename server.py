@@ -11,9 +11,10 @@ from core.filesystem import (
 from core.shell import run_command
 from core.agent_mode import (
     load_agent_state, save_agent_state, append_history_entry,
-    build_tools_block, parse_agent_response, execute_step,
+    build_tools_block, execute_step,
     step_to_human, result_to_human, AGENT_TOOLS,
 )
+from core.agent_parser import parse_agent_response
 from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
