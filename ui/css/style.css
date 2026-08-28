@@ -1225,6 +1225,56 @@ body::after {
 .cli-confirm-bar .cli-confirm-no { color: var(--text-dim); }
 .cli-confirm-bar .cli-confirm-no:hover { background: var(--text-dim); color: var(--bg-primary); }
 
+/* Chat: barra de confirmación */
+.chat-confirm-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin: 8px 0;
+    background: rgba(255, 42, 109, 0.08);
+    border: 1px solid rgba(255, 42, 109, 0.3);
+    border-radius: 6px;
+    font-size: 13px;
+}
+.chat-confirm-bar span { color: var(--text-primary); flex: 1; }
+.chat-confirm-bar button {
+    padding: 5px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 12px;
+    font-family: inherit;
+}
+.chat-confirm-yes { color: #ff2a6d !important; border-color: #ff2a6d !important; }
+.chat-confirm-yes:hover { background: #ff2a6d; color: white !important; }
+.chat-confirm-no { color: var(--text-dim) !important; }
+.chat-confirm-no:hover { background: var(--text-dim); color: var(--bg-primary) !important; }
+
+/* Chat: preview del paso pendiente */
+.chat-preview {
+    background: rgba(5, 217, 232, 0.06);
+    border: 1px solid rgba(5, 217, 232, 0.2);
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin: 8px 0;
+    font-size: 13px;
+}
+.chat-preview strong { color: var(--accent-primary); display: block; margin-bottom: 6px; }
+.chat-preview pre {
+    background: rgba(0, 0, 0, 0.3);
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    overflow-x: auto;
+    margin: 4px 0;
+}
+.chat-preview pre.old { color: #ff2a6d; text-decoration: line-through; }
+.chat-preview pre.new { color: #01ff70; }
+.chat-preview-danger { border-color: #ff2a6d; background: rgba(255, 42, 109, 0.06); }
+
 /* CLI: feedback de acciones de memoria dentro de la terminal */
 .cli-mem-badge {
     display: inline-block;

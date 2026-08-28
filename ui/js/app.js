@@ -312,7 +312,7 @@ async function sendMessage() {
     addTypingIndicator();
 
     try {
-        const resp = await fetch('/api/chat', {
+        let resp = await fetch('/api/chat', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 message,
@@ -326,7 +326,45 @@ async function sendMessage() {
             const err = await resp.json();
             addMessage('assistant', `Error: ${err.detail || 'No se pudo obtener respuesta'}`);
         } else {
-            const data = await resp.json();
+            let data = await resp.json();
+            
+            // Si el agente pausa pidiendo confirmación, mostrar preview y pedir OK
+            if (data.agent_status === 'needs_confirm' && data.agent_pending_step) {
+                addMessage('assistant', data.content);
+                
+                // Mostrar preview del paso pendiente
+                const step = data.agent_pending_step;
+                showChatPreview(step);
+                
+                // Pedir confirmación
+                const confirmed = await chatConfirm('¿Apruebas esta acción?');
+                
+                if (confirmed) {
+                    addTypingIndicator();
+                    // Reenviar con approved_step y history
+                    resp = await fetch('/api/chat', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message,
+                            backend: backendSelect.value,
+                            model: modelSelect.value,
+                            session_id: currentSession.id,
+                            auto_confirm: true,
+                            history: data.agent_history,
+                            approved_step: step,
+                        }),
+                    });
+                    removeTypingIndicator();
+                    data = await resp.json();
+                } else {
+                    addMessage('assistant', 'Acción cancelada.');
+                    isProcessing = false;
+                    sendBtn.disabled = false;
+                    userInput.focus();
+                    return;
+                }
+            }
+            
             let displayContent = data.content;
             // Si hubo acciones de memoria, mostrar una nota discreta
             if (data.memory_actions_count > 0) {
@@ -358,6 +396,49 @@ async function sendMessage() {
     isProcessing = false;
     sendBtn.disabled = false;
     userInput.focus();
+}
+
+// Muestra preview del paso pendiente en el chat
+function showChatPreview(step) {
+    const a = step.args || {};
+    let html = '';
+    if (step.action === 'fs_write') {
+        const lines = String(a.content ?? '').split('\n');
+        const shown = lines.slice(0, 10).join('\n');
+        const more = lines.length > 10 ? `\n… (+${lines.length - 10} líneas)` : '';
+        html = `<div class="chat-preview"><strong>Escribirá en ${escapeHtml(a.path || '?')}:</strong><pre>${escapeHtml(shown + more)}</pre></div>`;
+    } else if (step.action === 'fs_edit') {
+        html = `<div class="chat-preview"><strong>En ${escapeHtml(a.path || '?')} reemplazará:</strong><pre class="old">- ${escapeHtml(String(a.old_text ?? ''))}</pre><pre class="new">+ ${escapeHtml(String(a.new_text ?? ''))}</pre></div>`;
+    } else if (step.action === 'shell_run') {
+        html = `<div class="chat-preview"><strong>Ejecutará:</strong><pre>${escapeHtml(String(a.command ?? ''))}</pre></div>`;
+    } else if (step.action === 'fs_mkdir') {
+        html = `<div class="chat-preview"><strong>Creará carpeta:</strong> ${escapeHtml(a.path || '?')}</div>`;
+    } else if (step.action === 'fs_delete') {
+        html = `<div class="chat-preview chat-preview-danger"><strong>BORRARÁ (irreversible):</strong> ${escapeHtml(a.path || '?')}</div>`;
+    } else {
+        html = `<div class="chat-preview"><strong>${escapeHtml(step.action)}:</strong> ${escapeHtml(JSON.stringify(a))}</div>`;
+    }
+    addMessage('assistant', html, true);
+}
+
+// Confirmación en el chat (estilo modal)
+function chatConfirm(message) {
+    return new Promise((resolve) => {
+        const bar = document.createElement('div');
+        bar.className = 'chat-confirm-bar';
+        bar.innerHTML = `
+            <span>⚠ ${message}</span>
+            <button class="chat-confirm-yes">SÍ, APROBAR</button>
+            <button class="chat-confirm-no">CANCELAR</button>
+        `;
+        chatMessages.appendChild(bar);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        const yes = bar.querySelector('.chat-confirm-yes');
+        const no = bar.querySelector('.chat-confirm-no');
+        const done = (v) => { bar.remove(); resolve(v); };
+        yes.onclick = () => done(true);
+        no.onclick = () => done(false);
+    });
 }
 
 // --- BACKEND/MODEL ---
