@@ -16,7 +16,7 @@ class MockRouter:
         self.active_backend.__class__.__name__ = "MockBackend"
         self.active_model = "mock-model"
     
-    def generate(self, prompt, system, temperature):
+    def generate(self, prompt, system="", temperature=0.7, **kwargs):
         if self.call_count < len(self.responses):
             resp = self.responses[self.call_count]
             self.call_count += 1

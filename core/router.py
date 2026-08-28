@@ -22,10 +22,13 @@ class ModelRouter:
 
         return {"success": True, "backend": backend_name, "model": model}
 
-    def generate(self, prompt: str, system: str = "", temperature: float = 0.7):
+    def generate(self, prompt: str, system: str = "", temperature: float = 0.7,
+                 **kwargs):
         if not self.active_backend:
             return {"success": False, "error": "No hay backend seleccionado"}
-        return self.active_backend.generate(prompt, system, temperature)
+        # Pass grammar if the backend supports it
+        grammar = kwargs.pop("grammar", None)
+        return self.active_backend.generate(prompt, system, temperature, grammar=grammar)
 
     def list_backends(self):
         result = []

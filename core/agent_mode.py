@@ -427,7 +427,17 @@ def run_agent_loop(
 
         prompt_user = f"INSTRUCCIÓN DEL USUARIO: {instruction}{history_text}\n\n¿Qué hago ahora? Responde SOLO con JSON."
 
-        result = router.generate(prompt_user, base_system, 0.4)
+        # Use GBNF grammar if backend supports it (llamacpp)
+        grammar = None
+        try:
+            from .router import ModelRouter
+            if hasattr(router, 'active_backend') and type(router.active_backend).__name__ == 'LlamacppBackend':
+                from .agent_grammar import generate_agent_grammar
+                grammar = generate_agent_grammar()
+        except Exception:
+            pass
+
+        result = router.generate(prompt_user, base_system, 0.4, grammar=grammar)
         if not result.get("success"):
             return {
                 "success": False,

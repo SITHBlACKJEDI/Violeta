@@ -19,7 +19,8 @@ class OllamaBackend:
             self.base_url = base_url.rstrip("/")
 
     def generate(
-        self, prompt: str, system: str = "", temperature: float = 0.7
+        self, prompt: str, system: str = "", temperature: float = 0.7,
+        grammar: str = None,
     ) -> dict:
         url = f"{self.base_url}/api/generate"
         payload = {

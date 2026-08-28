@@ -48,7 +48,7 @@ class FakeRouter:
         self.active_backend = None
         self.active_model = "fake-model"
 
-    def generate(self, prompt, system="", temperature=0.7):
+    def generate(self, prompt, system="", temperature=0.7, **kwargs):
         self.prompts_received.append({"user": prompt, "system": system})
         content = self._responses.pop(0) if self._responses else DONE
         return {"success": True, "content": content}

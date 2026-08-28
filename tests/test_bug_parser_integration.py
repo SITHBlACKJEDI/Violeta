@@ -31,7 +31,7 @@ class FakeRouter:
         self.active_backend = FakeBackend(responses)
         self.active_model = "fake-model"
     
-    def generate(self, prompt, system, temperature):
+    def generate(self, prompt, system="", temperature=0.7, **kwargs):
         return self.active_backend.generate(prompt, system, temperature)
 
 
