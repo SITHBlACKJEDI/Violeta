@@ -19,3 +19,6 @@ avatar-check.png
 
 # copias de seguridad automaticas de la memoria
 data/memory.backup-*.json
+data/memory.json.bak
+data/*.bak
+data/.test_tmp/
