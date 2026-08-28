@@ -368,6 +368,7 @@ async function sendMessage() {
 
     addMessage('user', message);
     addTypingIndicator();
+    avatarSet('pensando');
 
     try {
         let resp = await fetch('/api/chat', {
@@ -385,21 +386,23 @@ async function sendMessage() {
         if (!resp.ok) {
             const err = await resp.json();
             addMessage('assistant', `Error: ${err.detail || 'No se pudo obtener respuesta'}`);
+            avatarSet('error', 3000);
         } else {
             let data = await resp.json();
-            
+
             // Si el agente pausa pidiendo confirmación, mostrar preview y pedir OK
             if (data.agent_status === 'needs_confirm' && data.agent_pending_step) {
                 addMessage('assistant', data.content);
-                
+
                 // Mostrar preview del paso pendiente
                 const step = data.agent_pending_step;
                 showChatPreview(step);
-                
+
                 // Pedir confirmación
                 const confirmed = await chatConfirm('¿Apruebas esta acción?');
-                
+
                 if (confirmed) {
+                    avatarSet('pensando');
                     addTypingIndicator();
                     // Reenviar con approved_step y history
                     resp = await fetch('/api/chat', {
@@ -421,10 +424,11 @@ async function sendMessage() {
                     isProcessing = false;
                     sendBtn.disabled = false;
                     userInput.focus();
+                    avatarSet('reposo');
                     return;
                 }
             }
-            
+
             let displayContent = data.content;
             // Si hubo acciones de memoria, mostrar una nota discreta
             if (data.memory_actions_count > 0) {
@@ -451,6 +455,9 @@ async function sendMessage() {
             if (data.fallback_notice && lastMsg) {
                 lastMsg.insertAdjacentHTML('beforeend',
                     `<div class="fallback-notice">⚠️ ${data.fallback_notice}</div>`);
+                avatarSet('error', 3000);
+            } else {
+                avatarSet('hablando', 2500);
             }
             if (currentSession) {
                 currentSession.messages = currentSession.messages || [];
@@ -462,6 +469,7 @@ async function sendMessage() {
     } catch (e) {
         removeTypingIndicator();
         addMessage('assistant', `Error de conexion: ${e.message}`);
+        avatarSet('error', 3000);
     }
     isProcessing = false;
     sendBtn.disabled = false;
@@ -1543,6 +1551,7 @@ async function runAgentInstruction(instruction) {
     agentHistory.push(instruction);
     agentHistIdx = agentHistory.length;
     cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
+    avatarSet('pensando');
 
     let priorHistory = null;
     let approvedStep = null;
@@ -1553,6 +1562,7 @@ async function runAgentInstruction(instruction) {
 
             if (!data.success && data.error) {
                 cliPrint(`❌ ${data.error}`, 'cli-err');
+                avatarSet('error', 3000);
                 return;
             }
 
@@ -1560,7 +1570,12 @@ async function runAgentInstruction(instruction) {
 
             // El backend terminó: nada más que aprobar.
             if (data.status !== 'needs_confirm') {
-                if (data.final_answer) cliPrint(`💬 ${data.final_answer}`, 'cli-ok');
+                if (data.final_answer) {
+                    cliPrint(`💬 ${data.final_answer}`, 'cli-ok');
+                    avatarSet('hablando', 2500);
+                } else {
+                    avatarSet('reposo');
+                }
                 cliPrint(`🏁 Terminado · ${data.steps_executed} pasos · ${data.backend_used}/${data.model_used}`, 'cli-dim');
                 return;
             }
@@ -1569,18 +1584,23 @@ async function runAgentInstruction(instruction) {
             const step = data.pending_step;
             if (data.plan) cliPrint(`🧠 ${data.plan}`, 'cli-dim');
             previewPendingStep(step);
+            avatarSet('ejecutando');   // esperando tu OK — NO volver a reposo
             const approved = await cliConfirm(`Violeta quiere: ${step.human}`);
             if (!approved) {
                 cliPrint('⛔ Cancelado. No se ejecutó nada.', 'cli-warn');
+                avatarSet('reposo');
                 return;
             }
 
+            avatarSet('pensando');
             priorHistory = data.agent_history;
             approvedStep = step;
         }
         cliPrint('⚠ Demasiadas confirmaciones seguidas, me detengo por seguridad.', 'cli-warn');
+        avatarSet('error', 3000);
     } catch (e) {
         cliPrint(`❌ Error: ${e.message}`, 'cli-err');
+        avatarSet('error', 3000);
     }
 }
 
@@ -1638,6 +1658,25 @@ function escapeHtml(str) {
     div.textContent = str;
     // innerHTML no escapa comillas, y esto se interpola dentro de atributos.
     return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// --- AVATAR (cableado) ---
+// Helper de cableado al avatar procedural. Si avatar.js aún no cargó,
+// intentamos encolar la llamada hasta que exista la API.
+function avatarSet(estado, msVolver) {
+    const tryCall = () => {
+        if (window.violetaAvatar?.setEstado) {
+            window.violetaAvatar.setEstado(estado, msVolver);
+            return true;
+        }
+        return false;
+    };
+    if (!tryCall()) {
+        let tries = 0;
+        const id = setInterval(() => {
+            if (tryCall() || ++tries > 40) clearInterval(id);
+        }, 50);
+    }
 }
 
 // --- START ---

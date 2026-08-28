@@ -124,11 +124,13 @@
         <!-- RIGHT SIDEBAR -->
         <aside class="sidebar-right" id="sidebar-right">
             <div class="avatar-section">
-                <div class="avatar-container" id="avatar-container"></div>
+                <div class="avatar-container">
+                    <canvas id="avatar-canvas" aria-label="Avatar de Violeta"></canvas>
+                </div>
                 <div class="avatar-name">VIOLETA</div>
                 <div class="avatar-status">
                     <span class="pulse-dot"></span>
-                    <span id="avatar-status-text">ONLINE</span>
+                    ● <b id="avatar-estado">EN REPOSO</b>
                 </div>
             </div>
 
@@ -284,7 +286,7 @@
         </div>
     </div>
 
-    <script src="/js/avatar.js"></script>
-    <script src="/js/app.js"></script>
+    <script src="/js/avatar.js?v=__VERSION__"></script>
+    <script src="/js/app.js?v=__VERSION__"></script>
 </body>
 </html>

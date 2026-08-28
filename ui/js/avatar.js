@@ -1,74 +1,209 @@
-let particleFrame = 0;
+// Avatar procedural de Violeta — wireframe cyberpunk, sin imágenes.
+// API pública:  window.violetaAvatar.setEstado('pensando')
+// Estados: reposo | pensando | hablando | ejecutando | error
 
-function initAvatar() {
-    const container = document.querySelector('.avatar-container');
-    if (!container) return;
+(function () {
+  const C = { cyan: '#05d9e8', violet: '#a86cff', rose: '#ff2a6d', warm: '#ffc2e8' };
 
-    container.innerHTML = `
-        <div class="avatar-wrapper">
-            <img src="/assets/violeta-avatar.webp" alt="Violeta" class="avatar-image" />
-            <div class="avatar-glow"></div>
-            <div class="avatar-scanline"></div>
-            <div class="avatar-vignette"></div>
-            <canvas id="avatar-particles" class="avatar-particles"></canvas>
-        </div>
-    `;
+  const ESTADOS = {
+    reposo:     { txt: 'EN REPOSO',  acento: C.cyan,   vel: .55, part: 26, barrido: .10, glitch: .004 },
+    pensando:   { txt: 'PENSANDO',   acento: C.violet, vel: 1.5, part: 62, barrido: .38, glitch: .010 },
+    hablando:   { txt: 'HABLANDO',   acento: C.warm,   vel: 1.0, part: 38, barrido: .16, glitch: .004 },
+    ejecutando: { txt: 'EJECUTANDO', acento: C.cyan,   vel: 2.1, part: 80, barrido: .55, glitch: .014 },
+    error:      { txt: 'ERROR',      acento: C.rose,   vel: .8,  part: 20, barrido: .22, glitch: .10  },
+  };
 
-    initParticles();
-}
+  const cv = document.getElementById('avatar-canvas');
+  if (!cv) { console.warn('[avatar] falta #avatar-canvas'); return; }
+  const cx = cv.getContext('2d');
+  const W = 480, H = 640;
+  cv.width = W; cv.height = H;
 
-function initParticles() {
-    const canvas = document.getElementById('avatar-particles');
-    if (!canvas) return;
-    const rect = canvas.parentElement.getBoundingClientRect();
-    canvas.width = rect.width || 200;
-    canvas.height = rect.height || 280;
-}
+  let estado = 'reposo', t = 0, parpadeo = 0, proxParpadeo = 150, volverA = null;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function drawParticles() {
-    const canvas = document.getElementById('avatar-particles');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
+  const TOP = H * 0.035, ALTO = H * 0.92;
+  const CHIN = 0.205, HOMBRO = 0.345;
 
-    ctx.clearRect(0, 0, w, h);
+  // Perfil femenino joven. u: 0 = coronilla, 1 = base.
+  // Cabeza pequeña respecto al cuerpo (~5 cabezas) = silueta alta y joven.
+  function perfil(u) {
+    if (u < 0.012) return 0;
+    if (u <= 0.078) { const k = (u - 0.012) / 0.066; return 16 + 33 * Math.sin(k * Math.PI / 2); }
+    if (u <= 0.132) return 49 + 2 * Math.sin((u - 0.078) / 0.054 * Math.PI);
+    if (u <= CHIN)  { const k = (u - 0.132) / (CHIN - 0.132); return 8 + 42 * Math.pow(1 - k, 1.55); }
+    if (u <= 0.285) { const k = (u - CHIN) / 0.08; return 19 - 2 * k; }
+    if (u <= HOMBRO){ const k = (u - 0.285) / 0.06; return 17 + 76 * Math.pow(k, .74); }
+    if (u <= 0.485) { const k = (u - HOMBRO) / 0.14; return 93 - 7 * k + 6 * Math.sin(k * Math.PI); }
+    if (u <= 0.625) { const k = (u - 0.485) / 0.14; return 92 - 33 * Math.pow(k, .90); }
+    if (u <= 0.775) { const k = (u - 0.625) / 0.15; return 59 + 25 * Math.sin(k * Math.PI * 0.60); }
+    const k = (u - 0.775) / 0.225; return 82 * (1 - k * 0.50);
+  }
 
-    particleFrame++;
-    const t = particleFrame * 0.02;
+  const particulas = Array.from({ length: 90 }, () => ({
+    x: Math.random() * W, y: Math.random() * H, v: .25 + Math.random() * 1.1,
+    r: .5 + Math.random() * 1.5, a: .1 + Math.random() * .5,
+  }));
 
-    for (let i = 0; i < 30; i++) {
-        const seed = i * 137.508;
-        const x = (Math.sin(seed + t * 0.5) * 0.5 + 0.5) * w;
-        const y = ((seed * 7 + t * 15) % h);
-        const size = 0.8 + Math.sin(seed + t) * 0.4;
-        const alpha = 0.15 + Math.sin(t * 2 + seed) * 0.1;
+  const trazo = (c, w, b, a) => { cx.strokeStyle = c; cx.lineWidth = w; cx.shadowColor = c; cx.shadowBlur = b; cx.globalAlpha = a; };
+  const py = (u, resp) => TOP + u * ALTO + resp * 2.2;
 
-        ctx.fillStyle = `rgba(0, 255, 200, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(x, y, size, 0, Math.PI * 2);
-        ctx.fill();
+  function suelo(cfg) {
+    cx.save(); trazo(cfg.acento, 1, 8, .15);
+    const hy = H * 0.82;
+    for (let i = 0; i < 9; i++) { const y = hy + Math.pow(i / 8, 2.1) * (H - hy); cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke(); }
+    for (let i = -6; i <= 6; i++) { cx.beginPath(); cx.moveTo(W / 2 + i * 20, hy); cx.lineTo(W / 2 + i * 185, H); cx.stroke(); }
+    cx.restore();
+  }
+
+  function cuerpo(cfg, resp, dx) {
+    cx.save();
+    const onda = (t * 0.004 * cfg.vel) % 1.6;   // onda de materializacion
+
+    for (let i = 0; i <= 60; i++) {
+      const u = i / 60, hw = perfil(u) * (1 + resp * 0.010);
+      if (hw <= 1) continue;
+      const cerca = 1 - Math.min(1, Math.abs(u - (onda - 0.3)) * 3.4);
+      const brillo = .10 + .26 * Math.pow(1 - Math.abs(u - .14) / .95, 3) + .30 * Math.max(0, cerca);
+      trazo(cfg.acento, 1, 7, Math.min(.9, brillo));
+      cx.beginPath(); cx.ellipse(W / 2 + dx, py(u, resp), hw, hw * 0.17, 0, 0, Math.PI * 2); cx.stroke();
     }
 
-    for (let i = 0; i < 5; i++) {
-        const seed = i * 97.3;
-        const x = w * 0.3 + Math.sin(t + seed) * w * 0.15;
-        const y = ((seed * 11 + t * 8) % h);
-        const alpha = 0.08 + Math.sin(t * 3 + seed) * 0.05;
-
-        ctx.fillStyle = `rgba(255, 42, 109, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(x, y, 0.6, 0, Math.PI * 2);
-        ctx.fill();
+    trazo(cfg.acento, 1.7, 17, .66);
+    for (const s of [-1, 1]) {
+      cx.beginPath();
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120, hw = perfil(u) * (1 + resp * 0.010);
+        const x = W / 2 + dx + s * hw, y = py(u, resp);
+        i ? cx.lineTo(x, y) : cx.moveTo(x, y);
+      }
+      cx.stroke();
     }
-}
 
-function animateParticles() {
-    drawParticles();
-    requestAnimationFrame(animateParticles);
-}
+    trazo(cfg.acento, 1.2, 11, .46);
+    for (const s of [-1, 1]) {
+      cx.beginPath();
+      cx.ellipse(W / 2 + dx + s * 35, py(0.418, resp), 30, 23, s * 0.20, Math.PI * 0.06, Math.PI * 0.99);
+      cx.stroke();
+    }
 
-document.addEventListener('DOMContentLoaded', () => {
-    initAvatar();
-    animateParticles();
-});
+    trazo(cfg.acento, 1.2, 11, .42);
+    for (const s of [-1, 1]) {
+      cx.beginPath();
+      for (let i = 0; i <= 34; i++) {
+        const k = i / 34, u = HOMBRO + k * 0.46;
+        cx.lineTo(W / 2 + dx + s * (perfil(u) * 1.05 + 7 * Math.sin(k * Math.PI * 0.9)), py(u, resp));
+      }
+      cx.stroke();
+    }
+
+    trazo(cfg.acento, 1, 10, .31);
+    for (let m = 0; m < 16; m++) {
+      const s = m < 8 ? -1 : 1, k = (m % 8) / 7;
+      cx.beginPath();
+      for (let i = 0; i <= 58; i++) {
+        const u = 0.024 + (i / 58) * 0.70;
+        const base = perfil(Math.min(u, 0.132)) || 49;
+        const ancho = Math.max(base, 34) * (1.05 + k * 0.34);
+        const onda2 = Math.sin(t * 0.024 * cfg.vel + i * 0.16 + m * 1.18) * (4 + i * 0.36);
+        cx.lineTo(W / 2 + dx + s * ancho + onda2 * s, py(u, resp));
+      }
+      cx.stroke();
+    }
+
+    const abierto = parpadeo > 0 ? 0.10 : 1;
+    const oy = py(0.118, resp);
+    for (const s of [-1, 1]) {
+      const ox = W / 2 + dx + s * 21;
+      trazo(cfg.acento, 2, 19, .92);
+      cx.beginPath();
+      cx.moveTo(ox - 13, oy);
+      cx.quadraticCurveTo(ox, oy - 10.5 * abierto, ox + 13, oy);
+      cx.quadraticCurveTo(ox, oy + 7.5 * abierto, ox - 13, oy);
+      cx.stroke();
+      if (abierto > .5) {
+        cx.fillStyle = '#fff'; cx.shadowBlur = 24; cx.globalAlpha = .95;
+        cx.beginPath(); cx.arc(ox, oy, 2.5, 0, Math.PI * 2); cx.fill();
+      }
+      trazo(cfg.acento, 1, 8, .40);
+      cx.beginPath(); cx.moveTo(ox - 13, oy - 12.5);
+      cx.quadraticCurveTo(ox, oy - 17.5, ox + 13.5, oy - 11); cx.stroke();
+    }
+    trazo(cfg.acento, 1, 7, .28);
+    cx.beginPath(); cx.moveTo(W / 2 + dx, oy + 3.5); cx.lineTo(W / 2 + dx - 2.5, py(0.163, resp)); cx.stroke();
+    trazo(cfg.acento, 1.3, 10, .44);
+    const ly = py(0.180, resp);
+    cx.beginPath(); cx.moveTo(W / 2 + dx - 9, ly);
+    cx.quadraticCurveTo(W / 2 + dx, ly + 4, W / 2 + dx + 9, ly); cx.stroke();
+
+    const pulso = estado === 'hablando'
+      ? .55 + .45 * Math.abs(Math.sin(t * 0.13))
+      : .55 + .25 * Math.sin(t * 0.035 * cfg.vel);
+    const ny = py(0.445, resp);
+    const g = cx.createRadialGradient(W / 2 + dx, ny, 0, W / 2 + dx, ny, 42 * pulso);
+    g.addColorStop(0, cfg.acento); g.addColorStop(.35, cfg.acento + '66'); g.addColorStop(1, 'transparent');
+    cx.globalAlpha = .52; cx.shadowBlur = 0; cx.fillStyle = g;
+    cx.beginPath(); cx.arc(W / 2 + dx, ny, 42 * pulso, 0, Math.PI * 2); cx.fill();
+    cx.restore();
+  }
+
+  function dibujarParticulas(cfg) {
+    cx.save(); cx.shadowColor = cfg.acento;
+    for (let i = 0; i < cfg.part; i++) {
+      const p = particulas[i]; p.y -= p.v * cfg.vel;
+      if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
+      cx.globalAlpha = p.a; cx.shadowBlur = 8; cx.fillStyle = cfg.acento;
+      cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, Math.PI * 2); cx.fill();
+    }
+    cx.restore();
+  }
+
+  function barrido(cfg) {
+    const y = (t * (1.1 + cfg.barrido * 7)) % (H + 140) - 70;
+    const g = cx.createLinearGradient(0, y - 34, 0, y + 34);
+    g.addColorStop(0, 'transparent'); g.addColorStop(.5, cfg.acento + '2e'); g.addColorStop(1, 'transparent');
+    cx.save(); cx.globalAlpha = .85; cx.fillStyle = g; cx.fillRect(0, y - 34, W, 68); cx.restore();
+    cx.save(); cx.globalAlpha = .05; cx.fillStyle = '#000';
+    for (let i = 0; i < H; i += 3) cx.fillRect(0, i, W, 1);
+    cx.restore();
+  }
+
+  function frame() {
+    const cfg = ESTADOS[estado] || ESTADOS.reposo;
+    t += reduce ? 0.25 : 1;
+    if (--proxParpadeo <= 0) { parpadeo = 7; proxParpadeo = 180 + Math.random() * 220; }
+    if (parpadeo > 0) parpadeo--;
+    const resp = Math.sin(t * 0.017 * cfg.vel) * 2.6;
+    const glitch = Math.random() < cfg.glitch ? (Math.random() - .5) * 22 : 0;
+
+    cx.clearRect(0, 0, W, H); cx.fillStyle = '#04040a'; cx.fillRect(0, 0, W, H);
+    suelo(cfg); dibujarParticulas(cfg);
+
+    cx.globalCompositeOperation = 'lighter';
+    cx.save(); cx.translate(-1.6 + glitch * 0.5, 0);
+    cuerpo({ ...cfg, acento: estado === 'error' ? C.rose : C.violet }, resp, 0); cx.restore();
+    cx.save(); cx.translate(1.6 - glitch * 0.5, 0);
+    cuerpo(cfg, resp, glitch); cx.restore();
+    cx.globalCompositeOperation = 'source-over';
+
+    barrido(cfg);
+    cx.globalAlpha = 1; cx.shadowBlur = 0;
+
+    if (!document.hidden) requestAnimationFrame(frame);
+    else setTimeout(frame, 300);   // no quemar CPU con la pestaña oculta
+  }
+
+  window.violetaAvatar = {
+    setEstado(nuevo, msVolver) {
+      if (!ESTADOS[nuevo]) return;
+      estado = nuevo;
+      const el = document.getElementById('avatar-estado');
+      if (el) el.textContent = ESTADOS[nuevo].txt;
+      clearTimeout(volverA);
+      if (msVolver) volverA = setTimeout(() => window.violetaAvatar.setEstado('reposo'), msVolver);
+    },
+    getEstado() { return estado; },
+  };
+
+  frame();
+})();
