@@ -508,133 +508,208 @@ async function loadAgentMemory() {
 function renderMemory() {
     memoryList.innerHTML = '';
     const data = memoryData;
-
-    // Tabs (9 categorías + 'all')
-    const tabs = document.createElement('div');
-    tabs.className = 'memory-tabs';
-    const allTab = `<button class="mem-tab ${memoryTab === 'all' ? 'active' : ''}" data-tab="all">Todo</button>`;
-    const catTabs = Object.entries(MEMORY_CATEGORIES).map(([key, cfg]) =>
-        `<button class="mem-tab ${memoryTab === key ? 'active' : ''}" data-tab="${key}">${cfg.icon} ${cfg.label}</button>`
-    ).join('');
-    tabs.innerHTML = allTab + catTabs;
-    memoryList.appendChild(tabs);
-
-    tabs.querySelectorAll('.mem-tab').forEach(tab => {
-        tab.addEventListener('click', () => {
-            memoryTab = tab.dataset.tab;
-            renderMemory();
-        });
-    });
-
     const content = document.createElement('div');
     content.className = 'memory-content';
 
-    // Botón "+ Añadir" por categoría visible
-    const addBar = document.createElement('div');
-    addBar.className = 'memory-add-bar';
-    addBar.innerHTML = `<button class="btn-add-cat" id="btn-add-cat">+ Añadir a ${memoryTab === 'all' ? 'memoria' : MEMORY_CATEGORIES[memoryTab]?.label || 'memoria'}</button>`;
-    content.appendChild(addBar);
-    addBar.querySelector('#btn-add-cat').addEventListener('click', () => {
-        const targetCat = memoryTab === 'all' ? 'facts' : memoryTab;
-        showEditModal({ mode: 'add', category: targetCat });
-    });
+    // Build pill-row list
+    const pillsContainer = document.createElement('div');
+    pillsContainer.className = 'memory-pills';
 
-    const sections = [];
+    // Category order for pills
+    const categories = [
+        { key: 'user', icon: '👤', label: 'Usuario', editable: false },
+        { key: 'agent_memory', icon: '🤖', label: 'Agente', editable: false },
+        { key: 'facts', icon: '📌', label: 'Hechos', editable: true },
+        { key: 'preferences', icon: '⚙️', label: 'Preferencias', editable: true },
+        { key: 'projects', icon: '📁', label: 'Proyectos', editable: true },
+        { key: 'skills', icon: '🎯', label: 'Habilidades', editable: true },
+        { key: 'learning', icon: '🧠', label: 'Aprendizaje', editable: true },
+        { key: 'episodes', icon: '📔', label: 'Episodios', editable: true },
+        { key: 'daily_log', icon: '🗓️', label: 'Bitácora', editable: true },
+        { key: 'personality_evolution', icon: '✨', label: 'Personalidad', editable: true },
+    ];
 
-    // USUARIO (no es lista, es objeto)
-    if (memoryTab === 'all' || memoryTab === 'user') {
-        const userName = data.identity?.user_name || '';
-        if (userName) {
-            const profile = data.users?.[userName] || {};
-            const userItems = [];
-            userItems.push({ key: 'Nombre', value: userName, noDelete: true });
-            if (profile.first_seen) userItems.push({ key: 'Primera vez', value: profile.first_seen.substring(0, 10), noDelete: true });
-            if (profile.session_count !== undefined) userItems.push({ key: 'Sesiones', value: `${profile.session_count}`, noDelete: true });
-            if (profile.communication_style) userItems.push({ key: 'Estilo comunicación', value: profile.communication_style, noDelete: true });
-            if (profile.work_style) userItems.push({ key: 'Estilo trabajo', value: profile.work_style, noDelete: true });
-            if (profile.notes && profile.notes.length > 0) {
-                profile.notes.forEach((note, i) => {
-                    userItems.push({ key: `Nota ${i+1}`, value: note.note || note, isNote: true, noteIdx: i });
-                });
-            }
-            sections.push({ category: 'user', label: '👤 Usuario', items: userItems });
-        }
-    }
+    // Track which pill is open (accordion)
+    let openPill = null;
 
-    // MEMORIA DEL AGENTE (de /api/agent/memory)
-    if (memoryTab === 'all' || memoryTab === 'agent_memory') {
-        const agentMem = agentMemoryData || {};
-        const agentItems = [];
-        if (agentMem.files_read) agentMem.files_read.slice(-10).forEach(f => {
-            agentItems.push({ key: 'Leído', value: f, noDelete: true });
-        });
-        if (agentMem.files_edited) agentMem.files_edited.slice(-10).forEach(f => {
-            agentItems.push({ key: 'Editado', value: f, noDelete: true });
-        });
-        if (agentMem.decisions) agentMem.decisions.slice(-5).forEach(d => {
-            agentItems.push({ key: 'Decisión', value: d.decision || d, noDelete: true });
-        });
-        if (agentMem.open_tasks) agentMem.open_tasks.forEach(t => {
-            agentItems.push({ key: 'Tarea', value: t, noDelete: true });
-        });
-        if (agentMem.discovered_bugs) agentMem.discovered_bugs.slice(-5).forEach(b => {
-            agentItems.push({ key: 'Bug', value: b, noDelete: true });
-        });
-        if (agentItems.length === 0) {
-            sections.push({ category: 'agent_memory', label: '🤖 Agente', items: [], empty: true });
+    categories.forEach(cat => {
+        const cfg = MEMORY_CATEGORIES[cat.key] || {};
+        const count = getItemCount(cat.key, data);
+        const isDisabled = count === 0 && cat.key !== 'user' && cat.key !== 'agent_memory';
+
+        // Create pill row
+        const pill = document.createElement('button');
+        pill.className = `memory-pill${isDisabled ? ' memory-pill--disabled' : ''}`;
+        pill.setAttribute('aria-expanded', 'false');
+        pill.setAttribute('role', 'button');
+        pill.dataset.category = cat.key;
+        pill.innerHTML = `
+            <span class="memory-pill__icon">${cat.icon}</span>
+            <span class="memory-pill__label">${cat.label}</span>
+            <span class="memory-pill__count">${count}</span>
+            <span class="memory-pill__chevron">▸</span>
+        `;
+
+        // Create entries container
+        const entries = document.createElement('div');
+        entries.className = 'memory-entries';
+        entries.dataset.entriesFor = cat.key;
+
+        // Populate entries
+        if (cat.key === 'daily_log') {
+            populateBitacoraEntries(entries, data);
+        } else if (cat.key === 'user') {
+            populateUserEntries(entries, data);
+        } else if (cat.key === 'agent_memory') {
+            populateAgentEntries(entries);
         } else {
-            sections.push({ category: 'agent_memory', label: '🤖 Agente', items: agentItems });
+            populateListEntries(entries, cat.key, data);
         }
-    }
 
-    // Resto de categorías (listas reales)
-    const listCats = ['projects', 'learning', 'episodes', 'facts', 'preferences', 'skills', 'daily_log', 'personality_evolution'];
-    listCats.forEach(cat => {
-        if (memoryTab !== 'all' && memoryTab !== cat) return;
-        const items = (data[cat] || []).slice().reverse();
-        if (items.length === 0 && memoryTab === cat) {
-            sections.push({ category: cat, label: `${MEMORY_CATEGORIES[cat].icon} ${MEMORY_CATEGORIES[cat].label}`, items: [], empty: true });
-            return;
-        }
-        const rendered = items.map((item, i) => {
-            const realIndex = (data[cat] || []).length - 1 - i;
-            return renderMemoryItem(cat, item, realIndex);
-        }).filter(Boolean);
-        if (rendered.length > 0 || memoryTab === cat) {
-            sections.push({ category: cat, label: `${MEMORY_CATEGORIES[cat].icon} ${MEMORY_CATEGORIES[cat].label}`, items: rendered, empty: rendered.length === 0 });
-        }
+        // Accordion click handler
+        pill.addEventListener('click', () => {
+            if (isDisabled) return;
+
+            const wasOpen = pill.getAttribute('aria-expanded') === 'true';
+
+            // Close all pills
+            pillsContainer.querySelectorAll('.memory-pill').forEach(p => {
+                p.setAttribute('aria-expanded', 'false');
+            });
+            pillsContainer.querySelectorAll('.memory-entries').forEach(e => {
+                e.classList.remove('memory-entries--open');
+            });
+
+            // Toggle current pill
+            if (!wasOpen) {
+                pill.setAttribute('aria-expanded', 'true');
+                entries.classList.add('memory-entries--open');
+                openPill = cat.key;
+            } else {
+                openPill = null;
+            }
+        });
+
+        // Keyboard support
+        pill.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                pill.click();
+            }
+        });
+
+        pillsContainer.appendChild(pill);
+        pillsContainer.appendChild(entries);
     });
 
-    if (sections.length === 0 || sections.every(s => s.empty)) {
-        const userName = data.identity?.user_name;
-        const emptyMsg = !userName
-            ? 'Dime tu nombre para empezar a conocerte.'
-            : 'Sin registros aún. Chatea conmigo o usa "+ Añadir" para empezar.';
-        content.insertAdjacentHTML('beforeend', `<div class="memory-empty">${emptyMsg}</div>`);
-        memoryList.appendChild(content);
+    content.appendChild(pillsContainer);
+
+    // Add button (pill style, dashed border)
+    const addBtn = document.createElement('button');
+    addBtn.className = 'memory-add-pill';
+    addBtn.textContent = '+ Añadir a memoria';
+    addBtn.addEventListener('click', () => {
+        showEditModal({ mode: 'add', category: 'facts' });
+    });
+    content.appendChild(addBtn);
+
+    memoryList.appendChild(content);
+}
+
+function getItemCount(category, data) {
+    if (category === 'user') {
+        return data.identity?.user_name ? 1 : 0;
+    }
+    if (category === 'agent_memory') {
+        const am = agentMemoryData || {};
+        let count = 0;
+        if (am.files_read) count += am.files_read.length;
+        if (am.files_edited) count += am.files_edited.length;
+        if (am.decisions) count += am.decisions.length;
+        if (am.open_tasks) count += am.open_tasks.length;
+        if (am.discovered_bugs) count += am.discovered_bugs.length;
+        return count;
+    }
+    return (data[category] || []).length;
+}
+
+function populateUserEntries(container, data) {
+    const userName = data.identity?.user_name || '';
+    if (!userName) {
+        container.innerHTML = '<div class="memory-entry"><span class="memory-entry__value" style="color:var(--text-dim)">Sin nombre aún</span></div>';
+        return;
+    }
+    const profile = data.users?.[userName] || {};
+    const items = [
+        { key: 'Nombre', value: userName },
+        { key: 'Sesiones', value: `${profile.session_count || 0}` },
+    ];
+    if (profile.first_seen) items.push({ key: 'Primera vez', value: profile.first_seen.substring(0, 10) });
+    if (profile.communication_style) items.push({ key: 'Estilo', value: profile.communication_style });
+
+    items.forEach(item => {
+        container.insertAdjacentHTML('beforeend', `
+            <div class="memory-entry">
+                <span class="memory-entry__key">${escapeHtml(item.key)}</span>
+                <span class="memory-entry__value">${escapeHtml(item.value)}</span>
+            </div>
+        `);
+    });
+}
+
+function populateAgentEntries(container) {
+    const am = agentMemoryData || {};
+    const items = [];
+    if (am.files_read) am.files_read.slice(-5).forEach(f => items.push({ key: 'Leído', value: f }));
+    if (am.files_edited) am.files_edited.slice(-5).forEach(f => items.push({ key: 'Editado', value: f }));
+    if (am.decisions) am.decisions.slice(-3).forEach(d => items.push({ key: 'Decisión', value: d.decision || d }));
+    if (am.open_tasks) am.open_tasks.slice(-3).forEach(t => items.push({ key: 'Tarea', value: t }));
+    if (am.discovered_bugs) am.discovered_bugs.slice(-3).forEach(b => items.push({ key: 'Bug', value: b }));
+
+    if (items.length === 0) {
+        container.innerHTML = '<div class="memory-entry"><span class="memory-entry__value" style="color:var(--text-dim)">Sin actividad</span></div>';
         return;
     }
 
-    sections.forEach(sec => {
-        const secEl = document.createElement('div');
-        secEl.className = 'memory-section-block';
-        if (memoryTab === 'all') {
-            secEl.innerHTML = `<div class="memory-section-title">${sec.label}</div>`;
-        }
-        if (sec.empty) {
-            secEl.insertAdjacentHTML('beforeend', '<div class="memory-empty-mini">vacío</div>');
-        } else {
-            sec.items.forEach(item => {
-                if (item.html) secEl.insertAdjacentHTML('beforeend', item.html);
-            });
-        }
-        content.appendChild(secEl);
+    items.forEach(item => {
+        container.insertAdjacentHTML('beforeend', `
+            <div class="memory-entry">
+                <span class="memory-entry__key">${escapeHtml(item.key)}</span>
+                <span class="memory-entry__value">${escapeHtml(item.value)}</span>
+            </div>
+        `);
+    });
+}
+
+function populateListEntries(container, category, data) {
+    const items = (data[category] || []).slice().reverse();
+    const cfg = MEMORY_CATEGORIES[category] || {};
+
+    if (items.length === 0) {
+        container.innerHTML = '<div class="memory-entry"><span class="memory-entry__value" style="color:var(--text-dim)">vacío</span></div>';
+        return;
+    }
+
+    items.forEach((item, i) => {
+        const realIndex = (data[category] || []).length - 1 - i;
+        const { key, value, editField } = getItemFields(category, item);
+        const entry = document.createElement('div');
+        entry.className = 'memory-entry';
+        entry.dataset.cat = cfg.apiEdit;
+        entry.dataset.idx = realIndex;
+        entry.innerHTML = `
+            <span class="memory-entry__key">${escapeHtml(key.substring(0, 22))}</span>
+            <span class="memory-entry__value">${escapeHtml(value.substring(0, 80))}</span>
+            <div class="memory-entry__actions">
+                <button class="memory-entry__btn mem-edit" data-cat="${cfg.apiEdit}" data-idx="${realIndex}" data-field="${editField}" title="Editar">✏️</button>
+                <button class="memory-entry__btn mem-delete" data-cat="${cfg.apiDelete}" data-idx="${realIndex}" title="Eliminar">🗑️</button>
+            </div>
+        `;
+        container.appendChild(entry);
     });
 
-    memoryList.appendChild(content);
-
-    // Wire edit/delete buttons
-    content.querySelectorAll('.mem-edit').forEach(btn => {
+    // Wire edit buttons
+    container.querySelectorAll('.mem-edit').forEach(btn => {
         btn.addEventListener('click', () => {
             showEditModal({
                 mode: 'edit',
@@ -644,26 +719,111 @@ function renderMemory() {
             });
         });
     });
-    content.querySelectorAll('.mem-delete').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            if (!confirm('¿Eliminar este registro?')) return;
-            try {
-                await fetch(`/api/memory/${btn.dataset.cat}/${btn.dataset.idx}`, { method: 'DELETE' });
-                loadMemory();
-            } catch (e) { console.error(e); }
+
+    // Wire delete buttons with inline confirmation
+    container.querySelectorAll('.mem-delete').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const entry = btn.closest('.memory-entry');
+            showInlineDeleteConfirm(entry, btn.dataset.cat, parseInt(btn.dataset.idx));
         });
     });
 }
 
-function renderMemoryItem(category, item, index) {
-    const cfg = MEMORY_CATEGORIES[category];
-    if (!cfg) return null;
-    const color = cfg.color;
-    let key = '', value = '';
+function populateBitacoraEntries(container, data) {
+    const items = (data.daily_log || []).slice().reverse();
+    if (items.length === 0) {
+        container.innerHTML = '<div class="memory-entry"><span class="memory-entry__value" style="color:var(--text-dim)">vacío</span></div>';
+        return;
+    }
+
+    // Group by day
+    const groups = {};
+    items.forEach((item, i) => {
+        const date = (item.timestamp || '').substring(0, 10) || 'Sin fecha';
+        if (!groups[date]) groups[date] = [];
+        const realIndex = (data.daily_log || []).length - 1 - i;
+        groups[date].push({ item, realIndex });
+    });
+
+    const dates = Object.keys(groups).sort().reverse();
+
+    dates.forEach((date, di) => {
+        const group = document.createElement('div');
+        group.className = 'memory-day-group';
+
+        const header = document.createElement('button');
+        header.className = 'memory-day-header';
+        header.setAttribute('aria-expanded', di === 0 ? 'true' : 'false');
+        header.innerHTML = `
+            <span>📅 ${date}</span>
+            <span class="memory-day-header__count">${groups[date].length} registros</span>
+        `;
+
+        const entries = document.createElement('div');
+        entries.className = `memory-day-entries${di === 0 ? ' memory-day-entries--open' : ''}`;
+
+        groups[date].forEach(({ item, realIndex }) => {
+            const entry = document.createElement('div');
+            entry.className = 'memory-entry';
+            entry.dataset.cat = 'daily_log';
+            entry.dataset.idx = realIndex;
+            entry.innerHTML = `
+                <span class="memory-entry__key">${escapeHtml((item.category || 'general').substring(0, 22))}</span>
+                <span class="memory-entry__value">${escapeHtml((item.entry || '').substring(0, 80))}</span>
+                <div class="memory-entry__actions">
+                    <button class="memory-entry__btn mem-edit" data-cat="daily_log" data-idx="${realIndex}" data-field="entry" title="Editar">✏️</button>
+                    <button class="memory-entry__btn mem-delete" data-cat="daily_log" data-idx="${realIndex}" title="Eliminar">🗑️</button>
+                </div>
+            `;
+            entries.appendChild(entry);
+        });
+
+        // Day header toggle
+        header.addEventListener('click', () => {
+            const wasOpen = header.getAttribute('aria-expanded') === 'true';
+            header.setAttribute('aria-expanded', wasOpen ? 'false' : 'true');
+            entries.classList.toggle('memory-day-entries--open');
+        });
+
+        header.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                header.click();
+            }
+        });
+
+        group.appendChild(header);
+        group.appendChild(entries);
+        container.appendChild(group);
+    });
+
+    // Wire edit/delete buttons in bitácora
+    container.querySelectorAll('.mem-edit').forEach(btn => {
+        btn.addEventListener('click', () => {
+            showEditModal({
+                mode: 'edit',
+                category: btn.dataset.cat,
+                index: parseInt(btn.dataset.idx),
+                field: btn.dataset.field || 'value',
+            });
+        });
+    });
+
+    container.querySelectorAll('.mem-delete').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const entry = btn.closest('.memory-entry');
+            showInlineDeleteConfirm(entry, btn.dataset.cat, parseInt(btn.dataset.idx));
+        });
+    });
+}
+
+function getItemFields(category, item) {
+    let key = '', value = '', editField = 'value';
 
     if (category === 'projects') {
         key = item.name || '';
         value = item.description || 'Sin descripción';
+        editField = 'description';
     } else if (category === 'learning') {
         key = item.category || 'general';
         value = item.observation || '';
@@ -682,17 +842,52 @@ function renderMemoryItem(category, item, index) {
     } else if (category === 'personality_evolution') {
         key = `[${item.source || 'system'}]`;
         value = item.trait || '';
+        editField = 'trait';
     }
 
-    const editField = (category === 'projects') ? 'description' : (category === 'personality_evolution' ? 'trait' : 'value');
-    const html = `
-        <div class="memory-item">
-            <span class="mem-key" style="color:${color}">${escapeHtml(key.substring(0, 22))}</span>
-            <span class="mem-value">${escapeHtml(value.substring(0, 80))}</span>
-            <button class="mem-edit" data-cat="${cfg.apiEdit}" data-idx="${index}" data-field="${editField}" title="Editar">✏️</button>
-            <button class="mem-delete" data-cat="${cfg.apiDelete}" data-idx="${index}" title="Eliminar">🗑️</button>
-        </div>`;
-    return { html };
+    return { key, value, editField };
+}
+
+function showInlineDeleteConfirm(entryEl, category, index) {
+    entryEl.classList.add('memory-entry--confirming');
+    const originalContent = entryEl.innerHTML;
+    entryEl.innerHTML = `
+        <div class="memory-entry__confirm">
+            <span>¿Borrar?</span>
+            <button class="memory-entry__confirm-btn memory-entry__confirm-btn--yes" data-action="confirm">Sí</button>
+            <button class="memory-entry__confirm-btn memory-entry__confirm-btn--no" data-action="cancel">No</button>
+        </div>
+    `;
+
+    entryEl.querySelector('[data-action="confirm"]').addEventListener('click', async () => {
+        try {
+            await fetch(`/api/memory/${category}/${index}`, { method: 'DELETE' });
+            loadMemory();
+        } catch (e) { console.error(e); }
+    });
+
+    entryEl.querySelector('[data-action="cancel"]').addEventListener('click', () => {
+        entryEl.classList.remove('memory-entry--confirming');
+        entryEl.innerHTML = originalContent;
+        // Re-wire buttons
+        const editBtn = entryEl.querySelector('.mem-edit');
+        const deleteBtn = entryEl.querySelector('.mem-delete');
+        if (editBtn) {
+            editBtn.addEventListener('click', () => {
+                showEditModal({
+                    mode: 'edit',
+                    category: editBtn.dataset.cat,
+                    index: parseInt(editBtn.dataset.idx),
+                    field: editBtn.dataset.field || 'value',
+                });
+            });
+        }
+        if (deleteBtn) {
+            deleteBtn.addEventListener('click', () => {
+                showInlineDeleteConfirm(entryEl, category, index);
+            });
+        }
+    });
 }
 
 // === MODAL DE EDICIÓN REUTILIZABLE ===

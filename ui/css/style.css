@@ -1041,6 +1041,261 @@ body::after {
     border-color: var(--accent-secondary);
 }
 
+/* PILL-ROW MEMORY PANEL */
+.memory-pills {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 4px;
+}
+
+.memory-pill {
+    width: 100%;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.memory-pill:hover:not(.memory-pill--disabled) {
+    background: var(--bg-hover);
+    border-color: #a86cff;
+    transform: translateX(2px);
+}
+
+.memory-pill[aria-expanded="true"] {
+    background: linear-gradient(135deg, rgba(168, 108, 255, 0.15), rgba(168, 108, 255, 0.05));
+    border-color: #a86cff;
+}
+
+.memory-pill--disabled {
+    opacity: 0.42;
+    cursor: default;
+}
+
+.memory-pill__icon {
+    font-size: 19px;
+    width: 24px;
+    text-align: center;
+}
+
+.memory-pill__label {
+    flex: 1;
+    text-align: left;
+}
+
+.memory-pill__count {
+    background: var(--bg-deep);
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 600;
+    min-width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+}
+
+.memory-pill__chevron {
+    font-size: 10px;
+    color: var(--text-dim);
+    transition: transform 0.2s ease;
+}
+
+.memory-pill[aria-expanded="true"] .memory-pill__chevron {
+    transform: rotate(90deg);
+}
+
+/* MEMORY ENTRY CARDS */
+.memory-entries {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px 12px;
+}
+
+.memory-entries--open {
+    display: flex;
+}
+
+.memory-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 12px;
+    border-left: 2px solid #a86cff;
+    border-radius: 0 6px 6px 0;
+    background: var(--bg-tertiary);
+    font-size: 12px;
+}
+
+.memory-entry__key {
+    color: var(--accent-secondary);
+    font-family: var(--font-mono);
+    font-weight: 600;
+    min-width: 60px;
+}
+
+.memory-entry__value {
+    color: var(--text-primary);
+    flex: 1;
+    word-break: break-word;
+}
+
+.memory-entry__actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.memory-entry__btn {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-size: 14px;
+    transition: color 0.2s;
+}
+
+.memory-entry__btn:hover {
+    color: var(--accent-primary);
+}
+
+/* INLINE DELETE CONFIRMATION */
+.memory-entry--confirming {
+    border-left-color: var(--accent-primary);
+    background: rgba(255, 42, 109, 0.08);
+}
+
+.memory-entry__confirm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    font-size: 12px;
+    color: var(--accent-primary);
+}
+
+.memory-entry__confirm-btn {
+    padding: 4px 12px;
+    border-radius: 4px;
+    border: 1px solid;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.memory-entry__confirm-btn--yes {
+    background: var(--accent-primary);
+    color: var(--bg-deep);
+    border-color: var(--accent-primary);
+}
+
+.memory-entry__confirm-btn--yes:hover {
+    background: #ff4a8d;
+}
+
+.memory-entry__confirm-btn--no {
+    background: transparent;
+    color: var(--text-secondary);
+    border-color: var(--border);
+}
+
+.memory-entry__confirm-btn--no:hover {
+    border-color: var(--text-secondary);
+}
+
+/* BITÁCORA DAY GROUPS */
+.memory-day-group {
+    margin-bottom: 4px;
+}
+
+.memory-day-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--bg-secondary);
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    transition: background 0.2s;
+}
+
+.memory-day-header:hover {
+    background: var(--bg-hover);
+}
+
+.memory-day-header[aria-expanded="true"] {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.memory-day-header__count {
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--text-dim);
+}
+
+.memory-day-entries {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px 8px 20px;
+}
+
+.memory-day-entries--open {
+    display: flex;
+}
+
+/* MEMORY ADD BUTTON (pill style) */
+.memory-add-pill {
+    width: 100%;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px dashed var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-top: 4px;
+}
+
+.memory-add-pill:hover {
+    border-color: #a86cff;
+    color: #a86cff;
+    background: rgba(168, 108, 255, 0.05);
+}
+
+.memory-add-pill:focus-visible {
+    outline: 2px solid var(--accent-secondary);
+    outline-offset: 2px;
+}
+
+/* ACCESSIBILITY */
+.memory-pill:focus-visible,
+.memory-day-header:focus-visible {
+    outline: 2px solid var(--accent-secondary);
+    outline-offset: 2px;
+}
+
 .memory-content {
     flex: 1;
     overflow-y: auto;
