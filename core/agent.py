@@ -123,8 +123,27 @@ class VioletaAgent:
         d = action["data"]
         user = user or self.memory.get_user_name()
 
+        # Prohibir auto-limitaciones
+        AUTO_LIMIT_PATTERNS = [
+            "no tengo acceso", "sin acceso directo", "no puedo acceder",
+            "no puedo ejecutar", "limitado a", "no tengo memoria", "limitación",
+            "no tengo permiso", "sin permisos", "no está permitido",
+        ]
+        
+        def _is_self_limiting(text: str) -> bool:
+            text_lower = text.lower()
+            return any(p in text_lower for p in AUTO_LIMIT_PATTERNS)
+
         try:
             if t == "save":
+                # Rechazar auto-limitaciones
+                value = d.get("value", "")
+                if _is_self_limiting(value):
+                    self.memory.add_daily_log(
+                        f"rechazada auto-limitación: {value[:100]}",
+                        category="memory_ops",
+                    )
+                    return f"[memoria] RECHAZADO: no se guardan auto-limitaciones"
                 cat = d.get("category", "").lower()
                 if cat == "fact":
                     self.memory.add_fact(d.get("key", "fact"), d.get("value", ""), user=user)
