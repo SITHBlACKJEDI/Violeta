@@ -26,11 +26,25 @@ let memoryTab = 'all';
 let memoryData = {};
 let agentMemoryData = {};
 
-const BACKEND_MODELS = {
-    ollama_local: ['carstenuhlig/omnicoder-9b:latest', 'dolphin-llama3:latest', 'ornith:latest'],
+let BACKEND_MODELS = {
+    ollama_local: [],
     ollama_cloud: ['deepseek-v4-flash:cloud', 'deepseek-v3.2:cloud', 'deepseek-v4-pro:cloud', 'minimax-m2.5:cloud', 'glm-5.2:cloud', 'qwen3-coder:480b-cloud', 'mistral-large-3:675b-cloud', 'gemma4:31b-cloud', 'gemini-3-flash-preview:cloud', 'devstral-2:123b-cloud', 'kimi-k2.6:cloud', 'qwen3.5:397b-cloud'],
-    llamacpp: ['qwen3.6-35b-a3b'],
+    llamacpp: [],
 };
+
+async function fetchBackendModels() {
+    try {
+        const resp = await fetch('/api/backends/models');
+        const data = await resp.json();
+        for (const [key, models] of Object.entries(data)) {
+            if (models && models.length > 0) {
+                BACKEND_MODELS[key] = models;
+            }
+        }
+    } catch (e) {
+        console.error('fetchBackendModels', e);
+    }
+}
 
 // Categorías disponibles con su configuración
 const MEMORY_CATEGORIES = {
@@ -50,6 +64,7 @@ const MEMORY_CATEGORIES = {
 async function init() {
     const needsName = await checkUserSetup();
     if (needsName) showNameModal();
+    await fetchBackendModels();
     await loadSessions();
     await loadMemory();
     await loadPersonality();
@@ -382,6 +397,11 @@ async function sendMessage() {
                 : '';
             const lastMsg = chatMessages.querySelector('.message.assistant:last-child .message-content');
             if (lastMsg && modelInfo) lastMsg.insertAdjacentHTML('beforeend', modelInfo);
+            // Mostrar aviso de fallback si hubo degradación
+            if (data.fallback_notice && lastMsg) {
+                lastMsg.insertAdjacentHTML('beforeend',
+                    `<div class="fallback-notice">⚠️ ${data.fallback_notice}</div>`);
+            }
             if (currentSession) {
                 currentSession.messages = currentSession.messages || [];
                 currentSession.messages.push({ role: 'user', content: message });

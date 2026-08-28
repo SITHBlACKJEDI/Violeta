@@ -215,18 +215,52 @@ async def chat(req: ChatRequest):
             )
         agent.router.select(target_backend, target_model)
 
-    result = agent.chat(req.message, req.temperature, 
-                        auto_confirm=req.auto_confirm,
-                        history=req.history,
-                        approved_step=req.approved_step)
-    if not result["success"]:
-        raise HTTPException(status_code=500, detail=result["error"])
+    # Determine fallback order
+    active_name = next(
+        (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
+        "ollama_local",
+    )
+    fallback_order = ["llamacpp", "ollama_local", "ollama_cloud"]
+    if active_name in fallback_order:
+        fallback_order.remove(active_name)
+        fallback_order.insert(0, active_name)
+
+    result = None
+    fallback_notice = None
+
+    for backend_name in fallback_order:
+        backend = agent.router.backends.get(backend_name)
+        if not backend:
+            continue
+        # Select this backend for the attempt
+        model = req.model if backend_name == active_name else getattr(backend, "model", None)
+        agent.router.select(backend_name, model)
+
+        result = agent.chat(req.message, req.temperature,
+                            auto_confirm=req.auto_confirm,
+                            history=req.history,
+                            approved_step=req.approved_step)
+
+        if result["success"]:
+            if backend_name != active_name:
+                fallback_notice = f"{active_name} no respondió, usé {backend_name}"
+            break
+        else:
+            # This backend failed, try next
+            continue
+
+    if result is None or not result["success"]:
+        error_msg = result["error"] if result else "No hay backends disponibles"
+        raise HTTPException(status_code=500, detail=error_msg)
+
     # Devolvemos también qué backend/modelo se usó realmente
     result["active_backend"] = next(
         (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
         None,
     )
     result["active_model"] = agent.router.active_model
+    if fallback_notice:
+        result["fallback_notice"] = fallback_notice
     return result
 
 
@@ -289,6 +323,18 @@ async def select_backend(req: BackendSelectRequest):
 @app.get("/api/backends/health")
 async def health_check():
     return agent.router.health_check_all()
+
+
+@app.get("/api/backends/models")
+async def list_models():
+    """Devuelve los modelos REALES de cada backend (no lista fija)."""
+    result = {}
+    for name, backend in agent.router.backends.items():
+        if hasattr(backend, "list_models"):
+            result[name] = backend.list_models()
+        else:
+            result[name] = []
+    return result
 
 
 @app.get("/api/personality")
