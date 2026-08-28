@@ -115,6 +115,7 @@ def build_system_prompt(
         parts.append(f"TU MEMORIA SOBRE EL USUARIO Y SESIONES PASADAS:\n{memory_context}")
 
     if include_agent:
+        # Capacidades DESPUÉS de memoria para que la verdad del código pese más
         capabilities = build_capabilities_block(cwd)
         parts.append(capabilities)
         

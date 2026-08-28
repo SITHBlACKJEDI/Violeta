@@ -67,6 +67,13 @@ def build_capabilities_block(cwd: str = "C:/AI/ESCARLATIA") -> str:
     lines.append("  - Si me piden leer, escribir o ejecutar algo, lo hago usando mis herramientas.")
     lines.append("  - Las operaciones que modifican archivos necesitan tu aprobación.")
     
+    # Regla de jerarquía de verdad
+    lines.append("")
+    lines.append("REGLA DE VERDAD:")
+    lines.append("  Esto que acabas de leer es la verdad sobre lo que puedo hacer, y viene de mi propio código.")
+    lines.append("  Si algo en mi memoria dice que NO puedo hacer algo que aparece aquí arriba, mi memoria está equivocada y la ignoro.")
+    lines.append("  NUNCA guardes en memoria afirmaciones sobre lo que no puedes hacer. Tu memoria es para lo que aprendes de Alfa y del trabajo, no para tus propias limitaciones.")
+    
     return "\n".join(lines)
 
 
