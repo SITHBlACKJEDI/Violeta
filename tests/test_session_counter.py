@@ -4,10 +4,11 @@ import os
 import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
+from tests.base import VioletaTestCase
 from core.agent import VioletaAgent
 
 
-class TestSessionCounter(unittest.TestCase):
+class TestSessionCounter(VioletaTestCase):
     def test_start_session_twice_does_not_increment(self):
         """Calling start_session() twice must NOT increment the counter."""
         agent = VioletaAgent()

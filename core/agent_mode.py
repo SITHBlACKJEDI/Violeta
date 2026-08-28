@@ -6,6 +6,7 @@ Inspirado en Claude Code / OpenCode / Hermes Agent.
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -19,13 +20,28 @@ from .shell import run_command, ALLOWED_COMMANDS
 from .agent_parser import parse_agent_response as parse_agent_response_v2, ParseResult
 
 
-AGENT_STATE_FILE = Path(__file__).parent.parent / "data" / "agent_state.json"
+_DEFAULT_DATA_DIR = Path(__file__).parent.parent / "data"
+
+
+def _agent_state_file() -> Path:
+    """Resuelve el path de agent_state respetando VIOLETA_DATA_DIR."""
+    return Path(os.environ.get("VIOLETA_DATA_DIR", str(_DEFAULT_DATA_DIR))) / "agent_state.json"
+
+
+# Variable parcheable por tests (test_agent_mode.py usa patch.object sobre esto)
+AGENT_STATE_FILE = None
+
+
+def _state_file() -> Path:
+    """Devuelve AGENT_STATE_FILE si fue parcheado, si resuelve dinámicamente."""
+    return AGENT_STATE_FILE if AGENT_STATE_FILE is not None else _agent_state_file()
 
 
 def load_agent_state() -> dict:
-    if AGENT_STATE_FILE.exists():
+    sf = _state_file()
+    if sf.exists():
         try:
-            state = json.loads(AGENT_STATE_FILE.read_text(encoding="utf-8"))
+            state = json.loads(sf.read_text(encoding="utf-8"))
             if "agent_memory" not in state:
                 state["agent_memory"] = _default_agent_memory()
             return state
@@ -45,8 +61,9 @@ def _default_agent_memory() -> dict:
 
 
 def save_agent_state(state: dict):
-    AGENT_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    AGENT_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    sf = _state_file()
+    sf.parent.mkdir(parents=True, exist_ok=True)
+    sf.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def append_history_entry(instruction: str, cwd: str, steps: int = 0, plan: str = None) -> dict:

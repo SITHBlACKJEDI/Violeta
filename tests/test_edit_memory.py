@@ -1,8 +1,12 @@
-"""Tests for TAREA D2: fix edit button that deletes data."""
-import sys
+"""TAREA D2: el botón de editar ya no vacía el registro.
+
+El aislamiento de datos lo hace tests/__init__.py, que fija VIOLETA_DATA_DIR
+antes de que se importe nada. No lo repitas aquí: si lo tocas a nivel de
+módulo, contaminas a toda la suite (ya pasó una vez).
+"""
 import os
+import sys
 import unittest
-import json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from fastapi.testclient import TestClient

@@ -1,15 +1,20 @@
 import json
+import os
 from pathlib import Path
 from datetime import datetime
 
-DATA_DIR = Path(__file__).parent.parent / "data"
+_DEFAULT_DATA_DIR = Path(__file__).parent.parent / "data"
+
+
+def _data_dir() -> Path:
+    return Path(os.environ.get("VIOLETA_DATA_DIR", str(_DEFAULT_DATA_DIR)))
 
 
 class SessionManager:
     def __init__(self):
-        self.sessions_dir = DATA_DIR / "sessions"
+        self.sessions_dir = _data_dir() / "sessions"
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
-        self._index_file = DATA_DIR / "sessions_index.json"
+        self._index_file = _data_dir() / "sessions_index.json"
         self._index = self._load_index()
 
     def _load_index(self):

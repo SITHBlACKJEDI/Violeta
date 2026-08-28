@@ -8,6 +8,7 @@ Se ejecutan sin Ollama: el router se inyecta como doble.
 Ejecutar con:  python -m unittest discover tests -v
 """
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -65,7 +66,19 @@ class AgentLoopTestCase(unittest.TestCase):
         patcher = patch.object(agent_mode, "AGENT_STATE_FILE", self._state_file)
         patcher.start()
         self.addCleanup(patcher.stop)
+
+        # Aislar VIOLETA_DATA_DIR para que memory.py no toque data/ real
+        self._original_data_dir = os.environ.get("VIOLETA_DATA_DIR")
+        os.environ["VIOLETA_DATA_DIR"] = str(self.workdir)
+        self.addCleanup(self._restore_data_dir)
+
         self.addCleanup(shutil.rmtree, self.workdir, True)
+
+    def _restore_data_dir(self):
+        if self._original_data_dir is None:
+            os.environ.pop("VIOLETA_DATA_DIR", None)
+        else:
+            os.environ["VIOLETA_DATA_DIR"] = self._original_data_dir
 
 
 class TestRejectionIsExplainedToTheModel(AgentLoopTestCase):

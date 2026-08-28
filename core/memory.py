@@ -1,8 +1,15 @@
 import json
+import os
 from pathlib import Path
 from datetime import datetime
 
-DATA_DIR = Path(__file__).parent.parent / "data"
+# Resuelve DATA_DIR al momento de usarlo, no al importar el módulo.
+# Así tests puede cambiar VIOLETA_DATA_DIR después del import.
+_DEFAULT_DATA_DIR = Path(__file__).parent.parent / "data"
+
+
+def _data_dir() -> Path:
+    return Path(os.environ.get("VIOLETA_DATA_DIR", str(_DEFAULT_DATA_DIR)))
 
 
 class Memory:
@@ -20,7 +27,7 @@ class Memory:
     """
 
     def __init__(self):
-        self._file = DATA_DIR / "memory.json"
+        self._file = _data_dir() / "memory.json"
         self._data = self._default()
         self.load()
 
@@ -57,7 +64,7 @@ class Memory:
                 self._data = self._default()
 
     def save(self):
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        _data_dir().mkdir(parents=True, exist_ok=True)
         with open(self._file, "w", encoding="utf-8") as f:
             json.dump(self._data, f, ensure_ascii=False, indent=2)
 

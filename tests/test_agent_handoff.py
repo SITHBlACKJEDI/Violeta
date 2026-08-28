@@ -5,6 +5,7 @@ import json
 import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
+from tests.base import VioletaTestCase
 from core.agent import VioletaAgent
 from core.agent_mode import run_agent_loop
 
@@ -35,7 +36,7 @@ class FakeRouter:
         pass
 
 
-class TestAgentBlockDetection(unittest.TestCase):
+class TestAgentBlockDetection(VioletaTestCase):
     def test_agent_block_is_detected(self):
         """Response with [AGENTE]...[/AGENTE] should be detected."""
         agent = VioletaAgent()

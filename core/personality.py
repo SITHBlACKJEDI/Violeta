@@ -1,10 +1,14 @@
 """Personality management for Violeta — combina base JSON + evolutiva de memoria."""
 
 import json
+import os
 from pathlib import Path
 
-DATA_DIR = Path(__file__).parent.parent / "data"
-PERSONALITY_FILE = DATA_DIR / "personality.json"
+_DEFAULT_DATA_DIR = Path(__file__).parent.parent / "data"
+
+
+def _data_dir() -> Path:
+    return Path(os.environ.get("VIOLETA_DATA_DIR", str(_DEFAULT_DATA_DIR)))
 
 
 class Personality:
@@ -21,15 +25,17 @@ class Personality:
         self._memory = memory
 
     def load(self):
-        if PERSONALITY_FILE.exists():
-            with open(PERSONALITY_FILE, "r", encoding="utf-8") as f:
+        pf = _data_dir() / "personality.json"
+        if pf.exists():
+            with open(pf, "r", encoding="utf-8") as f:
                 self._data = json.load(f)
         else:
             self._data = self._default()
 
     def save(self):
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with open(PERSONALITY_FILE, "w", encoding="utf-8") as f:
+        _data_dir().mkdir(parents=True, exist_ok=True)
+        pf = _data_dir() / "personality.json"
+        with open(pf, "w", encoding="utf-8") as f:
             json.dump(self._data, f, ensure_ascii=False, indent=2)
 
     def _default(self):

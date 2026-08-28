@@ -4,11 +4,13 @@ import os
 import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
+from tests.base import VioletaTestCase
 from core.agent import VioletaAgent
 
 
-class TestNoAutoInference(unittest.TestCase):
+class TestNoAutoInference(VioletaTestCase):
     def setUp(self):
+        super().setUp()
         self.agent = VioletaAgent()
         self.agent.start_session()
 

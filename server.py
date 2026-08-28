@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from typing import Optional
 import json
@@ -19,6 +19,9 @@ from core.agent_mode import (
 from core.agent_parser import parse_agent_response
 from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
+
+# Version de estaticos para cache-busting. Cambiar este valor cada release.
+STATIC_VERSION = "1.1.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -187,7 +190,10 @@ class SkillAddRequest(BaseModel):
 
 @app.get("/")
 async def root():
-    return FileResponse("ui/index.html")
+    html = Path("ui/index.html").read_text(encoding="utf-8")
+    html = html.replace("__VERSION__", STATIC_VERSION)
+    return Response(content=html, media_type="text/html",
+                    headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/greeting")

@@ -44,8 +44,16 @@ class TestCierreConversacional(unittest.TestCase):
         self._patcher = patch.object(agent_mode, "AGENT_STATE_FILE", self._state_file)
         self._patcher.start()
 
+        # Aislar VIOLETA_DATA_DIR para que memory.py no toque data/ real
+        self._original_data_dir = os.environ.get("VIOLETA_DATA_DIR")
+        os.environ["VIOLETA_DATA_DIR"] = str(self.workdir)
+
     def tearDown(self):
         self._patcher.stop()
+        if self._original_data_dir is None:
+            os.environ.pop("VIOLETA_DATA_DIR", None)
+        else:
+            os.environ["VIOLETA_DATA_DIR"] = self._original_data_dir
         shutil.rmtree(self.workdir, True)
 
     def test_cierre_contiene_contenido_leido(self):

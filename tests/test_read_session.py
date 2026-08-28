@@ -10,20 +10,25 @@ from core.sessions import SessionManager
 
 class TestSessionIndexInPrompt(unittest.TestCase):
     def test_prompt_contains_real_session_ids(self):
-        """System prompt must contain at least one real session ID."""
+        """El prompt debe llevar los IDs reales de las sesiones que existan.
+
+        Antes este test leía las sesiones de Alfa y fallaba en cuanto la suite
+        quedó aislada. Ahora se crea la suya, así que no depende de nada.
+        """
         sm = SessionManager()
+        sm.create("Sesión de prueba")
         sessions = sm.list_all()
-        
+        self.assertTrue(sessions, "el test debe crear su propia sesión")
+
         prompt = build_system_prompt(
             include_agent=True,
             sessions=sessions,
         )
-        
-        # Must contain at least one real session ID
+
         real_ids = [s["id"] for s in sessions]
         found = any(sid in prompt for sid in real_ids)
         self.assertTrue(found,
-            f"Prompt must contain at least one real session ID from {real_ids}")
+            f"El prompt debe contener al menos un session_id de {real_ids}")
     
     def test_no_forbid_invent_session_id(self):
         """Prompt must NOT say 'NO inventes session_id'."""
