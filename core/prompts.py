@@ -1,5 +1,7 @@
 """System prompts for Violeta — combina identidad, memoria, personalidad y tools."""
 
+from .agent_prompt import build_capabilities_block, build_session_index
+
 
 MEMORY_TOOLS_BLOCK = """
 HERRAMIENTAS DE MEMORIA (úsalas SIEMPRE que aplique):
@@ -48,7 +50,33 @@ REGLAS DURAS:
 4. JSON ESTRICTO: comillas dobles, sin comentarios, sin trailing commas.
 5. Los bloques son INVISIBLES para el usuario. Puedes decir "ya lo guardé" en tu respuesta normal.
 6. Si el usuario pide algo ambiguo, EMITE el bloque igualmente con tu mejor interpretación.
-7. NO inventes session_id; si no lo tienes, omite read_session.
+7. Para read_session, usa uno de los IDs de la lista de sesiones que te doy más abajo.
+"""
+
+AGENTE_BLOCK = """
+HERRAMIENTAS DE ACCIÓN SOBRE EL ORDENADOR:
+
+Si la petición del usuario requiere leer archivos, escribir archivos, crear carpetas,
+ejecutar comandos o cualquier acción sobre el ordenador, NO digas que no puedes.
+Emite al final de tu respuesta un bloque [AGENTE]...[/AGENTE] con la instrucción
+concreta y completa.
+
+FORMATO:
+[AGENTE] instrucción clara y completa [/AGENTE]
+
+Escribe la instrucción como si se la dieras a un ayudante que NO ha leído esta conversación:
+con rutas completas y sin pronombres ambiguos. Incluye TODO lo necesario para ejecutar.
+
+EJEMPLOS:
+- "lee run.py" → [AGENTE] lee el archivo C:/AI/ESCARLATIA/run.py [/AGENTE]
+- "crea una carpeta Experiments" → [AGENTE] crea la carpeta C:/AI/ESCARLATIA/Experiments [/AGENTE]
+- "ejecuta los tests" → [AGENTE] ejecuta python -m unittest discover tests en C:/AI/ESCARLATIA [/AGENTE]
+
+REGLAS:
+1. SOLO emite el bloque si la acción requiere herramientas (archivos, shell, etc.).
+2. Si es solo conversación, NO emitas el bloque.
+3. La instrucción debe ser autocontenida: rutas absolutas, sin "este archivo" ni "ahí".
+4. El bloque es INVISIBLE para el usuario — tú ejecutas y muestras el resultado.
 """
 
 
@@ -57,6 +85,9 @@ def build_system_prompt(
     memory_context: str = "",
     conversation: str = "",
     include_tools: bool = True,
+    include_agent: bool = False,
+    cwd: str = "C:/AI/ESCARLATIA",
+    sessions: list = None,
 ) -> str:
     """Construye el system prompt completo.
 
@@ -64,6 +95,9 @@ def build_system_prompt(
     - memory_context: output de Memory.to_context_string() (usuario, episodios, proyectos, etc.)
     - conversation: últimos mensajes de la sesión actual
     - include_tools: añade el bloque de herramientas de memoria
+    - include_agent: añade el bloque de capacidades y acción
+    - cwd: directorio de trabajo actual
+    - sessions: lista de sesiones para el índice
     """
     parts = []
 
@@ -80,7 +114,16 @@ def build_system_prompt(
     if memory_context:
         parts.append(f"TU MEMORIA SOBRE EL USUARIO Y SESIONES PASADAS:\n{memory_context}")
 
-    if include_tools:
+    if include_agent:
+        capabilities = build_capabilities_block(cwd)
+        parts.append(capabilities)
+        
+        if sessions:
+            session_index = build_session_index(sessions)
+            parts.append(session_index)
+        
+        parts.append(AGENTE_BLOCK)
+    elif include_tools:
         parts.append(MEMORY_TOOLS_BLOCK)
 
     if conversation:

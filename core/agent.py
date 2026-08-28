@@ -372,11 +372,25 @@ class VioletaAgent:
                 for m in recent
             )
 
+        # Obtener sesiones para el índice
+        sessions = self.sessions.list_all()
+
+        # Obtener cwd del agente
+        try:
+            from .agent_mode import load_agent_state
+            state = load_agent_state()
+            cwd = state.get("cwd", "C:/AI/ESCARLATIA")
+        except Exception:
+            cwd = "C:/AI/ESCARLATIA"
+
         return build_system_prompt(
             personality_context=personality_text,
             memory_context=memory_text,
             conversation=conversation_text,
-            include_tools=True,
+            include_tools=False,
+            include_agent=True,
+            cwd=cwd,
+            sessions=sessions,
         )
 
     def get_status(self) -> dict:
