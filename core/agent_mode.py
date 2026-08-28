@@ -16,6 +16,7 @@ from .filesystem import (
     is_path_allowed,
 )
 from .shell import run_command, ALLOWED_COMMANDS
+from .agent_parser import parse_agent_response as parse_agent_response_v2, ParseResult
 
 
 AGENT_STATE_FILE = Path(__file__).parent.parent / "data" / "agent_state.json"
@@ -486,7 +487,21 @@ def run_agent_loop(
                 "history": history,
             }
 
-        plan = parse_agent_response(result.get("content", ""))
+        # Usar el parser v2 con saneador de backslashes
+        parse_result = parse_agent_response_v2(result.get("content", ""))
+        
+        if parse_result.parse_success:
+            plan = parse_result.parsed_data
+        else:
+            # Parse falló - construir dict compatible con el loop viejo
+            plan = {
+                "thinking": parse_result.error or "Error de parseo",
+                "plan": "",
+                "steps": [],
+                "raw": True,
+                "parse_error": parse_result.error,
+            }
+        
         steps = plan.get("steps", [])
         
         # BUG B fix: distinguir "parse failure" de "tarea completada"
@@ -495,9 +510,10 @@ def run_agent_loop(
             parse_retries += 1
             if parse_retries <= max_parse_retries:
                 # Reintentar pidiendo corrección al modelo
+                parse_error = plan.get("parse_error", plan.get("thinking", "formato incorrecto"))
                 retry_msg = (
                     f"Tu respuesta no pudo ser parseada como JSON válido. "
-                    f"Error: {plan.get('thinking', 'formato incorrecto')[:200]}. "
+                    f"Error: {parse_error[:200]}. "
                     f"Por favor, responde EXACTAMENTE con un JSON con esta forma: "
                     f'{{"thinking": "...", "plan": "...", "steps": [{{"action": "...", "args": {{}}, "reason": "..."}}]}} '
                     f"o con steps: [] si la tarea ya está completa."

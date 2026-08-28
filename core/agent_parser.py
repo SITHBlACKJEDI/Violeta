@@ -154,7 +154,7 @@ def _try_json_pure(text: str) -> Optional[ParseResult]:
     
     try:
         obj = json.loads(text)
-        validated = _validate_schema(obj)
+        validated, error = _validate_schema(obj)
         if validated is not None:
             return ParseResult(
                 parse_success=True,
@@ -163,7 +163,7 @@ def _try_json_pure(text: str) -> Optional[ParseResult]:
             )
         return ParseResult(
             parse_success=False,
-            error=f"Schema inválido: {validated}",
+            error=f"Schema inválido: {error}",
             raw_content=text,
         )
     except json.JSONDecodeError as e:
@@ -183,13 +183,19 @@ def _try_json_in_markdown(text: str) -> Optional[ParseResult]:
         if match:
             try:
                 obj = json.loads(match.group(1))
-                validated = _validate_schema(obj)
+                validated, error = _validate_schema(obj)
                 if validated is not None:
                     return ParseResult(
                         parse_success=True,
                         parsed_data=validated,
                         raw_content=text,
                     )
+                # Schema failed - return specific error, not None
+                return ParseResult(
+                    parse_success=False,
+                    error=f"JSON válido pero schema inválido: {error}",
+                    raw_content=text,
+                )
             except json.JSONDecodeError:
                 continue
     
@@ -232,7 +238,7 @@ def _try_json_balanced(text: str) -> Optional[ParseResult]:
                 candidate = text[start:i + 1]
                 try:
                     obj = json.loads(candidate)
-                    validated = _validate_schema(obj)
+                    validated, error = _validate_schema(obj)
                     if validated is not None:
                         return ParseResult(
                             parse_success=True,
@@ -246,13 +252,13 @@ def _try_json_balanced(text: str) -> Optional[ParseResult]:
     return None
 
 
-def _validate_schema(obj: Any) -> Optional[Dict[str, Any]]:
+def _validate_schema(obj: Any) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """Valida que el objeto tenga la estructura esperada del agente.
     
-    Retorna el diccionario validado si es válido, o None si no lo es.
+    Retorna (dict_validado, None) si es válido, o (None, error_msg) si no lo es.
     """
     if not isinstance(obj, dict):
-        return None
+        return None, "El objeto no es un diccionario"
     
     #thinking y plan son opcionales pero deben ser strings si existen
     thinking = str(obj.get("thinking", ""))[:2000]
@@ -264,24 +270,24 @@ def _validate_schema(obj: Any) -> Optional[Dict[str, Any]]:
         # Permitir sin steps (tarea completada implícita)
         steps = []
     elif not isinstance(steps, list):
-        return None
+        return None, "El campo 'steps' no es una lista"
     
     # Validar longitud: 0 o 1 step máximo
     if len(steps) > 1:
-        return None
+        return None, f"Devolviste {len(steps)} steps, devuelve exactamente 1"
     
     # Validar cada step
-    for step in steps:
+    for i, step in enumerate(steps):
         if not isinstance(step, dict):
-            return None
+            return None, f"Step {i} no es un diccionario"
         if not isinstance(step.get("action"), str):
-            return None
+            return None, f"Step {i} no tiene 'action' válido"
         if not step["action"].strip():
-            return None
+            return None, f"Step {i} tiene 'action' vacío"
         if not isinstance(step.get("args", {}), dict):
-            return None
+            return None, f"Step {i} tiene 'args' que no es diccionario"
         if not isinstance(step.get("reason", ""), str):
-            return None
+            return None, f"Step {i} tiene 'reason' que no es string"
         # Asegurar que args exista como dict
         if "args" not in step:
             step["args"] = {}
@@ -291,7 +297,7 @@ def _validate_schema(obj: Any) -> Optional[Dict[str, Any]]:
         "plan": plan,
         "steps": steps,
         "raw": False,
-    }
+    }, None
 
 
 def is_task_complete(parsed: Dict[str, Any]) -> bool:
