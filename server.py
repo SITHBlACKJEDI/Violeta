@@ -418,6 +418,11 @@ class MemoryEditRequest(BaseModel):
 async def edit_memory(category: str, index: int, req: MemoryEditRequest):
     """Edita el campo `value` (o el indicado) de un item por categoría e índice."""
     field = req.field or "value"
+    
+    # Guard: reject empty values to prevent data loss
+    if req.value is not None and str(req.value).strip() == "":
+        raise HTTPException(status_code=400, detail="El valor no puede estar vacío")
+    
     data = agent.memory._data
     lists = {
         "fact": data.get("facts", []),

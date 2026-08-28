@@ -714,34 +714,43 @@ function showEditModal({ mode, category, index, field }) {
     const catLabel = MEMORY_CATEGORIES[category]?.label || category;
     title.textContent = mode === 'add' ? `+ Añadir a ${catLabel}` : `✏️ Editar ${catLabel}`;
 
+    // Normalize category to plural for field display (singular → plural)
+    const catPlural = category.endsWith('s') ? category : 
+        (category === 'fact' ? 'facts' : 
+         category === 'preference' ? 'preferences' :
+         category === 'skill' ? 'skills' :
+         category === 'project' ? 'projects' :
+         category === 'episode' ? 'episodes' :
+         category);
+
     // Show fields based on category
-    if (category === 'facts' || category === 'preferences') {
+    if (catPlural === 'facts' || catPlural === 'preferences') {
         fieldKey.closest('.edit-row').style.display = 'flex';
         fieldValue.closest('.edit-row').style.display = 'flex';
-    } else if (category === 'skills') {
+    } else if (catPlural === 'skills') {
         fieldName.closest('.edit-row').style.display = 'flex';
         fieldDescription.closest('.edit-row').style.display = 'flex';
-    } else if (category === 'learning') {
+    } else if (catPlural === 'learning') {
         fieldValue.closest('.edit-row').style.display = 'flex';
         fieldContext.closest('.edit-row').style.display = 'flex';
-    } else if (category === 'projects') {
+    } else if (catPlural === 'projects') {
         fieldName.closest('.edit-row').style.display = 'flex';
         fieldDescription.closest('.edit-row').style.display = 'flex';
-    } else if (category === 'daily_log') {
+    } else if (catPlural === 'daily_log') {
         fieldValue.closest('.edit-row').style.display = 'flex';
         fieldContext.closest('.edit-row').style.display = 'flex';
-    } else if (category === 'personality_evolution') {
+    } else if (catPlural === 'personality_evolution') {
         fieldValue.closest('.edit-row').style.display = 'flex';
         fieldSource.closest('.edit-row').style.display = 'flex';
     }
 
-    // Pre-fill if editing
-    if (mode === 'edit' && memoryData[category] && memoryData[category][index]) {
-        const item = memoryData[category][index];
-        if (category === 'facts' || category === 'preferences') {
+    // Pre-fill if editing (use plural for memoryData lookup)
+    if (mode === 'edit' && memoryData[catPlural] && memoryData[catPlural][index]) {
+        const item = memoryData[catPlural][index];
+        if (catPlural === 'facts' || catPlural === 'preferences') {
             fieldKey.value = item.key || '';
             fieldValue.value = item.value || '';
-        } else if (category === 'skills') {
+        } else if (catPlural === 'skills') {
             fieldName.value = item.name || '';
             fieldDescription.value = item.description || '';
         } else if (category === 'learning') {
