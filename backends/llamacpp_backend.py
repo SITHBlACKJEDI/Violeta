@@ -1,10 +1,44 @@
 import requests
 
 
+def generate_openai_tools(agent_tools: list) -> list:
+    """Genera tools en formato OpenAI a partir de AGENT_TOOLS.
+
+    Convierte la definicion interna de Violeta al formato OpenAI function calling.
+    """
+    openai_tools = []
+    for tool in agent_tools:
+        openai_tool = {
+            "type": "function",
+            "function": {
+                "name": tool["name"],
+                "description": tool["description"],
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": [],
+                },
+            },
+        }
+        # Convertir args a propiedades OpenAI
+        for arg_name, arg_desc in tool.get("args", {}).items():
+            openai_tool["function"]["parameters"]["properties"][arg_name] = {
+                "type": "string",
+                "description": str(arg_desc),
+            }
+            # Marcar como requerido si no dice "opcional"
+            if "opcional" not in str(arg_desc).lower():
+                openai_tool["function"]["parameters"]["required"].append(arg_name)
+
+        openai_tools.append(openai_tool)
+    return openai_tools
+
+
 class LlamacppBackend:
     """Backend para llama.cpp server con /v1/chat/completions (OpenAI-compatible).
 
     Si el servidor no expone /v1/chat/completions, hace fallback a /completion.
+    Soporta function calling nativo via el parametro tools de OpenAI.
     """
 
     def __init__(self, model_path: str = "", base_url: str = "http://localhost:8080",
@@ -66,6 +100,81 @@ class LlamacppBackend:
                 self._supports_chat = None  # reset detection
             except requests.exceptions.Timeout:
                 last_error = f"Timeout: llama.cpp no respondió en {self.timeout}s (intento {attempt + 1}/2)"
+            except Exception as e:
+                last_error = f"Error en llama.cpp: {type(e).__name__}: {e}"
+
+        return {
+            "success": False,
+            "error": last_error,
+            "backend_used": "llamacpp",
+        }
+
+    def generate_with_tools(self, prompt: str, system: str = "",
+                            tools: list = None, temperature: float = 0.4) -> dict:
+        """Genera usando function calling nativo de OpenAI.
+
+        Args:
+            prompt: Mensaje del usuario
+            system: System prompt
+            tools: Lista de tools en formato OpenAI (generate_openai_tools())
+            temperature: Temperatura
+
+        Returns:
+            dict con content (texto del modelo) y tool_calls (lista de llamadas a tools)
+        """
+        if not self._supports_chat_endpoint():
+            return {
+                "success": False,
+                "error": "llama.cpp no soporta /v1/chat/completions",
+                "backend_used": "llamacpp",
+            }
+
+        url = f"{self.base_url}/v1/chat/completions"
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        payload = {
+            "model": self.model_path or "local",
+            "messages": messages,
+            "temperature": temperature,
+            "stream": False,
+        }
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+
+        last_error = None
+        for attempt in range(2):
+            try:
+                resp = requests.post(url, json=payload, timeout=self.timeout)
+                resp.raise_for_status()
+                data = resp.json()
+                choices = data.get("choices", [])
+                if not choices:
+                    return {
+                        "success": False,
+                        "error": "Sin respuesta del modelo",
+                        "backend_used": "llamacpp",
+                    }
+
+                message = choices[0].get("message", {})
+                content = message.get("content", "")
+                tool_calls = message.get("tool_calls", [])
+
+                return {
+                    "success": True,
+                    "content": content,
+                    "tool_calls": tool_calls,
+                    "model_used": self.model_path or "llamacpp",
+                    "backend_used": "llamacpp",
+                }
+            except requests.exceptions.ConnectionError:
+                last_error = f"No se pudo conectar a llama.cpp en {self.base_url} (intento {attempt + 1}/2)"
+                self._supports_chat = None
+            except requests.exceptions.Timeout:
+                last_error = f"Timeout: llama.cpp no respondio en {self.timeout}s (intento {attempt + 1}/2)"
             except Exception as e:
                 last_error = f"Error en llama.cpp: {type(e).__name__}: {e}"
 

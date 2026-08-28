@@ -417,6 +417,17 @@ def run_agent_loop(
     parse_retries = 0
     max_parse_retries = 2
     
+    # Detectar si el backend soporta function calling nativo
+    use_native_tools = False
+    try:
+        if hasattr(router, 'active_backend') and type(router.active_backend).__name__ == 'LlamacppBackend':
+            use_native_tools = True
+            from .agent_grammar import generate_agent_grammar
+            from backends.llamacpp_backend import generate_openai_tools
+            openai_tools = generate_openai_tools(AGENT_TOOLS)
+    except Exception:
+        pass
+
     for step_num in range(max_steps):
         # Construir prompt con historial
         history_text = ""
@@ -425,40 +436,76 @@ def run_agent_loop(
             for i, h in enumerate(history, 1):
                 history_text += f"\n[Paso {i}] {h['human']}\nResultado:\n{h['result']}\n"
 
-        prompt_user = f"INSTRUCCIÓN DEL USUARIO: {instruction}{history_text}\n\n¿Qué hago ahora? Responde SOLO con JSON."
+        prompt_user = f"INSTRUCCION DEL USUARIO: {instruction}{history_text}\n\nQue hago ahora?"
 
-        # Use GBNF grammar if backend supports it (llamacpp)
-        grammar = None
-        try:
-            from .router import ModelRouter
-            if hasattr(router, 'active_backend') and type(router.active_backend).__name__ == 'LlamacppBackend':
-                from .agent_grammar import generate_agent_grammar
-                grammar = generate_agent_grammar()
-        except Exception:
-            pass
+        # Llamar al modelo: function calling nativo o JSON+parser
+        if use_native_tools:
+            result = router.active_backend.generate_with_tools(
+                prompt_user, base_system, tools=openai_tools, temperature=0.4
+            )
+            if not result.get("success"):
+                return {
+                    "success": False,
+                    "error": f"Modelo fallo en paso {step_num + 1}: {result.get('error')}",
+                    "history": history,
+                }
 
-        result = router.generate(prompt_user, base_system, 0.4, grammar=grammar)
-        if not result.get("success"):
-            return {
-                "success": False,
-                "error": f"Modelo falló en paso {step_num + 1}: {result.get('error')}",
-                "history": history,
-            }
+            # Convertir tool_calls a formato steps
+            tool_calls = result.get("tool_calls", [])
+            content = result.get("content", "")
 
-        # Usar el parser v2 con saneador de backslashes
-        parse_result = parse_agent_response_v2(result.get("content", ""))
-        
-        if parse_result.parse_success:
-            plan = parse_result.parsed_data
+            if tool_calls:
+                # El modelo invoco una tool
+                steps = []
+                for tc in tool_calls:
+                    func = tc.get("function", {})
+                    action = func.get("name", "")
+                    try:
+                        args = json.loads(func.get("arguments", "{}"))
+                    except json.JSONDecodeError:
+                        args = {}
+                    steps.append({
+                        "action": action,
+                        "args": args,
+                        "reason": content or f"Ejecutar {action}",
+                    })
+                plan = {
+                    "thinking": content,
+                    "plan": f"Ejecutar {action}",
+                    "steps": steps,
+                }
+            else:
+                # El modelo respondio en texto (tarea completada o sin tools)
+                plan = {
+                    "thinking": content,
+                    "plan": "Tarea completada",
+                    "steps": [],
+                }
         else:
-            # Parse falló - construir dict compatible con el loop viejo
-            plan = {
-                "thinking": parse_result.error or "Error de parseo",
-                "plan": "",
-                "steps": [],
-                "raw": True,
-                "parse_error": parse_result.error,
-            }
+            # Modo JSON+parser (Ollama y otros)
+            grammar = None
+            result = router.generate(prompt_user, base_system, 0.4, grammar=grammar)
+            if not result.get("success"):
+                return {
+                    "success": False,
+                    "error": f"Modelo fallo en paso {step_num + 1}: {result.get('error')}",
+                    "history": history,
+                }
+
+            # Usar el parser v2 con saneador de backslashes
+            parse_result = parse_agent_response_v2(result.get("content", ""))
+            
+            if parse_result.parse_success:
+                plan = parse_result.parsed_data
+            else:
+                # Parse fallo - construir dict compatible con el loop viejo
+                plan = {
+                    "thinking": parse_result.error or "Error de parseo",
+                    "plan": "",
+                    "steps": [],
+                    "raw": True,
+                    "parse_error": parse_result.error,
+                }
         
         steps = plan.get("steps", [])
         
