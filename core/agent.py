@@ -32,13 +32,14 @@ class VioletaAgent:
 
         return self.current_session
 
-    # === DETECCIÓN DE INTENCIONES (regex, se refuerza con [MEMORY:*]) ===
+    # === DETECCIÓN DE NOMBRE (solo con patrones explícitos) ===
     def _detect_name_in_message(self, message: str) -> str:
         lower = message.lower().strip()
+        # SOLO patrones explícitos: "me llamo X", "mi nombre es X", etc.
+        # NO "soy X" (causa falsos positivos: "soy desarrollador" → nombre "Desarrollador")
         patterns = [
             r'mi nombre es (\w+)',
             r'me llamo (\w+)',
-            r'soy (\w+)',
             r'puedes llamarme (\w+)',
             r'mi apodo es (\w+)',
             r'el nombre es (\w+)',
@@ -48,11 +49,8 @@ class VioletaAgent:
             match = re.search(pattern, lower)
             if match:
                 name = match.group(1).capitalize()
-                if name not in ['Violeta', 'Oscar', 'Que', 'Como', 'Hola', 'Que']:
+                if name not in ['Violeta', 'Oscar', 'Que', 'Como', 'Hola']:
                     return name
-        if len(lower.split()) <= 3 and not any(c in lower for c in ['?', '¿', '!']):
-            if lower.isalpha() and len(lower) >= 3:
-                return message.strip().capitalize()
         return ""
 
     def _detect_learning_in_message(self, message: str) -> list:
@@ -232,7 +230,8 @@ class VioletaAgent:
 
         user = self.memory.get_user_name()
 
-        # Detección pasiva (regex) — actúa como complemento de los bloques [MEMORY:*]
+        # Detección de nombre SOLO cuando no lo tenemos aún, con patrones explícitos
+        # NO se guarda nada automáticamente por inferencia
         if self.memory.needs_user_name():
             detected_name = self._detect_name_in_message(user_message)
             if detected_name:
@@ -240,11 +239,10 @@ class VioletaAgent:
                 self.memory.add_user_note(detected_name, "Nombre establecido por el usuario")
                 user = detected_name
 
-        learnings = self._detect_learning_in_message(user_message)
-        for learning in learnings:
-            self.memory.add_learning(learning, category="usuario_solicito", about_user=True, user=user)
-
-        self.memory.extract_from_message(user_message, user)
+        # NOTA: _detect_learning_in_message y extract_from_message se llamaban aquí
+        # pero causaban guardados automáticos por inferencia (proyecto "soy desarrollador").
+        # Ahora la memoria SOLO se escribe por bloques [MEMORY:*] explícitos del modelo.
+        # Si Korian quiere restaurar estas funciones, debe pedirlo explícitamente.
 
         # Construir contexto completo (personalidad base+evolutiva + memoria + tools)
         system = self._build_context()
