@@ -232,14 +232,8 @@ class VioletaAgent:
 
         user = self.memory.get_user_name()
 
-        # Detección de nombre SOLO cuando no lo tenemos aún, con patrones explícitos
-        # NO se guarda nada automáticamente por inferencia
-        if self.memory.needs_user_name():
-            detected_name = self._detect_name_in_message(user_message)
-            if detected_name:
-                self.memory.set_user_name(detected_name)
-                self.memory.add_user_note(detected_name, "Nombre establecido por el usuario")
-                user = detected_name
+        # El nombre SOLO se fija por /api/user/setup o acción explícita de Alfa.
+        # NO se detecta automáticamente del mensaje del usuario.
 
         # NOTA: _detect_learning_in_message y extract_from_message se llamaban aquí
         # pero causaban guardados automáticos por inferencia (proyecto "soy desarrollador").
@@ -393,33 +387,14 @@ class VioletaAgent:
 
         summary = self._generate_summary(user_msgs)
 
-        files = []
-        projects_mentioned = []
-        for msg in user_msgs:
-            extracted = self.memory.extract_from_message(msg, user)
-            for f in extracted.get("facts", []):
-                if f[0] == "archivos_mencionados":
-                    files.extend(eval(f[1]) if isinstance(f[1], str) else f[1])
-            projects_mentioned.extend(extracted.get("projects", []))
-
         self.memory.add_episode(
             summary=summary,
             user=user,
             context=f"Sesión con {len(messages)} mensajes",
             session_id=self.current_session["id"],
-            files_touched=files,
-            projects_mentioned=projects_mentioned,
+            files_touched=[],
+            projects_mentioned=[],
         )
-
-        if projects_mentioned:
-            for p_name in projects_mentioned[:3]:
-                existing = self.memory.find_project(p_name)
-                if not existing:
-                    self.memory.add_project(
-                        name=p_name[:50],
-                        description=p_name,
-                        user=user,
-                    )
 
         self.memory.add_daily_log(
             f"Sesión finalizada: {summary[:100]}",

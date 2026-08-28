@@ -24,17 +24,16 @@ class TestNoAutoInference(unittest.TestCase):
         self.assertEqual(initial_facts, final_facts,
             "Processing 'soy desarrollador' must NOT create memory entries")
     
-    def test_mi_nombre_es_does_create_memory(self):
-        """'me llamo Juan' must create a name entry when no name is set."""
-        # Force needs_name state
-        self.agent.memory._data["identity"]["needs_name"] = True
-        self.agent.memory._data["identity"]["user_name"] = None
+    def test_mi_nombre_es_does_NOT_create_memory(self):
+        """'me llamo Juan' must NOT change user name automatically. Names only via /api/user/setup."""
+        original_user = self.agent.memory.get_user_name()
         
         self.agent.chat("me llamo Juan")
         
-        # Name should be set
+        # Name must NOT change
         user = self.agent.memory.get_user_name()
-        self.assertEqual(user, "Juan")
+        self.assertEqual(user, original_user,
+            "Processing 'me llamo' must NOT auto-change user name")
     
     def test_recuerda_que_does_not_auto_save(self):
         """'recuerda que me gusta Python' must NOT auto-save (needs [MEMORY:*] block)."""
