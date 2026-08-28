@@ -520,6 +520,30 @@ def run_agent_loop(
                 "model_used": router.active_model,
             }
 
+    # Si el loop terminó y ejecutó al menos 1 paso, hacer una llamada final
+    # en modo conversacional para que Violeta le cuente al usuario qué encontró.
+    if final_answer and len(history) >= 1:
+        try:
+            # Construir contexto de resultados para el remate
+            resultados = ""
+            for i, h in enumerate(history, 1):
+                resultados += f"\n[Paso {i}] {h['human']}\nResultado: {h['result']}\n"
+
+            prompt_cierre = (
+                f"El usuario te pidió: {instruction}\n"
+                f"Ejecutaste estos pasos y obtuviste estos resultados:\n{resultados}\n"
+                f"Ahora responde al usuario en español, contándole lo que encontraste. "
+                f"No inventes nada: usa SOLO lo que aparece arriba. "
+                f"Si leíste un archivo, muestra lo relevante de su contenido."
+            )
+
+            # Llamada en modo conversacional (sin gramática, sin contrato JSON)
+            cierre = router.generate(prompt_cierre, "", 0.7, grammar=None)
+            if cierre.get("success") and cierre.get("content"):
+                final_answer = cierre["content"]
+        except Exception:
+            pass  # Si falla, se queda con el final_answer original
+
     return {
         "success": True,
         "status": "done",
