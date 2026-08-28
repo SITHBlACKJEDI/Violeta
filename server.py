@@ -3,6 +3,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import Optional
+import json
+from pathlib import Path
 
 from core.agent import VioletaAgent
 from core.filesystem import (
@@ -34,6 +36,8 @@ class ChatRequest(BaseModel):
     message: str
     backend: Optional[str] = None
     model: Optional[str] = None
+    agent_backend: Optional[str] = None
+    agent_model: Optional[str] = None
     temperature: Optional[float] = 0.7
     session_id: Optional[str] = None
     auto_confirm: Optional[bool] = False
@@ -239,7 +243,9 @@ async def chat(req: ChatRequest):
         result = agent.chat(req.message, req.temperature,
                             auto_confirm=req.auto_confirm,
                             history=req.history,
-                            approved_step=req.approved_step)
+                            approved_step=req.approved_step,
+                            agent_backend=req.agent_backend,
+                            agent_model=req.agent_model)
 
         if result["success"]:
             if backend_name != active_name:
@@ -335,6 +341,46 @@ async def list_models():
         else:
             result[name] = []
     return result
+
+
+# === SELECCIONES DE MODELO (persistencia) ===
+MODEL_SELECTIONS_FILE = Path(__file__).parent / "data" / "model_selections.json"
+
+class ModelSelectionsRequest(BaseModel):
+    chat_backend: Optional[str] = "ollama_local"
+    chat_model: Optional[str] = ""
+    agent_backend: Optional[str] = "llamacpp"
+    agent_model: Optional[str] = ""
+
+
+@app.get("/api/model-selections")
+async def get_model_selections():
+    """Devuelve las selecciones de modelo guardadas."""
+    if MODEL_SELECTIONS_FILE.exists():
+        try:
+            return json.loads(MODEL_SELECTIONS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "chat_backend": "ollama_local",
+        "chat_model": "carstenuhlig/omnicoder-9b:latest",
+        "agent_backend": "llamacpp",
+        "agent_model": "qwen3.6-35b-a3b",
+    }
+
+
+@app.post("/api/model-selections")
+async def save_model_selections(req: ModelSelectionsRequest):
+    """Guarda las selecciones de modelo."""
+    data = {
+        "chat_backend": req.chat_backend,
+        "chat_model": req.chat_model,
+        "agent_backend": req.agent_backend,
+        "agent_model": req.agent_model,
+    }
+    MODEL_SELECTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    MODEL_SELECTIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"success": True}
 
 
 @app.get("/api/personality")

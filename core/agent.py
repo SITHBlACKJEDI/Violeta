@@ -221,7 +221,8 @@ class VioletaAgent:
     # === CHAT PRINCIPAL ===
     def chat(self, user_message: str, temperature: float = 0.7, 
              auto_confirm: bool = False, history: list = None,
-             approved_step: dict = None) -> dict:
+             approved_step: dict = None, agent_backend: str = None,
+             agent_model: str = None) -> dict:
         if not self.current_session:
             self.start_session()
 
@@ -274,22 +275,35 @@ class VioletaAgent:
             agent_final_answer = None
             
             if agent_instruction:
-                # Lanzar run_agent_loop con la instrucción del bloque [AGENTE]
+                # Lanzar run_agent_loop con la instruccion del bloque [AGENTE]
                 try:
                     state = load_agent_state()
                     cwd = state.get("cwd", "C:/AI/ESCARLATIA")
                 except Exception:
                     cwd = "C:/AI/ESCARLATIA"
                 
-                agent_result = run_agent_loop(
-                    instruction=agent_instruction,
-                    router=self.router,
-                    cwd=cwd,
-                    max_steps=12,
-                    auto_confirm=auto_confirm,
-                    history=history,
-                    approved_step=approved_step,
-                )
+                # Guardar el backend/modelo de chat actual
+                saved_backend = self.router.active_backend
+                saved_model = self.router.active_model
+                
+                # Cambiar al backend/modelo de agente si se especifico
+                if agent_backend and agent_model:
+                    self.router.select(agent_backend, agent_model)
+                
+                try:
+                    agent_result = run_agent_loop(
+                        instruction=agent_instruction,
+                        router=self.router,
+                        cwd=cwd,
+                        max_steps=12,
+                        auto_confirm=auto_confirm,
+                        history=history,
+                        approved_step=approved_step,
+                    )
+                finally:
+                    # Restaurar el backend/modelo de chat
+                    self.router.active_backend = saved_backend
+                    self.router.active_model = saved_model
                 
                 agent_status = agent_result.get("status", "done")
                 agent_pending_step = agent_result.get("pending_step")

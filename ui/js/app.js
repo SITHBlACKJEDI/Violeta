@@ -6,6 +6,8 @@ const userInput = document.getElementById('user-input');
 const sendBtn = document.getElementById('send-btn');
 const backendSelect = document.getElementById('backend-select');
 const modelSelect = document.getElementById('model-select');
+const agentBackendSelect = document.getElementById('agent-backend-select');
+const agentModelSelect = document.getElementById('agent-model-select');
 const statusDot = document.getElementById('status-dot');
 const sessionsList = document.getElementById('sessions-list');
 const btnNewChat = document.getElementById('btn-new-chat');
@@ -70,8 +72,45 @@ async function init() {
     await loadPersonality();
     await loadGreeting();
     await syncBackendAndModel();
+    await loadModelSelections();
     checkHealth();
     setupResizers();
+}
+
+// Cargar selecciones de modelo guardadas
+async function loadModelSelections() {
+    try {
+        const resp = await fetch('/api/model-selections');
+        const data = await resp.json();
+        if (data.chat_backend) backendSelect.value = data.chat_backend;
+        if (data.chat_model) {
+            updateModelOptions();
+            modelSelect.value = data.chat_model;
+        }
+        if (data.agent_backend) agentBackendSelect.value = data.agent_backend;
+        if (data.agent_model) {
+            updateAgentModelOptions();
+            agentModelSelect.value = data.agent_model;
+        }
+    } catch (e) {
+        // Primera vez, usar valores por defecto
+    }
+}
+
+// Guardar selecciones de modelo
+async function saveModelSelections() {
+    try {
+        await fetch('/api/model-selections', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_backend: backendSelect.value,
+                chat_model: modelSelect.value,
+                agent_backend: agentBackendSelect.value,
+                agent_model: agentModelSelect.value,
+            }),
+        });
+    } catch (e) { console.error('saveModelSelections', e); }
 }
 
 // Sincroniza los selectores con el backend activo real (el servidor es la verdad).
@@ -82,6 +121,7 @@ async function syncBackendAndModel() {
         const active = backends.find(b => b.active) || backends[0];
         if (!active) {
             updateModelOptions();
+            updateAgentModelOptions();
             return;
         }
         backendSelect.value = active.name;
@@ -92,7 +132,7 @@ async function syncBackendAndModel() {
             if (exists) {
                 modelSelect.value = active.model;
             } else if (BACKEND_MODELS[active.name]?.length > 0) {
-                // Si el modelo activo no está en la lista visible, usar el primero disponible
+                // Si el modelo activo no esta en la lista visible, usar el primero disponible
                 modelSelect.value = BACKEND_MODELS[active.name][0];
                 await fetch('/api/backends/select', {
                     method: 'POST',
@@ -101,9 +141,12 @@ async function syncBackendAndModel() {
                 });
             }
         }
+        // Configurar selector de agente por defecto
+        updateAgentModelOptions();
     } catch (e) {
         console.error('syncBackendAndModel', e);
         updateModelOptions();
+        updateAgentModelOptions();
     }
 }
 
@@ -333,6 +376,8 @@ async function sendMessage() {
                 message,
                 backend: backendSelect.value,
                 model: modelSelect.value,
+                agent_backend: agentBackendSelect.value,
+                agent_model: agentModelSelect.value,
                 session_id: currentSession.id,
             }),
         });
@@ -473,6 +518,19 @@ function updateModelOptions() {
         modelSelect.appendChild(opt);
     });
 }
+
+function updateAgentModelOptions() {
+    const backend = agentBackendSelect.value;
+    const models = BACKEND_MODELS[backend] || [];
+    agentModelSelect.innerHTML = '';
+    models.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m.split(':')[0].replace(/-cloud$/, '');
+        agentModelSelect.appendChild(opt);
+    });
+}
+
 backendSelect.addEventListener('change', async () => {
     updateModelOptions();
     // Persistir el cambio inmediatamente
@@ -485,6 +543,7 @@ backendSelect.addEventListener('change', async () => {
             });
         } catch (e) { console.error(e); }
     }
+    saveModelSelections();
     checkHealth();
 });
 modelSelect.addEventListener('change', async () => {
@@ -496,6 +555,14 @@ modelSelect.addEventListener('change', async () => {
             body: JSON.stringify({ backend: backendSelect.value, model: modelSelect.value }),
         });
     } catch (e) { console.error(e); }
+    saveModelSelections();
+});
+agentBackendSelect.addEventListener('change', async () => {
+    updateAgentModelOptions();
+    saveModelSelections();
+});
+agentModelSelect.addEventListener('change', async () => {
+    saveModelSelections();
 });
 
 async function checkHealth() {

@@ -46,13 +46,26 @@
                     </button>
                 </div>
                 <div class="chat-header-right">
-                    <select id="backend-select" class="cyber-select">
-                        <option value="ollama_local">Ollama Local</option>
-                        <option value="ollama_cloud">Ollama Cloud</option>
-                        <option value="llamacpp">llama.cpp</option>
-                    </select>
-                    <select id="model-select" class="cyber-select">
-                    </select>
+                    <div class="model-selector-group">
+                        <span class="model-selector-label">Chat</span>
+                        <select id="backend-select" class="cyber-select">
+                            <option value="ollama_local">Ollama Local</option>
+                            <option value="ollama_cloud">Ollama Cloud</option>
+                            <option value="llamacpp">llama.cpp</option>
+                        </select>
+                        <select id="model-select" class="cyber-select">
+                        </select>
+                    </div>
+                    <div class="model-selector-group">
+                        <span class="model-selector-label">Agente</span>
+                        <select id="agent-backend-select" class="cyber-select">
+                            <option value="ollama_local">Ollama Local</option>
+                            <option value="ollama_cloud">Ollama Cloud</option>
+                            <option value="llamacpp">llama.cpp</option>
+                        </select>
+                        <select id="agent-model-select" class="cyber-select">
+                        </select>
+                    </div>
                     <span id="status-dot" class="status-dot offline"></span>
                 </div>
             </header>
