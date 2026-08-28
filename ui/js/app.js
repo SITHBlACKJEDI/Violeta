@@ -1488,43 +1488,104 @@ async function setAgentCwd(path) {
 // Máximo de pausas por confirmación en una misma instrucción (freno anti-bucle).
 const MAX_CONFIRM_LEGS = 20;
 
-async function callAgentRun(instruction, history, approvedStep) {
-    const waiting = cliPrint('⏳ Violeta está trabajando...', 'cli-dim');
-    try {
-        const resp = await fetch('/api/agent/run', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                instruction,
-                cwd: agentCwd,
-                backend: backendSelect.value,
-                model: modelSelect.value,
-                max_steps: 15,
-                auto_confirm: false,   // el permiso se pide por paso, aquí abajo
-                history: history || null,
-                approved_step: approvedStep || null,
-            }),
-        });
-        return await resp.json();
-    } finally {
-        waiting?.remove();
-    }
+// Una sola línea que se va reescribiendo con lo que Violeta está haciendo
+// ahora mismo. Sin esto, los estados transitorios se acumulan como basura.
+let lineaViva = null;
+function vivo(texto, cls = 'cli-dim') {
+    if (lineaViva) lineaViva.remove();
+    lineaViva = cliPrint(texto, cls);
+}
+function matarLineaViva() {
+    if (lineaViva) { lineaViva.remove(); lineaViva = null; }
 }
 
-function renderAgentSteps(data) {
-    if (!data.history || data.history.length === 0) return;
-    cliPrint(`📋 ${data.history.length} paso(s) ejecutado(s):`, 'cli-warn');
-    data.history.forEach((h, i) => {
-        const ok = h.success ? '✓' : '✗';
-        cliPrintHtml(`<span class="cli-out">${ok} [${i + 1}] ${escapeHtml(h.human)}</span>`);
-        cliPrintHtml(`<span class="cli-dim">   → ${escapeHtml(h.result_human || h.error || '')}</span>`);
-        if (h.action === 'shell_run' && h.args?.command) {
-            cliPrintHtml(`<button class="agent-copy-btn" data-cmd="${escapeHtml(h.args.command)}">📋 copiar: ${escapeHtml(h.args.command)}</button>`);
+// Consume /api/agent/stream y va llamando a onEvento con cada evento según
+// llega. Devuelve el evento terminal ("estado"), que lleva lo necesario para
+// reanudar si el loop se paró a pedir permiso.
+async function callAgentStream(instruction, history, approvedStep, onEvento) {
+    const resp = await fetch('/api/agent/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            instruction,
+            cwd: agentCwd,
+            backend: backendSelect.value,
+            model: modelSelect.value,
+            max_steps: 15,
+            auto_confirm: false,   // el permiso se pide por paso, más abajo
+            history: history || null,
+            approved_step: approvedStep || null,
+        }),
+    });
+    if (!resp.ok || !resp.body) {
+        throw new Error(`el servidor respondió ${resp.status}`);
+    }
+
+    const lector = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buffer = '';
+    let terminal = null;
+
+    while (true) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        buffer += dec.decode(value, { stream: true });
+
+        // Los eventos SSE se separan por línea en blanco.
+        let corte;
+        while ((corte = buffer.indexOf('\n\n')) !== -1) {
+            const bruto = buffer.slice(0, corte);
+            buffer = buffer.slice(corte + 2);
+            const linea = bruto.split('\n').find(l => l.startsWith('data: '));
+            if (!linea) continue;
+            let ev;
+            try { ev = JSON.parse(linea.slice(6)); }
+            catch { continue; }   // un evento ilegible no tumba el resto
+            if (ev.tipo === 'estado') terminal = ev;
+            onEvento(ev);
         }
-    });
-    cliOutput.querySelectorAll('.agent-copy-btn').forEach(btn => {
-        btn.onclick = () => copyToClipboard(btn.dataset.cmd);
-    });
+    }
+    return terminal;
+}
+
+// Pinta cada evento en cuanto llega. Esto es lo que convierte una espera
+// ciega de dos minutos en algo que se puede mirar.
+function pintarEvento(ev) {
+    switch (ev.tipo) {
+        case 'pensando':
+            vivo(`🧠 pensando… (paso ${ev.paso}/${ev.de})`);
+            avatarSet('pensando');
+            break;
+        case 'plan':
+            matarLineaViva();
+            cliPrint(`🧠 ${ev.texto}`, 'cli-dim');
+            break;
+        case 'ejecutando':
+            matarLineaViva();
+            cliPrintHtml(`<span class="cli-out">⚙️ ${escapeHtml(ev.humano)}</span>`);
+            avatarSet('ejecutando');
+            break;
+        case 'resultado': {
+            const marca = ev.ok ? '✓' : '✗';
+            const cls = ev.ok ? 'cli-ok' : 'cli-err';
+            cliPrintHtml(`<span class="${cls}">   ${marca} ${escapeHtml(ev.detalle || '')}</span>`);
+            break;
+        }
+        case 'redactando':
+            vivo('✍️ redactando la respuesta…');
+            avatarSet('hablando');
+            break;
+        case 'fin':
+            matarLineaViva();
+            if (ev.respuesta) cliPrint(`💬 ${ev.respuesta}`, 'cli-ok');
+            avatarSet('hablando', 2500);
+            break;
+        case 'error':
+            matarLineaViva();
+            cliPrint(`❌ ${ev.error}`, 'cli-err');
+            avatarSet('error', 3000);
+            break;
+    }
 }
 
 // Muestra QUÉ va a pasar antes de pedir el OK. Apruebas el cambio, no el permiso.
@@ -1558,31 +1619,39 @@ async function runAgentInstruction(instruction) {
 
     try {
         for (let leg = 0; leg < MAX_CONFIRM_LEGS; leg++) {
-            const data = await callAgentRun(instruction, priorHistory, approvedStep);
+            // Los pasos se van pintando solos según ocurren; aquí solo
+            // esperamos al evento terminal.
+            let pendiente = null;
+            const data = await callAgentStream(
+                instruction, priorHistory, approvedStep,
+                (ev) => {
+                    if (ev.tipo === 'necesita_confirmacion') pendiente = ev;
+                    else pintarEvento(ev);
+                },
+            );
+            matarLineaViva();
 
-            if (!data.success && data.error) {
+            if (!data) {
+                cliPrint('❌ El servidor cortó el stream sin decir cómo acabó.', 'cli-err');
+                avatarSet('error', 3000);
+                return;
+            }
+
+            if (data.status === 'parse_failed') {
                 cliPrint(`❌ ${data.error}`, 'cli-err');
                 avatarSet('error', 3000);
                 return;
             }
 
-            renderAgentSteps(data);
-
             // El backend terminó: nada más que aprobar.
             if (data.status !== 'needs_confirm') {
-                if (data.final_answer) {
-                    cliPrint(`💬 ${data.final_answer}`, 'cli-ok');
-                    avatarSet('hablando', 2500);
-                } else {
-                    avatarSet('reposo');
-                }
-                cliPrint(`🏁 Terminado · ${data.steps_executed} pasos · ${data.backend_used}/${data.model_used}`, 'cli-dim');
+                cliPrint(`🏁 Terminado · ${data.steps_executed} pasos · ${data.model_used}`, 'cli-dim');
                 return;
             }
 
-            // El backend pausó pidiendo permiso: enseñamos el cambio y preguntamos.
+            // Pausó pidiendo permiso: enseñamos el cambio y preguntamos.
             const step = data.pending_step;
-            if (data.plan) cliPrint(`🧠 ${data.plan}`, 'cli-dim');
+            if (pendiente?.motivo) cliPrint(`🧠 ${pendiente.motivo}`, 'cli-dim');
             previewPendingStep(step);
             avatarSet('ejecutando');   // esperando tu OK — NO volver a reposo
             const approved = await cliConfirm(`Violeta quiere: ${step.human}`);
@@ -1592,13 +1661,13 @@ async function runAgentInstruction(instruction) {
                 return;
             }
 
-            avatarSet('pensando');
             priorHistory = data.agent_history;
             approvedStep = step;
         }
         cliPrint('⚠ Demasiadas confirmaciones seguidas, me detengo por seguridad.', 'cli-warn');
         avatarSet('error', 3000);
     } catch (e) {
+        matarLineaViva();
         cliPrint(`❌ Error: ${e.message}`, 'cli-err');
         avatarSet('error', 3000);
     }

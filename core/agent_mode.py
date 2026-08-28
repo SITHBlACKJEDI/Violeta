@@ -273,6 +273,8 @@ def step_to_human(step: dict) -> str:
         return f"📂 Listar: {args.get('path', '?')}"
     if action == "fs_read":
         return f"📄 Leer: {args.get('path', '?')}"
+    if action == "fs_cwd":
+        return "📍 Mirar en qué directorio estoy"
     if action == "fs_search":
         return f"🔍 Buscar '{args.get('pattern', '?')}' en {args.get('path', '?')}"
     if action == "fs_write":
