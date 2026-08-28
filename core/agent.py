@@ -25,10 +25,10 @@ class VioletaAgent:
             if sessions:
                 self.current_session = sessions[0]
             else:
+                # SOLO incrementar el contador cuando se crea una sesión NUEVA
                 self.current_session = self.sessions.create("Nueva sesión")
-
-        if self.memory.get_user_name():
-            self.memory.increment_user_sessions(self.memory.get_user_name())
+                if self.memory.get_user_name():
+                    self.memory.increment_user_sessions(self.memory.get_user_name())
 
         return self.current_session
 
