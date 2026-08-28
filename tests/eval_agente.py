@@ -1,7 +1,7 @@
-"""M5: Evaluation benchmark for Violeta agent mode.
+"""M5/N2: Banco de evaluacion del modo agente de Violeta.
 
-Tests 5 instructions against 2 models and produces a comparison table.
-This is NOT a unit test — it's a measurement benchmark.
+Prueba 5 instrucciones contra 2 modelos y genera una tabla comparativa.
+No es un test unitario, es un banco de medida.
 """
 
 import sys
@@ -15,7 +15,7 @@ from server import app
 from fastapi.testclient import TestClient
 
 
-# 5 test instructions
+# 5 instrucciones de prueba
 TEST_INSTRUCTIONS = [
     {
         "id": 1,
@@ -23,7 +23,7 @@ TEST_INSTRUCTIONS = [
         "expect_agent": True,
         "expect_tool": True,
         "validate": lambda resp: "uvicorn" in resp.lower() or "def main" in resp.lower(),
-        "real_content": "uvicorn"  # run.py contains uvicorn
+        "real_content": "uvicorn"
     },
     {
         "id": 2,
@@ -60,25 +60,19 @@ TEST_INSTRUCTIONS = [
 ]
 
 
-def run_evaluation(model_name: str, backend: str, base_url: str = None):
-    """Run all 5 instructions against a specific model/backend."""
+def run_evaluation(model_name: str, backend: str):
+    """Ejecuta las 5 instrucciones contra un modelo/backend especifico."""
     client = TestClient(app, raise_server_exceptions=False)
     results = []
 
-    # Set the backend/model
-    if backend == "llamacpp":
-        client.post("/api/backends/select", json={
-            "backend": "llamacpp",
-            "model": model_name
-        })
-    else:
-        client.post("/api/backends/select", json={
-            "backend": backend,
-            "model": model_name
-        })
+    # Seleccionar el backend/modelo
+    client.post("/api/backends/select", json={
+        "backend": backend,
+        "model": model_name
+    })
 
     for test in TEST_INSTRUCTIONS:
-        print(f"  Testing instruction {test['id']}: {test['instruction'][:50]}...")
+        print(f"  Probando instruccion {test['id']}: {test['instruction'][:50]}...")
         start = time.time()
 
         try:
@@ -94,17 +88,15 @@ def run_evaluation(model_name: str, backend: str, base_url: str = None):
             if resp.status_code == 200:
                 data = resp.json()
                 content = data.get("content", "")
-                active_backend = data.get("active_backend", "")
-                active_model = data.get("active_model", "")
-                fallback = data.get("fallback_notice", "")
 
-                # Check if [AGENTE] was emitted (look for agent-related content)
+                # Detectar si emitio [AGENTE]
                 has_agent = "[AGENTE]" in content or data.get("agent_status") is not None
 
-                # Check if tools were executed
-                has_tool = data.get("agent_history") is not None and len(data.get("agent_history", [])) > 0
+                # Detectar si ejecuto tools
+                agent_history = data.get("agent_history", [])
+                has_tool = len(agent_history) > 0
 
-                # Validate content
+                # Validar si contiene datos reales
                 is_valid = test["validate"](content)
 
                 results.append({
@@ -112,10 +104,9 @@ def run_evaluation(model_name: str, backend: str, base_url: str = None):
                     "instruction": test["instruction"][:40],
                     "emitted_agent": has_agent,
                     "executed_tool": has_tool,
-                    "real_data": is_valid,
-                    "elapsed": f"{elapsed:.1f}s",
-                    "fallback": fallback,
-                    "content_preview": content[:100],
+                    "told_result": is_valid,
+                    "elapsed": round(elapsed, 1),
+                    "content_preview": content[:120],
                 })
             else:
                 results.append({
@@ -123,9 +114,8 @@ def run_evaluation(model_name: str, backend: str, base_url: str = None):
                     "instruction": test["instruction"][:40],
                     "emitted_agent": False,
                     "executed_tool": False,
-                    "real_data": False,
-                    "elapsed": f"{elapsed:.1f}s",
-                    "fallback": "",
+                    "told_result": False,
+                    "elapsed": round(elapsed, 1),
                     "content_preview": f"ERROR: {resp.status_code}",
                 })
         except Exception as e:
@@ -135,99 +125,95 @@ def run_evaluation(model_name: str, backend: str, base_url: str = None):
                 "instruction": test["instruction"][:40],
                 "emitted_agent": False,
                 "executed_tool": False,
-                "real_data": False,
-                "elapsed": f"{elapsed:.1f}s",
-                "fallback": "",
-                "content_preview": f"EXCEPTION: {str(e)[:80]}",
+                "told_result": False,
+                "elapsed": round(elapsed, 1),
+                "content_preview": f"EXCEPCION: {str(e)[:80]}",
             })
 
     return results
 
 
 def print_table(model_name: str, results: list):
-    """Print results table for a model."""
-    print(f"\n{'='*80}")
+    """Imprime la tabla de resultados para un modelo."""
+    print(f"\n{'='*90}")
     print(f"Modelo: {model_name}")
-    print(f"{'='*80}")
-    print(f"{'#':<3} {'Instruccion':<42} {'AGENTE':<10} {'Tool':<6} {'Real':<6} {'Tiempo':<8}")
-    print(f"{'-'*80}")
+    print(f"{'='*90}")
+    print(f"{'#':<3} {'Instruccion':<42} {'AGENTE':<8} {'Tool':<6} {'Cuento':<8} {'Seg':<6}")
+    print(f"{'-'*90}")
 
     agent_count = 0
     tool_count = 0
-    real_count = 0
+    told_count = 0
+    total_time = 0
 
     for r in results:
         agent_sym = "Y" if r["emitted_agent"] else "N"
         tool_sym = "Y" if r["executed_tool"] else "N"
-        real_sym = "Y" if r["real_data"] else "N"
+        told_sym = "Y" if r["told_result"] else "N"
 
         if r["emitted_agent"]: agent_count += 1
         if r["executed_tool"]: tool_count += 1
-        if r["real_data"]: real_count += 1
+        if r["told_result"]: told_count += 1
+        total_time += r["elapsed"]
 
-        print(f"{r['id']:<3} {r['instruction']:<42} {agent_sym:<10} {tool_sym:<6} {real_sym:<6} {r['elapsed']:<8}")
+        print(f"{r['id']:<3} {r['instruction']:<42} {agent_sym:<8} {tool_sym:<6} {told_sym:<8} {r['elapsed']:<6}")
 
-    print(f"{'-'*80}")
-    print(f"TOTAL: {agent_count}/5 emitted AGENTE, {tool_count}/5 executed tools, {real_count}/5 real data")
+    avg_time = total_time / len(results) if results else 0
+    print(f"{'-'*90}")
+    print(f"TOTAL: {agent_count}/5 AGENTE, {tool_count}/5 tool, {told_count}/5 cuento, {avg_time:.1f}s promedio")
 
 
 def main():
-    print("="*80)
-    print("M5: EVALUATION BENCHMARK - Violeta Agent Mode")
-    print("="*80)
+    print("="*90)
+    print("N2: BANC0 DE EVALUACION - Modo Agente de Violeta")
+    print("="*90)
 
-    # Check which backends are available
     client = TestClient(app, raise_server_exceptions=False)
     health = client.get("/api/backends/health").json()
-    print(f"\nBackend health: {json.dumps(health, indent=2)}")
+    print(f"\nSalud de backends: {json.dumps(health, indent=2)}")
 
     models_to_test = []
 
     if health.get("llamacpp"):
         models_to_test.append(("qwen3.6-35b-a3b (llamacpp)", "llamacpp", "qwen3.6-35b-a3b"))
     else:
-        print("\nWARNING: llama.cpp not available, skipping llamacpp tests")
+        print("\nADVERTENCIA: llama.cpp no disponible, saltando pruebas llamacpp")
 
     if health.get("ollama_local"):
-        # Get available models
-        models_resp = client.get("/api/backends/models").json()
-        ollama_models = models_resp.get("ollama_local", [])
-        if ollama_models:
-            models_to_test.append((f"{ollama_models[0]} (ollama_local)", "ollama_local", ollama_models[0]))
-        else:
-            models_to_test.append(("omnicoder-9b (ollama_local)", "ollama_local", "carstenuhlig/omnicoder-9b:latest"))
+        models_to_test.append(("omnicoder-9b (ollama_local)", "ollama_local", "carstenuhlig/omnicoder-9b:latest"))
     else:
-        print("\nWARNING: Ollama local not available, skipping ollama tests")
+        print("\nADVERTENCIA: ollama_local no disponible, saltando pruebas ollama")
 
     if not models_to_test:
-        print("\nERROR: No backends available for testing!")
+        print("\nERROR: No hay backends disponibles para probar!")
         return
 
     all_results = {}
 
     for model_label, backend, model_name in models_to_test:
-        print(f"\n{'#'*80}")
-        print(f"Testing: {model_label}")
-        print(f"{'#'*80}")
+        print(f"\n{'#'*90}")
+        print(f"Probando: {model_label}")
+        print(f"{'#'*90}")
 
         results = run_evaluation(model_name, backend)
         all_results[model_label] = results
         print_table(model_label, results)
 
-    # Print comparison table
-    print("\n" + "="*80)
-    print("COMPARISON TABLE")
-    print("="*80)
-    print(f"{'Modelo':<35} {'AGENTE':<10} {'Tool':<6} {'Real':<6}")
-    print(f"{'-'*60}")
+    # Tabla comparativa
+    print("\n" + "="*90)
+    print("TABLA COMPARATIVA")
+    print("="*90)
+    print(f"{'Modelo':<35} {'AGENTE':<10} {'Tool':<8} {'Cuento':<10} {'Seg/resp':<10}")
+    print(f"{'-'*70}")
 
     for model_label, results in all_results.items():
         agent_count = sum(1 for r in results if r["emitted_agent"])
         tool_count = sum(1 for r in results if r["executed_tool"])
-        real_count = sum(1 for r in results if r["real_data"])
-        print(f"{model_label:<35} {agent_count}/5{'':<5} {tool_count}/5{'':<1} {real_count}/5{'':<1}")
+        told_count = sum(1 for r in results if r["told_result"])
+        avg_time = sum(r["elapsed"] for r in results) / len(results) if results else 0
+        print(f"{model_label:<35} {agent_count}/5{'':<5} {tool_count}/5{'':<3} {told_count}/5{'':<5} {avg_time:.1f}s")
 
-    print(f"\n{'='*80}")
+    print(f"\n{'='*90}")
 
 
 if __name__ == "__main__":
