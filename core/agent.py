@@ -7,6 +7,7 @@ from .sessions import SessionManager
 from .personality import Personality
 from .router import ModelRouter
 from .prompts import build_system_prompt
+from .agent_mode import run_agent_loop, load_agent_state
 
 
 class VioletaAgent:
@@ -275,7 +276,6 @@ class VioletaAgent:
             if agent_instruction:
                 # Lanzar run_agent_loop con la instrucción del bloque [AGENTE]
                 try:
-                    from .agent_mode import load_agent_state
                     state = load_agent_state()
                     cwd = state.get("cwd", "C:/AI/ESCARLATIA")
                 except Exception:
