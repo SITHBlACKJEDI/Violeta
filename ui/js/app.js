@@ -1509,8 +1509,11 @@ async function callAgentStream(instruction, history, approvedStep, onEvento) {
         body: JSON.stringify({
             instruction,
             cwd: agentCwd,
-            backend: backendSelect.value,
-            model: modelSelect.value,
+            // Este endpoint ES el agente: usa el selector de AGENTE, no el de
+            // chat. Mandar aquí el modelo de chat hacía que el selector de
+            // agente no sirviera para nada.
+            backend: agentBackendSelect.value || backendSelect.value,
+            model: agentModelSelect.value || modelSelect.value,
             max_steps: 15,
             auto_confirm: false,   // el permiso se pide por paso, más abajo
             history: history || null,

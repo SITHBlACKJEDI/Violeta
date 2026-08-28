@@ -146,6 +146,51 @@ AGENT_TOOLS = [
 ]
 
 
+def build_agent_system(tools_block: str, memory_context: str = "",
+                       agent_memory_text: str = "", native_tools: bool = False) -> str:
+    """Prompt de sistema del modo agente.
+
+    OJO con `native_tools`: cuando el backend soporta function calling nativo
+    (llama.cpp con --jinja), NO se le puede pedir además el contrato JSON. Si
+    se le pide, el modelo obedece al prompt y ESCRIBE el JSON como texto en vez
+    de invocar la herramienta — y ese JSON crudo termina en la cara del usuario.
+    Es lo que hacía qwen3.6: intención correcta, ejecución nula.
+    """
+    s = (
+        "Eres Violeta en MODO AGENTE. Ejecutas tareas paso a paso usando herramientas. "
+        "El usuario te da una instrucción y tú decides qué hacer.\n\n"
+        f"{tools_block}\n\n"
+        f"TU MEMORIA SOBRE EL USUARIO:\n{memory_context}\n\n"
+    )
+    if agent_memory_text:
+        s += f"MEMORIA DEL AGENTE (entre sesiones):\n{agent_memory_text}\n"
+
+    if native_tools:
+        s += (
+            "CÓMO ACTUAR:\n"
+            "Tienes las herramientas conectadas de verdad: INVÓCALAS. No describas lo que\n"
+            "harías, no escribas JSON, no expliques el formato. Llama a la herramienta.\n\n"
+            "REGLAS:\n"
+            "1. Una sola herramienta por turno. Verás su resultado y decidirás la siguiente.\n"
+            "2. Cuando ya tengas lo que el usuario pedía, NO invoques nada más: responde\n"
+            "   en español contándole lo que encontraste.\n"
+            "3. Usa el historial de pasos previos para decidir el siguiente.\n"
+            "4. NUNCA actúes fuera del sandbox.\n"
+            "5. Tener una herramienta disponible no significa tener que usarla."
+        )
+    else:
+        s += (
+            "CÓMO RESPONDER (FORMATO OBLIGATORIO):\n"
+            'Responde SOLO con JSON: {"thinking": "...", "plan": "qué voy a hacer", "steps": [{"action": "...", "args": {...}, "reason": "..."}]}\n\n'
+            "REGLAS:\n"
+            "1. SOLO 1-3 steps por respuesta (el siguiente paso). El agente itera y te pregunta después de cada resultado.\n"
+            "2. Si ya completaste la tarea o no hay más nada que hacer, devuelve steps=[].\n"
+            "3. Usa el historial de pasos previos (si lo hay) para decidir el siguiente.\n"
+            "4. NUNCA ejecutes fuera del sandbox."
+        )
+    return s
+
+
 def build_tools_block(cwd: str) -> str:
     """Genera el bloque de tools en lenguaje natural para el prompt."""
     lines = ["HERRAMIENTAS DISPONIBLES (modo agente):"]
@@ -404,23 +449,7 @@ def run_agent_loop(
     if agent_memory.get("discovered_bugs"):
         agent_memory_text += f"Bugs descubiertos: {agent_memory['discovered_bugs'][-5:]}\n"
 
-    base_system = (
-        "Eres Violeta en MODO AGENTE. Ejecutas tareas paso a paso usando herramientas. "
-        "El usuario te da una instrucción y tú decides qué hacer.\n\n"
-        f"{tools_block}\n\n"
-        f"TU MEMORIA SOBRE EL USUARIO:\n{memory_context}\n\n"
-    )
-    if agent_memory_text:
-        base_system += f"MEMORIA DEL AGENTE (entre sesiones):\n{agent_memory_text}\n"
-    base_system += (
-        "CÓMO RESPONDER (FORMATO OBLIGATORIO):\n"
-        'Responde SOLO con JSON: {"thinking": "...", "plan": "qué voy a hacer", "steps": [{"action": "...", "args": {...}, "reason": "..."}]}\n\n'
-        "REGLAS:\n"
-        "1. SOLO 1-3 steps por respuesta (el siguiente paso). El agente itera y te pregunta después de cada resultado.\n"
-        "2. Si ya completaste la tarea o no hay más nada que hacer, devuelve steps=[].\n"
-        "3. Usa el historial de pasos previos (si lo hay) para decidir el siguiente.\n"
-        "4. NUNCA ejecutes fuera del sandbox."
-    )
+    base_system = None  # se construye abajo, cuando sabemos si hay tools nativas
 
     def _run_step(step: dict, step_num: int, force: bool = False) -> dict:
         """Ejecuta un step, lo registra en el historial y devuelve el exec_result."""
@@ -474,6 +503,11 @@ def run_agent_loop(
             openai_tools = generate_openai_tools(AGENT_TOOLS)
     except Exception:
         pass
+
+    # El prompt depende de esto: con tools nativas NO se pide el contrato JSON.
+    base_system = build_agent_system(
+        tools_block, memory_context, agent_memory_text, native_tools=use_native_tools,
+    )
 
     for step_num in range(max_steps):
         # Construir prompt con historial

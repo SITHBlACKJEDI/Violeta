@@ -119,6 +119,39 @@ class TestEjemploDeTestsEnElPrompt(unittest.TestCase):
         self.assertIn("unittest", bloque)
 
 
+class TestPromptSegunElBackend(unittest.TestCase):
+    """Con function calling nativo NO se le puede pedir además el contrato JSON.
+
+    qwen3.6 obedecía al prompt y escribía el JSON como texto en vez de invocar
+    la tool — y ese JSON crudo acababa en la cara de Alfa. Es lo que explicaba
+    el 0/5 de ejecución de tools en la evaluación, pese a 4/5 de intención.
+    """
+
+    def _sistema(self, nativo):
+        from core.agent_mode import build_agent_system
+        return build_agent_system(
+            tools_block="HERRAMIENTAS...", memory_context="", agent_memory_text="",
+            native_tools=nativo,
+        )
+
+    def test_con_tools_nativas_no_se_pide_json(self):
+        s = self._sistema(nativo=True)
+
+        self.assertNotIn('"steps"', s)
+        self.assertNotIn("Responde SOLO con JSON", s)
+
+    def test_sin_tools_nativas_si_se_pide_json(self):
+        s = self._sistema(nativo=False)
+
+        self.assertIn('"steps"', s)
+
+    def test_con_tools_nativas_se_le_dice_que_las_llame_no_que_las_describa(self):
+        s = self._sistema(nativo=True).lower()
+
+        self.assertIn("llama a la herramienta", s)
+        self.assertIn("no escribas json", s)
+
+
 class TestEndpointSSE(unittest.TestCase):
     """El endpoint que le da a la UI los eventos según ocurren."""
 
