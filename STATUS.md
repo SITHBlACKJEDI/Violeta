@@ -90,6 +90,15 @@ saberlo.)_
 
 ## Changelog corto
 
+- 2026-08-28 · ZEL (Sonnet 5): resuelto el enrutamiento GitHub personal/empresa
+  para siempre — llave `id_ed25519_sithblackjedi` vieja quedó inservible
+  (passphrase olvidado), se generó una nueva sin passphrase, registrada en
+  `SITHBlACKJEDI`. Regla global en `~/.gitconfig` (`insteadOf` +
+  `includeIf hasconfig:remote.*.url`) hace que cualquier repo con remoto
+  `https://github.com/SITHBlACKJEDI/...` use SSH + identidad personal
+  automáticamente, sin configurar nada por repo. `OscarEspinosa26` (global,
+  empresa) no se tocó.
+
 _(Se poda a las últimas ~10 entradas cuando alguien lo nota al cerrar sesión — sin ceremonia semanal.)_
 
 - 2026-08-28 · ZEL (Sonnet 5): reorganización de documentación — creado este
