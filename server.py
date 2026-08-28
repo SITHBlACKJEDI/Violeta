@@ -1,9 +1,11 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
 import json
+import queue
+import threading
 from pathlib import Path
 
 from core.agent import VioletaAgent
@@ -947,6 +949,70 @@ async def agent_run(req: AgentRunRequest):
         "backend_used": result.get("backend_used"),
         "model_used": result.get("model_used"),
     }
+
+
+@app.post("/api/agent/stream")
+async def agent_stream(req: AgentRunRequest):
+    """Igual que /api/agent/run, pero contando lo que pasa MIENTRAS pasa.
+
+    El loop es sincrono y bloqueante, asi que corre en un hilo y va empujando
+    eventos a una cola. El generador los drena y los emite como SSE.
+
+    Eventos: pensando · plan · ejecutando · resultado · necesita_confirmacion
+             · redactando · fin · error
+    """
+    from core.agent_mode import run_agent_loop
+
+    state = load_agent_state()
+    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+
+    if req.backend or req.model:
+        destino_backend = req.backend or next(
+            (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
+            "ollama_local",
+        )
+        destino_modelo = req.model or agent.router.active_model or getattr(
+            agent.router.active_backend, "model", None
+        )
+        agent.router.select(destino_backend, destino_modelo)
+
+    cola: "queue.Queue" = queue.Queue()
+
+    def trabajar():
+        try:
+            resultado = run_agent_loop(
+                instruction=req.instruction,
+                router=agent.router,
+                cwd=cwd,
+                max_steps=req.max_steps or 12,
+                auto_confirm=bool(req.auto_confirm),
+                history=req.history,
+                approved_step=req.approved_step,
+                on_evento=lambda tipo, datos: cola.put({"tipo": tipo, **datos}),
+            )
+            # Estado final completo, para que la UI pueda reanudar tras una pausa.
+            cola.put({"tipo": "estado", **{k: v for k, v in resultado.items() if k != "history"},
+                      "agent_history": resultado.get("history", [])})
+        except Exception as e:
+            # Un fallo tiene que LLEGAR a la UI. Si no, se queda esperando para siempre.
+            cola.put({"tipo": "error", "error": str(e)})
+        finally:
+            append_history_entry(req.instruction, cwd)
+            cola.put(None)
+
+    threading.Thread(target=trabajar, daemon=True).start()
+
+    def generar():
+        while True:
+            evento = cola.get()
+            if evento is None:
+                break
+            yield f"data: {json.dumps(evento, ensure_ascii=False, default=str)}\n\n"
+
+    return StreamingResponse(generar(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    })
 
 
 @app.get("/api/health")

@@ -186,8 +186,10 @@ def build_tools_block(cwd: str) -> str:
     lines.append('Usuario: "crea hola.py que imprima hola"')
     lines.append('{"thinking":"Voy a crear el archivo","plan":"Escribir hola.py con print(hola)","steps":[{"action":"fs_write","args":{"path":"hola.py","content":"print(\'hola\')\\n"},"reason":"Crear el archivo solicitado"}]}')
     lines.append("")
+    # OJO: este proyecto corre con unittest, NO con pytest (que ni está instalado).
+    # El ejemplo enseña el comando que de verdad funciona.
     lines.append('Usuario: "ejecuta tests con python"')
-    lines.append('{"thinking":"Necesito correr los tests","plan":"Ejecutar pytest","steps":[{"action":"shell_run","args":{"command":"python -m pytest tests/ -v"},"reason":"Correr los tests"}]}')
+    lines.append('{"thinking":"Necesito correr los tests","plan":"Ejecutar la suite con unittest","steps":[{"action":"shell_run","args":{"command":"python -m unittest discover tests"},"reason":"Correr los tests"}]}')
     return "\n".join(lines)
 
 
@@ -347,6 +349,7 @@ def run_agent_loop(
     backend: str = None,
     model: str = None,
     on_step=None,  # callback(step_index, step_dict, result_dict) para UI
+    on_evento=None,  # callback(tipo, datos) para streaming en vivo
     auto_confirm: bool = False,
     history: list = None,          # historial previo, para reanudar tras una pausa
     approved_step: dict = None,    # step que el usuario acaba de aprobar
@@ -364,6 +367,17 @@ def run_agent_loop(
     pregunta al usuario y vuelve a llamar pasando `history` + `approved_step`.
     """
     history = list(history or [])  # historial previo/nuevo de {step, result_text}
+
+    def emitir(tipo: str, datos: dict = None):
+        """Cuenta lo que está pasando, en vivo. Nunca puede tumbar el loop:
+        que falle quien escucha no es motivo para perder el trabajo."""
+        if not on_evento:
+            return
+        try:
+            on_evento(tipo, datos or {})
+        except Exception:
+            pass
+
     tools_block = build_tools_block(cwd)
     memory_context = ""
     state = load_agent_state()
@@ -408,9 +422,23 @@ def run_agent_loop(
 
     def _run_step(step: dict, step_num: int, force: bool = False) -> dict:
         """Ejecuta un step, lo registra en el historial y devuelve el exec_result."""
+        emitir("ejecutando", {
+            "paso": step_num + 1,
+            "accion": step.get("action"),
+            "args": step.get("args"),
+            "humano": step_to_human(step),
+            "motivo": step.get("reason", ""),
+        })
         exec_result = execute_step(step, cwd, auto_confirm=force or auto_confirm)
         if exec_result.get("needs_confirm"):
             return exec_result  # no se registra: aún no ha pasado nada
+        emitir("resultado", {
+            "paso": step_num + 1,
+            "accion": step.get("action"),
+            "humano": step_to_human(step),
+            "ok": bool(exec_result.get("success")),
+            "detalle": result_to_human(step.get("action"), exec_result),
+        })
         history.append({
             "human": step_to_human(step),
             "action": step.get("action"),
@@ -454,6 +482,12 @@ def run_agent_loop(
                 history_text += f"\n[Paso {i}] {h['human']}\nResultado:\n{h['result']}\n"
 
         prompt_user = f"INSTRUCCION DEL USUARIO: {instruction}{history_text}\n\nQue hago ahora?"
+
+        emitir("pensando", {
+            "paso": step_num + 1,
+            "de": max_steps,
+            "modelo": getattr(router, "active_model", None),
+        })
 
         # Llamar al modelo: function calling nativo o JSON+parser
         if use_native_tools:
@@ -563,6 +597,9 @@ def run_agent_loop(
         
         parse_retries = 0  # Reset retry counter on successful parse
 
+        if plan.get("plan"):
+            emitir("plan", {"paso": step_num + 1, "texto": plan.get("plan")})
+
         if not steps:
             final_answer = plan.get("thinking") or plan.get("plan") or "Tarea completada."
             break
@@ -573,6 +610,13 @@ def run_agent_loop(
 
         # Requiere permiso: pausamos y devolvemos el control a la UI.
         if exec_result.get("needs_confirm"):
+            emitir("necesita_confirmacion", {
+                "paso": step_num + 1,
+                "accion": step.get("action"),
+                "args": step.get("args"),
+                "humano": step_to_human(step),
+                "motivo": step.get("reason", ""),
+            })
             return {
                 "success": True,
                 "status": "needs_confirm",
@@ -587,6 +631,7 @@ def run_agent_loop(
     # Si el loop terminó y ejecutó al menos 1 paso, hacer una llamada final
     # en modo conversacional para que Violeta le cuente al usuario qué encontró.
     if final_answer and len(history) >= 1:
+        emitir("redactando", {"pasos": len(history)})
         try:
             # Construir contexto de resultados para el remate
             resultados = ""
@@ -607,6 +652,12 @@ def run_agent_loop(
                 final_answer = cierre["content"]
         except Exception:
             pass  # Si falla, se queda con el final_answer original
+
+    emitir("fin", {
+        "respuesta": final_answer,
+        "pasos": len(history),
+        "modelo": router.active_model,
+    })
 
     return {
         "success": True,
