@@ -97,6 +97,26 @@ class VioletaAgent:
         clean = pattern.sub(_extract, content)
         return clean.strip(), actions
 
+    # === PARSER DE BLOQUES [AGENTE] ===
+    def _parse_agent_blocks(self, content: str) -> tuple[str, str | None]:
+        """Extrae bloques [AGENTE]...[/AGENTE] del output del modelo.
+
+        Devuelve (contenido_limpio, instrucción_para_agente_o_None).
+        """
+        pattern = re.compile(
+            r'\[AGENTE\]\s*(.*?)\s*\[/AGENTE\]',
+            re.DOTALL,
+        )
+        
+        match = pattern.search(content)
+        if not match:
+            return content, None
+        
+        instruction = match.group(1).strip()
+        clean = pattern.sub("", content).strip()
+        
+        return clean, instruction
+
     def _execute_memory_action(self, action: dict, user: str = "") -> str:
         """Ejecuta una acción de memoria y devuelve un mensaje de resultado (interno)."""
         t = action["type"]
@@ -181,7 +201,9 @@ class VioletaAgent:
         return "[memoria] acción no procesada"
 
     # === CHAT PRINCIPAL ===
-    def chat(self, user_message: str, temperature: float = 0.7) -> dict:
+    def chat(self, user_message: str, temperature: float = 0.7, 
+             auto_confirm: bool = False, history: list = None,
+             approved_step: dict = None) -> dict:
         if not self.current_session:
             self.start_session()
 
@@ -225,9 +247,53 @@ class VioletaAgent:
                     category="memory_ops",
                 )
 
+            # Parsear bloques [AGENTE] para handoff al agente
+            clean_content, agent_instruction = self._parse_agent_blocks(clean_content)
+            
+            agent_status = None
+            agent_pending_step = None
+            agent_history = None
+            agent_final_answer = None
+            
+            if agent_instruction:
+                # Lanzar run_agent_loop con la instrucción del bloque [AGENTE]
+                try:
+                    from .agent_mode import load_agent_state
+                    state = load_agent_state()
+                    cwd = state.get("cwd", "C:/AI/ESCARLATIA")
+                except Exception:
+                    cwd = "C:/AI/ESCARLATIA"
+                
+                agent_result = run_agent_loop(
+                    instruction=agent_instruction,
+                    router=self.router,
+                    cwd=cwd,
+                    max_steps=12,
+                    auto_confirm=auto_confirm,
+                    history=history,
+                    approved_step=approved_step,
+                )
+                
+                agent_status = agent_result.get("status", "done")
+                agent_pending_step = agent_result.get("pending_step")
+                agent_history = agent_result.get("history")
+                agent_final_answer = agent_result.get("final_answer")
+                
+                # Si el agente produce resultado, añadirlo a la respuesta
+                if agent_status == "done" and agent_final_answer:
+                    clean_content += f"\n\n{agent_final_answer}"
+                elif agent_status == "needs_confirm":
+                    clean_content += "\n\nNecesito tu aprobación para ejecutar esta acción."
+                elif agent_status == "parse_failed":
+                    clean_content += "\n\nNo pude procesar la instrucción. ¿Puedes reformularla?"
+
             result["content"] = clean_content
             result["memory_actions"] = memory_notes
             result["memory_actions_count"] = len(memory_notes)
+            result["agent_status"] = agent_status
+            result["agent_pending_step"] = agent_pending_step
+            result["agent_history"] = agent_history
+            result["agent_final_answer"] = agent_final_answer
 
             self.sessions.add_message(
                 self.current_session["id"],

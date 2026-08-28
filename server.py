@@ -35,6 +35,9 @@ class ChatRequest(BaseModel):
     model: Optional[str] = None
     temperature: Optional[float] = 0.7
     session_id: Optional[str] = None
+    auto_confirm: Optional[bool] = False
+    history: Optional[list] = None
+    approved_step: Optional[dict] = None
 
 
 class MemoryToolRequest(BaseModel):
@@ -211,7 +214,10 @@ async def chat(req: ChatRequest):
             )
         agent.router.select(target_backend, target_model)
 
-    result = agent.chat(req.message, req.temperature)
+    result = agent.chat(req.message, req.temperature, 
+                        auto_confirm=req.auto_confirm,
+                        history=req.history,
+                        approved_step=req.approved_step)
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["error"])
     # Devolvemos también qué backend/modelo se usó realmente
