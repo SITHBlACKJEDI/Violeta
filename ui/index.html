@@ -4,8 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Violeta - Escarlatia</title>
-    <link rel="stylesheet" href="/css/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css?v=__VERSION__">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- IBM Plex: herramienta de ingenieria, no videojuego. Chakra Petch solo
+         para el logotipo, que ahi el caracter si suma. -->
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
     <div class="app">
@@ -46,27 +50,49 @@
                     </button>
                 </div>
                 <div class="chat-header-right">
-                    <div class="model-selector-group">
-                        <span class="model-selector-label">Chat</span>
-                        <select id="backend-select" class="cyber-select">
-                            <option value="ollama_local">Ollama Local</option>
-                            <option value="ollama_cloud">Ollama Cloud</option>
-                            <option value="llamacpp">llama.cpp</option>
-                        </select>
-                        <select id="model-select" class="cyber-select">
-                        </select>
+                    <!-- Lo unico que importa mientras esperas: que esta haciendo -->
+                    <div class="estado-vivo" id="estado-vivo" aria-live="polite">
+                        <span class="estado-punto"></span>
+                        <span class="estado-txt">en reposo</span>
                     </div>
-                    <div class="model-selector-group">
-                        <span class="model-selector-label">Agente</span>
-                        <select id="agent-backend-select" class="cyber-select">
-                            <option value="ollama_local">Ollama Local</option>
-                            <option value="ollama_cloud">Ollama Cloud</option>
-                            <option value="llamacpp">llama.cpp</option>
-                        </select>
-                        <select id="agent-model-select" class="cyber-select">
-                        </select>
+
+                    <!-- Los cuatro selectores viven aqui dentro. Parecian una
+                         pantalla de ajustes ocupando la barra principal. -->
+                    <div class="cerebros">
+                        <button class="cerebros-btn" id="btn-cerebros" aria-expanded="false"
+                                aria-controls="panel-cerebros" title="Elegir modelos">
+                            <svg class="ic" viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0 0 6v1a4 4 0 0 0 8 0v-1a3 3 0 0 0 0-6V7a4 4 0 0 0-4-4z"/></svg>
+                            <span id="cerebros-resumen">modelos</span>
+                            <svg class="ic chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                        </button>
+                        <div class="cerebros-panel" id="panel-cerebros" hidden>
+                            <div class="cerebro">
+                                <div class="cerebro-cab">
+                                    <svg class="ic" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                    Conversar <em>rápido</em>
+                                </div>
+                                <select id="backend-select" class="cyber-select">
+                                    <option value="ollama_local">Ollama Local</option>
+                                    <option value="ollama_cloud">Ollama Cloud</option>
+                                    <option value="llamacpp">llama.cpp</option>
+                                </select>
+                                <select id="model-select" class="cyber-select"></select>
+                            </div>
+                            <div class="cerebro">
+                                <div class="cerebro-cab">
+                                    <svg class="ic" viewBox="0 0 24 24"><path d="M14 6l-4.5 4.5a3.5 3.5 0 1 0 5 5L19 11"/><path d="M4 20l5-5"/></svg>
+                                    Trabajar <em>capaz</em>
+                                </div>
+                                <select id="agent-backend-select" class="cyber-select">
+                                    <option value="ollama_local">Ollama Local</option>
+                                    <option value="ollama_cloud">Ollama Cloud</option>
+                                    <option value="llamacpp">llama.cpp</option>
+                                </select>
+                                <select id="agent-model-select" class="cyber-select"></select>
+                            </div>
+                        </div>
                     </div>
-                    <span id="status-dot" class="status-dot offline"></span>
+                    <span id="status-dot" class="status-dot offline" title="Salud del backend"></span>
                 </div>
             </header>
 

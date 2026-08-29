@@ -644,7 +644,7 @@ function renderMemory() {
         pill.setAttribute('role', 'button');
         pill.dataset.category = cat.key;
         pill.innerHTML = `
-            <span class="memory-pill__icon">${cat.icon}</span>
+            <span class="memory-pill__icon">${iconoSvg(cat.key) || cat.icon}</span>
             <span class="memory-pill__label">${cat.label}</span>
             <span class="memory-pill__count">${count}</span>
             <span class="memory-pill__chevron">▸</span>
@@ -1842,7 +1842,24 @@ function escapeHtml(str) {
 // --- AVATAR (cableado) ---
 // Helper de cableado al avatar procedural. Si avatar.js aún no cargó,
 // intentamos encolar la llamada hasta que exista la API.
+// El estado sube a la barra superior: es donde miras mientras esperas.
+const TEXTO_ESTADO = {
+    reposo: 'en reposo', pensando: 'pensando…', ejecutando: 'ejecutando',
+    hablando: 'escribiendo…', error: 'algo falló',
+};
+let volverAReposo = null;
+
+function pintarEstadoBarra(estado, msVolver) {
+    const el = document.getElementById('estado-vivo');
+    if (!el) return;
+    el.dataset.estado = estado;
+    el.querySelector('.estado-txt').textContent = TEXTO_ESTADO[estado] || estado;
+    clearTimeout(volverAReposo);
+    if (msVolver) volverAReposo = setTimeout(() => pintarEstadoBarra('reposo'), msVolver);
+}
+
 function avatarSet(estado, msVolver) {
+    pintarEstadoBarra(estado, msVolver);
     const tryCall = () => {
         if (window.violetaAvatar?.setEstado) {
             window.violetaAvatar.setEstado(estado, msVolver);
@@ -1861,3 +1878,67 @@ function avatarSet(estado, msVolver) {
 // --- START ---
 init();
 setInterval(checkHealth, 30000);
+
+// --- Selector de modelos plegado -----------------------------------------
+// Cuatro desplegables ocupaban la barra principal y la hacían parecer una
+// pantalla de ajustes. Ahora viven detrás de un botón que resume la elección.
+(function cerebros() {
+    const btn = document.getElementById('btn-cerebros');
+    const panel = document.getElementById('panel-cerebros');
+    const resumen = document.getElementById('cerebros-resumen');
+    if (!btn || !panel) return;
+
+    const corto = (v) => (v || '').split('/').pop().split(':')[0] || '—';
+    const refrescar = () => {
+        resumen.textContent = `${corto(modelSelect?.value)} · ${corto(agentModelSelect?.value)}`;
+    };
+
+    const abrir = (si) => {
+        panel.hidden = !si;
+        btn.setAttribute('aria-expanded', String(si));
+    };
+
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        abrir(panel.hidden);
+    });
+    panel.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => abrir(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') abrir(false); });
+
+    [backendSelect, modelSelect, agentBackendSelect, agentModelSelect]
+        .forEach(s => s?.addEventListener('change', () => setTimeout(refrescar, 60)));
+
+    // Los selects se rellenan por fetch; esperamos a que tengan opciones.
+    const esperar = setInterval(() => {
+        if (modelSelect?.options.length || agentModelSelect?.options.length) {
+            refrescar();
+            clearInterval(esperar);
+        }
+    }, 300);
+    setTimeout(() => clearInterval(esperar), 12000);
+    refrescar();
+})();
+
+// --- Iconos SVG en vez de emoji ------------------------------------------
+// Los emoji como iconos son la señal más clara de "esto es un prototipo":
+// cada sistema los dibuja distinto y no comparten trazo ni peso.
+const TRAZOS = {
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    agent_memory: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4M9 14h.01M15 14h.01"/>',
+    projects: '<path d="M3 7h6l2 2h10v10H3z"/>',
+    learning: '<path d="M12 4a4 4 0 0 0-4 4v1a3 3 0 0 0 0 6v1a4 4 0 0 0 8 0v-1a3 3 0 0 0 0-6V8a4 4 0 0 0-4-4z"/>',
+    episodes: '<path d="M4 4h13a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M8 4v16"/>',
+    facts: '<path d="M12 2l2.4 7.4H22l-6 4.4 2.3 7.2L12 16.4 5.7 21l2.3-7.2-6-4.4h7.6z"/>',
+    preferences: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    skills: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>',
+    daily_log: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    personality_evolution: '<path d="M12 3l1.8 5.6L19 10l-5.2 1.4L12 17l-1.8-5.6L5 10l5.2-1.4z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z"/>',
+    library: '<path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/>',
+};
+
+function iconoSvg(clave) {
+    const t = TRAZOS[clave];
+    if (!t) return '';
+    return `<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true">${t}</svg>`;
+}

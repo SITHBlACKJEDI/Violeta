@@ -23,9 +23,12 @@
     --border: #1a1a30;
     --border-glow: rgba(5, 217, 232, 0.3);
     --shadow-glow: 0 0 20px rgba(5, 217, 232, 0.1);
-    --font-display: 'Orbitron', monospace;
-    --font-mono: 'Share Tech Mono', monospace;
-    --font-body: 'Rajdhani', sans-serif;
+    /* Orbitron leia a videojuego. IBM Plex lee a herramienta de ingenieria,
+       que es lo que Violeta es. Chakra Petch se reserva para el logotipo. */
+    --font-display: 'IBM Plex Sans', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --font-body: 'IBM Plex Sans', system-ui, sans-serif;
+    --font-marca: 'Chakra Petch', 'IBM Plex Sans', sans-serif;
 }
 
 body {
@@ -1709,3 +1712,94 @@ body::after {
 }
 @keyframes cli-parpadeo { 0%, 100% { opacity: 1 } 50% { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .cli-cursor { animation: none } }
+
+/* ==========================================================================
+   REDISEÑO C — jerarquía en la barra superior
+   El problema no era el color: era que cuatro desplegables ocupaban el sitio
+   de lo único que miras mientras esperas.
+   ========================================================================== */
+
+.chat-header-right { display: flex; align-items: center; gap: 10px; }
+
+/* --- estado vivo: qué está haciendo AHORA --- */
+.estado-vivo {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--bg-primary, #0a0a12);
+    border: 1px solid var(--border, #232838);
+    border-radius: 999px; padding: 5px 13px;
+    font-family: var(--font-mono); font-size: 11.5px;
+    color: var(--text-dim, #8a8aa8); white-space: nowrap;
+}
+.estado-punto {
+    width: 6px; height: 6px; border-radius: 50%; flex: none;
+    background: #34D399; box-shadow: 0 0 8px currentColor; color: #34D399;
+}
+.estado-vivo[data-estado="pensando"]   { border-color: #7C5CFF; color: #C4B5FD; }
+.estado-vivo[data-estado="ejecutando"] { border-color: #22D3EE; color: #A5F3FC; }
+.estado-vivo[data-estado="hablando"]   { border-color: #F0ABFC; color: #F5D0FE; }
+.estado-vivo[data-estado="error"]      { border-color: #F43F5E; color: #FDA4AF; }
+.estado-vivo[data-estado="pensando"]   .estado-punto { background:#7C5CFF; color:#7C5CFF }
+.estado-vivo[data-estado="ejecutando"] .estado-punto { background:#22D3EE; color:#22D3EE }
+.estado-vivo[data-estado="hablando"]   .estado-punto { background:#F0ABFC; color:#F0ABFC }
+.estado-vivo[data-estado="error"]      .estado-punto { background:#F43F5E; color:#F43F5E }
+.estado-vivo:not([data-estado="reposo"]) .estado-punto {
+    animation: latido 1.4s ease-in-out infinite;
+}
+@keyframes latido { 0%,100% { opacity:.3 } 50% { opacity:1 } }
+
+/* --- selector de modelos, plegado --- */
+.cerebros { position: relative; }
+.cerebros-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--bg-primary, #0a0a12);
+    border: 1px solid var(--border, #232838);
+    border-radius: 999px; padding: 5px 12px;
+    font-family: var(--font-mono); font-size: 11.5px;
+    color: var(--text-dim, #8a8aa8); cursor: pointer; transition: .15s;
+}
+.cerebros-btn:hover { border-color: #7C5CFF; color: var(--text, #e4e7f0); }
+.cerebros-btn:focus-visible { outline: 2px solid #22D3EE; outline-offset: 2px; }
+.cerebros-btn .ic { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+.cerebros-btn .chev { transition: transform .18s ease; opacity: .6; }
+.cerebros-btn[aria-expanded="true"] { border-color: #7C5CFF; color: #fff; }
+.cerebros-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+
+.cerebros-panel {
+    position: absolute; right: 0; top: calc(100% + 8px); z-index: 60;
+    background: var(--bg-secondary, #12121f);
+    border: 1px solid var(--border, #232838);
+    border-radius: 10px; padding: 12px; min-width: 268px;
+    display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.55);
+}
+.cerebros-panel[hidden] { display: none; }
+.cerebro { display: flex; flex-direction: column; gap: 6px; }
+.cerebro-cab {
+    display: flex; align-items: center; gap: 7px;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em;
+    text-transform: uppercase; color: #7C5CFF;
+}
+.cerebro-cab em { font-style: normal; color: var(--text-faint, #565e75); margin-left: auto; }
+.cerebro-cab .ic { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+.cerebro .cyber-select { width: 100%; }
+
+/* --- menos bordes: el contraste de fondo separa mejor que una línea --- */
+.chat-header { border-bottom: 1px solid var(--border, #232838); }
+.sidebar-left, .sidebar-right { border-color: rgba(35,40,56,.55); }
+
+/* --- avatar más pequeño: era un cartel, ahora es un indicador --- */
+.avatar-container { max-width: 168px; margin: 0 auto; }
+.avatar-name { font-family: var(--font-marca); letter-spacing: .28em; }
+
+/* --- iconos SVG en el panel de memoria (fuera los emoji) --- */
+.memory-pill .ico-svg {
+    width: 15px; height: 15px; stroke: currentColor; fill: none;
+    stroke-width: 1.6; flex: none; opacity: .8;
+}
+
+/* Los iconos SVG del panel heredan el color de su categoría */
+.memory-pill__icon .ico-svg {
+    width: 16px; height: 16px; display: block;
+    stroke: currentColor; fill: none;
+    stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
