@@ -191,8 +191,15 @@ def build_agent_system(tools_block: str, memory_context: str = "",
     return s
 
 
-def build_tools_block(cwd: str) -> str:
-    """Genera el bloque de tools en lenguaje natural para el prompt."""
+def build_tools_block(cwd: str, native_tools: bool = False) -> str:
+    """Bloque de herramientas para el prompt.
+
+    Con `native_tools` se corta aquí: la lista de herramientas y el sandbox,
+    y nada más. Todo lo que viene después es el contrato JSON con sus ejemplos,
+    y si se lo dejamos al modelo que YA tiene function calling, escribe el JSON
+    como texto en vez de invocar nada. Medido con la batería: 5 de 10 pruebas
+    fallaban exactamente así.
+    """
     lines = ["HERRAMIENTAS DISPONIBLES (modo agente):"]
     for t in AGENT_TOOLS:
         sig = ", ".join(f"{k}: {v}" for k, v in t["args"].items())
@@ -203,6 +210,10 @@ def build_tools_block(cwd: str) -> str:
     lines.append(f"SANDBOX (paths permitidos): C:\\AI, C:\\DISCOPLUTON, C:\\Users\\USUARIO\\Documents")
     lines.append(f"DIRECTORIO DE TRABAJO ACTUAL (cwd): {cwd}")
     lines.append("")
+
+    if native_tools:
+        return "\n".join(lines)
+
     lines.append("CÓMO RESPONDER (FORMATO OBLIGATORIO):")
     lines.append('Responde SIEMPRE con un objeto JSON con esta forma:')
     lines.append('  {')
@@ -504,9 +515,11 @@ def run_agent_loop(
     except Exception:
         pass
 
-    # El prompt depende de esto: con tools nativas NO se pide el contrato JSON.
+    # El prompt entero depende de esto: con tools nativas no se pide el contrato
+    # JSON ni en el bloque de herramientas ni al final.
     base_system = build_agent_system(
-        tools_block, memory_context, agent_memory_text, native_tools=use_native_tools,
+        build_tools_block(cwd, native_tools=use_native_tools),
+        memory_context, agent_memory_text, native_tools=use_native_tools,
     )
 
     for step_num in range(max_steps):

@@ -151,6 +151,30 @@ class TestPromptSegunElBackend(unittest.TestCase):
         self.assertIn("llama a la herramienta", s)
         self.assertIn("no escribas json", s)
 
+    def test_el_bloque_de_tools_tampoco_pide_json_en_modo_nativo(self):
+        """El primer arreglo se quedó corto: quité el contrato JSON del final
+        del prompt, pero build_tools_block seguía metiéndolo en medio, con sus
+        ejemplos en JSON. La batería lo cazó: 5 de 10 pruebas devolvían el JSON
+        como texto en vez de invocar nada."""
+        from core.agent_mode import build_tools_block
+
+        nativo = build_tools_block("C:/AI/ESCARLATIA", native_tools=True)
+
+        self.assertNotIn("FORMATO OBLIGATORIO", nativo)
+        self.assertNotIn('"thinking"', nativo)
+        self.assertNotIn("EJEMPLOS DE RESPUESTAS", nativo)
+        # pero las herramientas y el sandbox siguen ahí
+        self.assertIn("fs_read", nativo)
+        self.assertIn("SANDBOX", nativo)
+
+    def test_sin_tools_nativas_el_bloque_conserva_el_contrato(self):
+        from core.agent_mode import build_tools_block
+
+        clasico = build_tools_block("C:/AI/ESCARLATIA")
+
+        self.assertIn("FORMATO OBLIGATORIO", clasico)
+        self.assertIn('"thinking"', clasico)
+
 
 class TestEndpointSSE(unittest.TestCase):
     """El endpoint que le da a la UI los eventos según ocurren."""
