@@ -1603,6 +1603,7 @@ function terminarDeEscribir() {
 // Pinta cada evento en cuanto llega. Esto es lo que convierte una espera
 // ciega de dos minutos en algo que se puede mirar.
 function pintarEvento(ev) {
+    try { bancoDesdeEvento(ev); } catch { /* el banco nunca tumba la conversación */ }
     switch (ev.tipo) {
         case 'pensando':
             vivo(`🧠 pensando… (paso ${ev.paso}/${ev.de})`);
@@ -1733,8 +1734,14 @@ async function runAgentInstruction(instruction) {
             const data = await callAgentStream(
                 instruction, priorHistory, approvedStep,
                 (ev) => {
-                    if (ev.tipo === 'necesita_confirmacion') pendiente = ev;
-                    else pintarEvento(ev);
+                    if (ev.tipo === 'necesita_confirmacion') {
+                        pendiente = ev;
+                        // Al banco SÍ va: es justo cuando quieres ver el cambio
+                        // antes de aprobarlo.
+                        try { bancoDesdeEvento(ev); } catch { /* no tumba nada */ }
+                    } else {
+                        pintarEvento(ev);
+                    }
                 },
             );
             matarLineaViva();
@@ -1941,4 +1948,81 @@ function iconoSvg(clave) {
     const t = TRAZOS[clave];
     if (!t) return '';
     return `<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true">${t}</svg>`;
+}
+
+// ==========================================================================
+// BANCO DE TRABAJO — lo que Violeta está tocando ahora
+// Antes el panel derecho era un archivador: datos guardados que miras de vez
+// en cuando. Aquí aparece el archivo que lee, el cambio que propone y la
+// salida del comando que corre. Apruebas mirando, no fiándote de una frase.
+// ==========================================================================
+const bancoCuerpo = document.getElementById('banco-cuerpo');
+const MAX_PIEZAS = 8;
+
+function bancoVaciar() {
+    if (!bancoCuerpo) return;
+    bancoCuerpo.innerHTML = '<div class="banco-vacio">Aquí verás lo que Violeta toque: '
+        + 'archivos que lea, cambios que proponga, comandos que ejecute.</div>';
+}
+document.getElementById('banco-limpiar')?.addEventListener('click', bancoVaciar);
+
+function bancoAnadir(sello, ruta, cuerpoHtml) {
+    if (!bancoCuerpo) return;
+    bancoCuerpo.querySelector('.banco-vacio')?.remove();
+    const pieza = document.createElement('div');
+    pieza.className = 'pieza';
+    pieza.innerHTML =
+        `<div class="pieza-cab">
+            <span class="ruta">${escapeHtml(ruta)}</span>
+            <span class="sello ${sello.clase}">${escapeHtml(sello.txt)}</span>
+         </div>${cuerpoHtml}`;
+    bancoCuerpo.prepend(pieza);
+    while (bancoCuerpo.children.length > MAX_PIEZAS) bancoCuerpo.lastElementChild.remove();
+    bancoCuerpo.scrollTop = 0;
+}
+
+const soloNombre = (p) => String(p || '?').split(/[\/]/).pop() || String(p || '?');
+
+function pintarDiff(viejo, nuevo) {
+    const linea = (t, cls) => `<span class="dif-linea ${cls}">${escapeHtml(t)}</span>`;
+    const menos = String(viejo ?? '').split('\n').map(l => linea(l, 'dif-menos')).join('');
+    const mas = String(nuevo ?? '').split('\n').map(l => linea(l, 'dif-mas')).join('');
+    return `<pre>${menos}${mas}</pre>`;
+}
+
+function recorta(txt, lineas = 24) {
+    const l = String(txt ?? '').split('\n');
+    const corte = l.slice(0, lineas).join('\n');
+    return l.length > lineas ? `${corte}\n… (+${l.length - lineas} líneas)` : corte;
+}
+
+// Alimenta el banco desde los eventos del agente.
+function bancoDesdeEvento(ev) {
+    const a = ev.args || {};
+    if (ev.tipo === 'ejecutando' || ev.tipo === 'necesita_confirmacion') {
+        switch (ev.accion) {
+            case 'fs_write':
+                return bancoAnadir({ clase: 'crear', txt: 'escribir' }, soloNombre(a.path),
+                    `<pre>${escapeHtml(recorta(a.content))}</pre>`);
+            case 'fs_edit':
+                return bancoAnadir({ clase: 'editar', txt: 'editar' }, soloNombre(a.path),
+                    pintarDiff(recorta(a.old_text, 12), recorta(a.new_text, 12)));
+            case 'shell_run':
+                return bancoAnadir({ clase: 'correr', txt: 'comando' }, soloNombre(a.cwd || '·'),
+                    `<pre>$ ${escapeHtml(String(a.command ?? ''))}</pre>`);
+            case 'fs_delete':
+                return bancoAnadir({ clase: 'borrar', txt: 'borrar' }, soloNombre(a.path),
+                    `<pre class="salida-mal">Se va a borrar.</pre>`);
+        }
+    }
+    if (ev.tipo === 'resultado' && ev.detalle) {
+        // Lo que devolvió: contenido leído, listado, o salida del comando.
+        const mostrar = ['fs_read', 'fs_list', 'fs_search', 'shell_run', 'fs_cwd'];
+        if (!mostrar.includes(ev.accion)) return;
+        const cls = ev.ok ? 'salida-ok' : 'salida-mal';
+        const sello = ev.accion === 'shell_run'
+            ? { clase: 'correr', txt: 'salida' } : { clase: 'leer', txt: 'leído' };
+        bancoAnadir(sello, ev.humano.replace(/^[^\s]+\s/, ''),
+            `<pre class="${ev.ok ? '' : cls}">${escapeHtml(recorta(ev.detalle))}</pre>`);
+    }
 }

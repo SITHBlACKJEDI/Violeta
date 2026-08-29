@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "1.7.0"
+STATIC_VERSION = "1.8.1"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
