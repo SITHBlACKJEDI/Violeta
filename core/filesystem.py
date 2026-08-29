@@ -12,6 +12,20 @@ from pathlib import Path
 from typing import List, Optional
 
 
+def _guardar_version(path_str: str, accion: str) -> None:
+    """Guarda cómo estaba el archivo antes de pisarlo, para poder deshacer.
+
+    Import perezoso: core.versiones no debe ser un requisito duro de este
+    módulo, y así no hay ciclo de imports. Si falla, la escritura sigue —
+    perder el undo es malo, perder el trabajo del usuario es peor.
+    """
+    try:
+        from .versiones import guardar_version
+        guardar_version(path_str, accion)
+    except Exception:
+        pass
+
+
 # Raíces permitidas (case-insensitive en Windows)
 ALLOWED_ROOTS = [
     Path("C:/AI"),
@@ -146,6 +160,7 @@ def write_file(path_str: str, content: str, overwrite: bool = False) -> dict:
             "error": f"El archivo ya existe: {p}. Usa overwrite=true para sobrescribir.",
         }
     try:
+        _guardar_version(str(p), "escribir")
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(content, encoding="utf-8")
         return {
@@ -179,6 +194,7 @@ def edit_file(path_str: str, old_text: str, new_text: str, replace_all: bool = F
         if count == 0:
             return {"success": False, "error": "old_text no aparece en el archivo"}
         new_full = text.replace(old_text, new_text)
+        _guardar_version(str(p), "editar")
         p.write_text(new_full, encoding="utf-8")
         return {"success": True, "path": str(p), "replacements": count}
     else:
@@ -187,6 +203,7 @@ def edit_file(path_str: str, old_text: str, new_text: str, replace_all: bool = F
         # Reemplaza solo la primera ocurrencia
         idx = text.index(old_text)
         new_full = text[:idx] + new_text + text[idx + len(old_text):]
+        _guardar_version(str(p), "editar")
         p.write_text(new_full, encoding="utf-8")
         return {"success": True, "path": str(p), "replacements": 1}
 
@@ -222,11 +239,16 @@ def delete(path_str: str, confirm: bool = False) -> dict:
         return {"success": False, "error": f"No existe: {p}"}
     try:
         if p.is_dir():
+            # Un árbol entero no se puede resucitar desde una sola versión:
+            # se avisa, pero no se finge que hay vuelta atrás.
             shutil.rmtree(p)
-            return {"success": True, "path": str(p), "deleted": "directory"}
+            return {"success": True, "path": str(p), "deleted": "directory",
+                    "reversible": False}
         else:
+            _guardar_version(str(p), "borrar")
             p.unlink()
-            return {"success": True, "path": str(p), "deleted": "file"}
+            return {"success": True, "path": str(p), "deleted": "file",
+                    "reversible": True}
     except Exception as e:
         return {"success": False, "error": str(e)}
 

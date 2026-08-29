@@ -59,7 +59,12 @@ Cada una se mide en tres cosas que se rompen por separado:
 
 ### Seguridad — antes de dejarla escribir en serio
 
-- [ ] **Deshacer lo último** — cada escritura guarda la versión anterior
+- [x] **Deshacer lo último** — cada escritura guarda la versión anterior.
+      `/deshacer` en el terminal, `/historial` para ver qué ha tocado.
+      Enganchado en `core/filesystem.py`, así que protege también lo que se
+      escribe desde la API o el panel, no solo lo que hace el modelo.
+      *Salvedad honesta:* borrar una carpeta entera no es reversible, y se
+      dice (`reversible: false`) en vez de fingir que sí.
 - [ ] **Avisar cuando se toca a sí misma** — trabajar sobre su propio código
       sube el nivel de cuidado, y lo dice
 - [ ] **No repetir un error idéntico** — misma acción, mismos argumentos, mismo

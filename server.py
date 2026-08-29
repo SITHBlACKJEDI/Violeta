@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "1.3.0"
+STATIC_VERSION = "1.5.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -949,6 +949,23 @@ async def agent_run(req: AgentRunRequest):
         "backend_used": result.get("backend_used"),
         "model_used": result.get("model_used"),
     }
+
+
+@app.post("/api/deshacer")
+async def deshacer():
+    """Devuelve el ultimo archivo tocado a como estaba."""
+    from core.versiones import deshacer_ultimo
+    return deshacer_ultimo()
+
+
+@app.get("/api/deshacer/historial")
+async def historial_versiones(limite: int = 20):
+    """Que ha tocado Violeta, lo mas reciente primero."""
+    from core.versiones import listar_versiones
+    return {"versiones": [
+        {k: v for k, v in x.items() if k != "contenido_anterior"}
+        for x in listar_versiones(limite)
+    ]}
 
 
 @app.post("/api/agent/stream")

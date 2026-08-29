@@ -88,8 +88,24 @@ saberlo.)_
 - **Repo público con historial que contuvo datos personales** — ver
   "Decisiones pendientes" arriba.
 
+## Proyecto vecino: la FORJA ÉLFICA
+
+Proyecto personal de Oscar, **fuera de este repo**: `C:\AI\FORJAELFICA`
+(carta fundacional en `C:\AI\FORJAELFICA\FORJA.md`). Fusión de modelos con
+MergeKit, enjambre de agentes y, más adelante, Perseia.
+
+Toca a Violeta en un solo punto: el experimento **E4 (Enjambre)** — añadir el rol
+_Inquisidor_ y el router del _Oráculo_ sobre `core/agent_mode.py`, sin frameworks
+externos. Es el único código de la Forja que vive aquí; el diseño y los resultados
+se anotan allá.
+
 ## Changelog corto
 
+- 2026-08-28 · Jennia (Opus 5): abierta la FORJA ÉLFICA como proyecto aparte en
+  `C:\AI\FORJAELFICA`, a partir del brainstorming de Oscar con AVA (Qwen) y
+  KORIAN. Corrección clave: `mergekit-moe` no puede fusionar familias distintas
+  (Qwen+Llama+Phi) — el "Frankenstein multi-familia" es un router de
+  orquestación, no un merge de pesos.
 - 2026-08-28 · ZEL (Sonnet 5): resuelto el enrutamiento GitHub personal/empresa
   para siempre — llave `id_ed25519_sithblackjedi` vieja quedó inservible
   (passphrase olvidado), se generó una nueva sin passphrase, registrada en

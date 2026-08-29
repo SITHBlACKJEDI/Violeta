@@ -1611,6 +1611,53 @@ function previewPendingStep(step) {
     }
 }
 
+// Comandos del terminal que NO pasan por el modelo: son instantáneos y no
+// pueden fallar por culpa de una alucinación.
+const COMANDOS = {
+    '/deshacer': {
+        ayuda: 'devuelve el último archivo tocado a como estaba',
+        async run() {
+            const r = await (await fetch('/api/deshacer', { method: 'POST' })).json();
+            if (r.success) cliPrint(`↩️ ${r.mensaje}`, 'cli-ok');
+            else cliPrint(`⚠ ${r.error}`, 'cli-warn');
+        },
+    },
+    '/historial': {
+        ayuda: 'qué ha tocado Violeta, lo más reciente primero',
+        async run() {
+            const r = await (await fetch('/api/deshacer/historial')).json();
+            if (!r.versiones?.length) return cliPrint('(no ha tocado nada todavía)', 'cli-dim');
+            cliPrint(`📜 ${r.versiones.length} cambio(s):`, 'cli-warn');
+            r.versiones.forEach((v, i) => {
+                const cuando = (v.timestamp || '').slice(11, 19);
+                cliPrintHtml(`<span class="cli-dim">   ${i === 0 ? '→' : ' '} ${cuando}  ${escapeHtml(v.humano || v.path)}</span>`);
+            });
+        },
+    },
+    '/limpiar': { ayuda: 'vacía el terminal', run: async () => { cliOutput.innerHTML = ''; } },
+    '/ayuda': {
+        ayuda: 'esta lista',
+        async run() {
+            cliPrint('Comandos:', 'cli-warn');
+            Object.entries(COMANDOS).forEach(([k, c]) =>
+                cliPrintHtml(`<span class="cli-dim">   ${k.padEnd(12)} ${escapeHtml(c.ayuda)}</span>`));
+            cliPrint('Cualquier otra cosa se la pides en lenguaje natural.', 'cli-dim');
+        },
+    },
+};
+
+async function comandoCli(linea) {
+    const nombre = linea.split(/\s+/)[0].toLowerCase();
+    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(linea)}</span>`);
+    const cmd = COMANDOS[nombre];
+    if (!cmd) {
+        cliPrint(`No conozco ${nombre}. Prueba /ayuda.`, 'cli-warn');
+        return;
+    }
+    try { await cmd.run(linea); }
+    catch (e) { cliPrint(`❌ ${e.message}`, 'cli-err'); }
+}
+
 async function runAgentInstruction(instruction) {
     agentHistory.push(instruction);
     agentHistIdx = agentHistory.length;
@@ -1691,7 +1738,9 @@ cliInput?.addEventListener('keydown', (e) => {
         e.preventDefault();
         const v = cliInput.value.trim();
         cliInput.value = '';
-        if (v) runAgentInstruction(v);
+        if (!v) return;
+        if (v.startsWith('/')) comandoCli(v);
+        else runAgentInstruction(v);
     } else if (e.key === 'ArrowUp') {
         if (agentHistIdx > 0) { agentHistIdx--; cliInput.value = agentHistory[agentHistIdx] || ''; e.preventDefault(); }
     } else if (e.key === 'ArrowDown') {
