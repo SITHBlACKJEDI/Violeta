@@ -695,10 +695,28 @@ def run_agent_loop(
                 f"Si leíste un archivo, muestra lo relevante de su contenido."
             )
 
-            # Llamada en modo conversacional (sin gramática, sin contrato JSON)
-            cierre = router.generate(prompt_cierre, "", 0.7, grammar=None)
-            if cierre.get("success") and cierre.get("content"):
-                final_answer = cierre["content"]
+            # Modo conversacional: sin gramática, sin contrato JSON.
+            # Si el backend sabe transmitir, el texto sale escribiéndose en vez
+            # de aparecer entero de golpe. Es la diferencia entre esperar y ver
+            # a alguien escribir al otro lado.
+            backend = getattr(router, "active_backend", None)
+            trozos = []
+            if hasattr(backend, "generate_stream"):
+                try:
+                    for trozo in backend.generate_stream(prompt_cierre, "", 0.7):
+                        trozos.append(trozo)
+                        emitir("texto", {"fragmento": trozo})
+                except Exception:
+                    trozos = []   # el backend decía saber transmitir y no supo
+
+            if trozos:
+                final_answer = "".join(trozos)
+            else:
+                # Sin streaming, o el streaming no dio nada: una respuesta a
+                # medias es peor que una respuesta entera que llega de golpe.
+                cierre = router.generate(prompt_cierre, "", 0.7, grammar=None)
+                if cierre.get("success") and cierre.get("content"):
+                    final_answer = cierre["content"]
         except Exception:
             pass  # Si falla, se queda con el final_answer original
 

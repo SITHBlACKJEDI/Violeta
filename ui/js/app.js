@@ -1551,6 +1551,55 @@ async function callAgentStream(instruction, history, approvedStep, onEvento) {
     return terminal;
 }
 
+// ---- Escritura a ritmo humano ------------------------------------------
+// El modelo escupe a tirones: 40 caracteres de golpe, pausa, 12 más. Si lo
+// pintáramos tal cual se vería como una máquina. Aquí los fragmentos entran a
+// una cola y salen a velocidad constante, como escribe una persona rápida.
+const CPS = 55;                    // caracteres por segundo — rápido pero humano
+let colaTexto = '', destinoTexto = null, tecleando = null;
+
+function empezarAEscribir() {
+    if (destinoTexto) return;
+    matarLineaViva();
+    destinoTexto = cliPrint('', 'cli-ok');
+    destinoTexto.dataset.escrito = '';
+    const cursor = document.createElement('span');
+    cursor.className = 'cli-cursor';
+    cursor.textContent = '▌';
+    destinoTexto.appendChild(cursor);
+
+    tecleando = setInterval(() => {
+        if (!colaTexto.length) return;
+        // Vacía más rápido si se acumula: nunca queremos ir por detrás del modelo.
+        const porTick = Math.max(1, Math.ceil(colaTexto.length / 18));
+        const trozo = colaTexto.slice(0, porTick);
+        colaTexto = colaTexto.slice(porTick);
+        destinoTexto.dataset.escrito += trozo;
+        destinoTexto.firstChild
+            ? destinoTexto.firstChild.textContent = destinoTexto.dataset.escrito
+            : destinoTexto.insertBefore(document.createTextNode(destinoTexto.dataset.escrito), cursor);
+        cliOutput.scrollTop = cliOutput.scrollHeight;
+    }, 1000 / CPS);
+}
+
+function escribirTrozo(txt) {
+    empezarAEscribir();
+    colaTexto += txt;
+}
+
+function terminarDeEscribir() {
+    if (!destinoTexto) return;
+    const el = destinoTexto, pendiente = colaTexto;
+    colaTexto = '';
+    clearInterval(tecleando);
+    tecleando = null;
+    destinoTexto = null;
+    // Lo que quedara en la cola se vuelca: nunca perder texto por la animación.
+    const texto = (el.dataset.escrito || '') + pendiente;
+    el.textContent = texto ? `💬 ${texto}` : '';
+    if (!texto) el.remove();
+}
+
 // Pinta cada evento en cuanto llega. Esto es lo que convierte una espera
 // ciega de dos minutos en algo que se puede mirar.
 function pintarEvento(ev) {
@@ -1575,15 +1624,24 @@ function pintarEvento(ev) {
             break;
         }
         case 'redactando':
-            vivo('✍️ redactando la respuesta…');
+            vivo('✍️ escribiendo…');
+            avatarSet('hablando');
+            break;
+        case 'texto':                      // llega escribiéndose, no de golpe
+            escribirTrozo(ev.fragmento);
             avatarSet('hablando');
             break;
         case 'fin':
             matarLineaViva();
-            if (ev.respuesta) cliPrint(`💬 ${ev.respuesta}`, 'cli-ok');
+            if (destinoTexto) {
+                terminarDeEscribir();      // ya se escribió en vivo
+            } else if (ev.respuesta) {
+                cliPrint(`💬 ${ev.respuesta}`, 'cli-ok');
+            }
             avatarSet('hablando', 2500);
             break;
         case 'error':
+            terminarDeEscribir();
             matarLineaViva();
             cliPrint(`❌ ${ev.error}`, 'cli-err');
             avatarSet('error', 3000);

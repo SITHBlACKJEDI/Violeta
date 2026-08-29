@@ -1,6 +1,29 @@
 import requests
 
 
+def delta_openai(linea: bytes):
+    """Texto de un fragmento SSE al estilo OpenAI ('data: {...}').
+
+    Devuelve None cuando la línea no es un fragmento de contenido: keep-alives,
+    líneas vacías, el [DONE] final, o JSON ilegible. Un fragmento roto se
+    ignora en vez de tumbar el stream.
+    """
+    if not linea:
+        return None
+    texto = linea.decode("utf-8", "replace").strip() if isinstance(linea, bytes) else linea.strip()
+    if not texto.startswith("data: "):
+        return None
+    cuerpo = texto[6:].strip()
+    if cuerpo == "[DONE]":
+        return None
+    try:
+        import json as _json
+        opciones = _json.loads(cuerpo).get("choices") or [{}]
+        return opciones[0].get("delta", {}).get("content", "") or ""
+    except Exception:
+        return None
+
+
 def generate_openai_tools(agent_tools: list) -> list:
     """Genera tools en formato OpenAI a partir de AGENT_TOOLS.
 
@@ -57,6 +80,25 @@ class LlamacppBackend:
         except Exception:
             self._supports_chat = False
         return self._supports_chat
+
+    def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7):
+        """Va soltando el texto según el modelo lo genera (SSE estilo OpenAI)."""
+        mensajes = ([{"role": "system", "content": system}] if system else []) + \
+                   [{"role": "user", "content": prompt}]
+        try:
+            resp = requests.post(
+                f"{self.base_url}/v1/chat/completions",
+                json={"model": self.model_path or "local", "messages": mensajes,
+                      "temperature": temperature, "stream": True},
+                timeout=300, stream=True,
+            )
+            resp.raise_for_status()
+            for linea in resp.iter_lines():
+                trozo = delta_openai(linea)
+                if trozo:
+                    yield trozo
+        except Exception as e:
+            yield f"\n[error de conexión con llama.cpp: {e}]"
 
     def generate(self, prompt: str, system: str = "", temperature: float = 0.7,
                  grammar: str = None) -> dict:

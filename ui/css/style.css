@@ -1700,3 +1700,12 @@ body::after {
     background: rgba(0, 255, 135, 0.07);
     border-left-color: #00ff87;
 }
+
+/* Cursor de escritura en vivo — parpadea mientras Violeta teclea */
+.cli-cursor {
+    color: var(--accent-cyan, #05d9e8);
+    animation: cli-parpadeo 1.05s step-end infinite;
+    margin-left: 1px;
+}
+@keyframes cli-parpadeo { 0%, 100% { opacity: 1 } 50% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .cli-cursor { animation: none } }

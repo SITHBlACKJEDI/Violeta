@@ -1,7 +1,23 @@
 """Ollama backend for Violeta - supports local and cloud."""
 
+import json
 import requests
 from typing import Optional
+
+
+def delta_ollama(linea: bytes):
+    """Texto de un fragmento de Ollama (NDJSON, un JSON por línea).
+
+    Devuelve None si la línea no aporta nada (vacía o ilegible). Un fragmento
+    roto se ignora en vez de tumbar el stream: perder una sílaba es mejor que
+    perder la respuesta entera.
+    """
+    if not linea:
+        return None
+    try:
+        return json.loads(linea).get("response", "")
+    except Exception:
+        return None
 
 
 class OllamaBackend:
@@ -17,6 +33,28 @@ class OllamaBackend:
             self.base_url = "https://api.ollama.com"
         else:
             self.base_url = base_url.rstrip("/")
+
+    def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7):
+        """Va soltando el texto según el modelo lo genera.
+
+        Es un generador: quien lo consume decide a qué ritmo lo enseña. El
+        modelo escupe a tirones; que se vea como alguien escribiendo es cosa
+        de la UI, no de aquí.
+        """
+        try:
+            resp = requests.post(
+                f"{self.base_url}/api/generate",
+                json={"model": self.model, "prompt": prompt, "system": system,
+                      "stream": True, "options": {"temperature": temperature}},
+                timeout=300, stream=True,
+            )
+            resp.raise_for_status()
+            for linea in resp.iter_lines():
+                trozo = delta_ollama(linea)
+                if trozo:
+                    yield trozo
+        except Exception as e:
+            yield f"\n[error de conexión con Ollama: {e}]"
 
     def generate(
         self, prompt: str, system: str = "", temperature: float = 0.7,
