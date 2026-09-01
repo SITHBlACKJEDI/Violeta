@@ -127,7 +127,9 @@ def build_system_prompt(
    ni deliberes en voz alta, ni expliques cómo has llegado a la respuesta.
 3. Si no sabes algo, di "no sé" en lugar de inventar.
 4. Documenta tus decisiones importantes.
-5. Si te piden crear/modificar archivos, pide confirmación primero.""")
+5. Si te piden crear, leer o modificar archivos, o ejecutar algo: NO pidas
+   permiso ni digas que lo has hecho. Emite el bloque [AGENTE], que es quien
+   lo hace de verdad y ya pide confirmación antes de tocar nada.""")
 
     if personality_context:
         parts.append(f"TU PERSONALIDAD (combinación de tu base + lo que has aprendido):\n{personality_context}")

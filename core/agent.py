@@ -449,7 +449,12 @@ class VioletaAgent:
                     self.router.active_backend = saved_backend
                     self.router.active_model = saved_model
                 
-                agent_status = agent_result.get("status", "done")
+                # Por defecto ERROR, no "done". Esta línea decía "done", y el
+                # 2026-09-01 convirtió "el motor del agente está apagado" en
+                # "¡Ya está listo! Lo he guardado en escrito_IA.txt". Si el
+                # agente no dice que salió bien, salió mal.
+                agent_status = agent_result.get("status") or (
+                    "done" if agent_result.get("success") else "error")
                 agent_pending_step = agent_result.get("pending_step")
                 agent_history = agent_result.get("history")
                 agent_final_answer = agent_result.get("final_answer")
@@ -464,6 +469,19 @@ class VioletaAgent:
                     clean_content += "\n\nNecesito tu aprobación para ejecutar esta acción."
                 elif agent_status == "parse_failed":
                     clean_content += "\n\nNo pude procesar la instrucción. ¿Puedes reformularla?"
+                elif agent_status == "error":
+                    # El motivo va entero: sin él, Alfa no sabe que lo que
+                    # tiene que hacer es encender el motor del agente.
+                    clean_content += (
+                        "\n\n⚠️ **No pude hacerlo.** El agente no llegó a ejecutarse: "
+                        f"{agent_result.get('error', 'error desconocido')}\n\n"
+                        "Si algo de lo de arriba da a entender que ya está hecho, "
+                        "ignóralo: no lo está.")
+                elif not agent_result.get("history"):
+                    # "done" pero cero pasos: no tocó nada. Callarlo deja en
+                    # pantalla solo lo que el modelo de chat se haya inventado.
+                    clean_content += ("\n\n⚠️ El agente terminó sin ejecutar ningún paso, "
+                                      "así que no se ha creado ni modificado nada.")
 
             result["content"] = clean_content
             result["memory_actions"] = memory_notes

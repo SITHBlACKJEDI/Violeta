@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.7.2"
+STATIC_VERSION = "2.8.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -31,7 +31,7 @@ agent = VioletaAgent()
 
 # Mismo modelo que el de get_model_selections: si aqui se registra uno y
 # alli se guarda otro, la barra y el router dicen cosas distintas.
-agent.router.register("ollama_local", OllamaBackend(model="qwen3-coder:30b", cloud=False))
+agent.router.register("ollama_local", OllamaBackend(model="qwen3.5:9b", cloud=False))
 agent.router.register("ollama_cloud", OllamaBackend(model="deepseek-v4-flash:cloud", cloud=True))
 agent.router.register("llamacpp", LlamacppBackend(base_url="http://localhost:8080"))
 agent.router.select("ollama_local", "carstenuhlig/omnicoder-9b:latest")
@@ -371,39 +371,32 @@ async def get_model_selections():
             return json.loads(MODEL_SELECTIONS_FILE.read_text(encoding="utf-8"))
         except Exception:
             pass
-    # qwen3-coder:30b. Tercera medicion del 2026-09-01, y la que decidio:
-    # qwen3.5 saca 7/7 pero razona en INGLES sin etiquetar cuando la sesion ya
-    # lleva historial, y eso no hay limpiador que lo cace —a Alfa le salia "The
-    # user is asking..." en mitad del chat—. qwen3-coder es NO RAZONANTE por
-    # diseño: la fuga es imposible, no improbable. Mismo 7/7, y sobre la sesion
-    # contaminada contesto "17 por 23 es 391." en 17 caracteres.
+    # La pareja, elegida por lo que CABE y no solo por lo que puntua.
+    # Medido el 2026-09-01 en la maquina de Alfa (32 GB RAM, 8 GB VRAM):
     #
-    # Mediciones anteriores, que llevan a el:
+    #   qwen3.5:9b       5,5 GB   100% GPU        no toca la RAM
+    #   qwen3-coder:30b   19 GB   67% CPU/33% GPU ~13 GB de RAM
     #
-    # Que no se rompa (5 saludos)      atascos  repite  1a letra
-    #   omnicoder-9b                     2/5      2/5     20.0s
-    #   dolphin-llama3                   0/5      0/5      1.5s
-    #   qwen3.5:9b sin pensar            0/5      0/5      3.5s
+    # Por eso el chat es el pequeño: vive entero en la tarjeta y deja la RAM
+    # para el agente. Al reves —qwen3-coder en el chat— iba a 1,2s por respuesta
+    # pero no dejaba sitio al agente, y un agente que no cabe es no tener
+    # agente.
     #
-    # Que tenga criterio (7 pruebas)                nota   media
-    #   granite4:micro                               3/7    1.0s
-    #   dolphin-llama3                               4/7    1.7s
-    #   qwen3.5:9b pensando                          5/7   32.0s
-    #   qwen3.5:9b SIN pensar                        7/7   12.4s
+    # Aun asi los dos NO conviven: al cargar el agente, Ollama expulsa el chat.
+    # Se turnan, y cada cambio cuesta unos 30s de recarga. Con 64 GB cabrian a
+    # la vez (hay dos ranuras libres).
     #
-    # dolphin es dos segundos mas rapido y bastante mas tonto: confundio crear
-    # una carpeta con guardar en memoria, dijo que febrero de 2024 tiene 28
-    # dias y no supo el nombre de Alfa teniendolo delante. Dos segundos no se
-    # pagan con eso.
+    # El agente va por Ollama y no por llama.cpp a proposito: mismo 7/7 en la
+    # bateria de criterio, es no razonante, y no hay que levantar un servidor
+    # a mano antes de pedirle nada.
     #
-    # Apagar el pensamiento es lo que hace posible la combinacion: pensando
-    # sacaba 5/7 en 32s; sin pensar, 7/7. El razonar de verdad es trabajo del
-    # modelo del AGENTE.
+    # Verificado de punta a punta: "crea el archivo prueba_agente.txt con el
+    # texto: funciona" -> archivo creado, contenido correcto, 83 segundos.
     return {
         "chat_backend": "ollama_local",
-        "chat_model": "qwen3-coder:30b",
-        "agent_backend": "llamacpp",
-        "agent_model": "qwen3.6-35b-a3b",
+        "chat_model": "qwen3.5:9b",
+        "agent_backend": "ollama_local",
+        "agent_model": "qwen3-coder:30b",
     }
 
 

@@ -617,6 +617,9 @@ def run_agent_loop(
             if not result.get("success"):
                 return {
                     "success": False,
+                    # El status es OBLIGATORIO: sin el, quien nos llama no
+                    # distingue "fallo" de "termino bien y no dijo nada".
+                    "status": "error",
                     "error": f"Modelo fallo en paso {step_num + 1}: {result.get('error')}",
                     "history": history,
                 }
@@ -666,6 +669,9 @@ def run_agent_loop(
             if not result.get("success"):
                 return {
                     "success": False,
+                    # El status es OBLIGATORIO: sin el, quien nos llama no
+                    # distingue "fallo" de "termino bien y no dijo nada".
+                    "status": "error",
                     "error": f"Modelo fallo en paso {step_num + 1}: {result.get('error')}",
                     "history": history,
                 }
