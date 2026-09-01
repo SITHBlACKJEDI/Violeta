@@ -1555,7 +1555,21 @@ async function callAgentStream(instruction, history, approvedStep, onEvento) {
 // El modelo escupe a tirones: 40 caracteres de golpe, pausa, 12 más. Si lo
 // pintáramos tal cual se vería como una máquina. Aquí los fragmentos entran a
 // una cola y salen a velocidad constante, como escribe una persona rápida.
-const CPS = 55;                    // caracteres por segundo — rápido pero humano
+// Velocidad de escritura, en caracteres por segundo. Empezó en 55 ("rápido
+// pero humano") y se quedó corta: 900 caracteres tardaban 14 segundos en
+// pintarse DESPUÉS de que el modelo ya los hubiera escrito. A 900 c/s los
+// mismos 900 caracteres salen en un segundo: se sigue viendo fluir, pero deja
+// de ser la animación lo que te hace esperar.
+// El límite no era el intervalo: era que el código antiguo escribía una
+// FRACCIÓN de la cola por tick. Ahora se calcula por tiempo transcurrido, así
+// que la velocidad ya no depende de cada cuánto salta el reloj.
+// (Se probó con requestAnimationFrame y se descartó: no corre con la ventana
+// oculta, así que la escritura se congelaba al cambiar de pestaña.)
+const CPS = 900;
+// Como mucho, cuatro fotogramas (~67ms) para vaciar lo que haya en cola. Es lo
+// que garantiza que la escritura nunca va por detrás del modelo.
+const FOTOGRAMAS_PARA_VACIAR = 4;
+const PASO_MS = 16;                 // ~60 pasos por segundo
 let colaTexto = '', destinoTexto = null, tecleando = null;
 
 function empezarAEscribir() {
@@ -1568,18 +1582,32 @@ function empezarAEscribir() {
     cursor.textContent = '▌';
     destinoTexto.appendChild(cursor);
 
-    tecleando = setInterval(() => {
-        if (!colaTexto.length) return;
-        // Vacía más rápido si se acumula: nunca queremos ir por detrás del modelo.
-        const porTick = Math.max(1, Math.ceil(colaTexto.length / 18));
-        const trozo = colaTexto.slice(0, porTick);
-        colaTexto = colaTexto.slice(porTick);
-        destinoTexto.dataset.escrito += trozo;
-        destinoTexto.firstChild
-            ? destinoTexto.firstChild.textContent = destinoTexto.dataset.escrito
-            : destinoTexto.insertBefore(document.createTextNode(destinoTexto.dataset.escrito), cursor);
-        cliOutput.scrollTop = cliOutput.scrollHeight;
-    }, 1000 / CPS);
+    let anterior = performance.now(), deuda = 0;
+    tecleando = setInterval(function () {
+        if (!destinoTexto) return;
+        const ahora = performance.now();
+        deuda += ((ahora - anterior) / 1000) * CPS;
+        anterior = ahora;
+        if (colaTexto.length) {
+            // Se escribe lo que toca por tiempo, o lo que haga falta para no
+            // acumular cola. Lo que sea más.
+            const cuantos = Math.min(colaTexto.length, Math.max(
+                Math.floor(deuda),
+                Math.ceil(colaTexto.length / FOTOGRAMAS_PARA_VACIAR)));
+            if (cuantos > 0) {
+                deuda = Math.max(0, deuda - cuantos);
+                destinoTexto.dataset.escrito += colaTexto.slice(0, cuantos);
+                colaTexto = colaTexto.slice(cuantos);
+                destinoTexto.firstChild
+                    ? destinoTexto.firstChild.textContent = destinoTexto.dataset.escrito
+                    : destinoTexto.insertBefore(
+                        document.createTextNode(destinoTexto.dataset.escrito), cursor);
+                cliOutput.scrollTop = cliOutput.scrollHeight;
+            }
+        } else {
+            deuda = Math.min(deuda, CPS * 0.1);   // sin cola no se acumula crédito
+        }
+    }, PASO_MS);
 }
 
 function escribirTrozo(txt) {
@@ -2140,7 +2168,8 @@ COMANDOS['/motor'] = {
 // ritmo constante, como escribe una persona rapida. Si la cola se acumula,
 // acelera: nunca vamos por detras del modelo.
 // ==========================================================================
-const CPS_CHAT = 65;
+// Misma velocidad que el terminal: ver el comentario de CPS.
+const CPS_CHAT = CPS;
 let burbujaViva = null, colaChat = '', tecleoChat = null, textoChat = '';
 
 function abrirBurbuja() {
@@ -2152,14 +2181,27 @@ function abrirBurbuja() {
     burbujaViva = div.querySelector('.message-content');
     textoChat = '';
 
+    let anterior = performance.now(), deuda = 0;
     tecleoChat = setInterval(function () {
-        if (!colaChat.length) return;
-        const porTick = Math.max(1, Math.ceil(colaChat.length / 16));
-        textoChat += colaChat.slice(0, porTick);
-        colaChat = colaChat.slice(porTick);
-        burbujaViva.textContent = textoChat;
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-    }, 1000 / CPS_CHAT);
+        if (!burbujaViva) return;
+        const ahora = performance.now();
+        deuda += ((ahora - anterior) / 1000) * CPS_CHAT;
+        anterior = ahora;
+        if (colaChat.length) {
+            const cuantos = Math.min(colaChat.length, Math.max(
+                Math.floor(deuda),
+                Math.ceil(colaChat.length / FOTOGRAMAS_PARA_VACIAR)));
+            if (cuantos > 0) {
+                deuda = Math.max(0, deuda - cuantos);
+                textoChat += colaChat.slice(0, cuantos);
+                colaChat = colaChat.slice(cuantos);
+                burbujaViva.textContent = textoChat;
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+        } else {
+            deuda = Math.min(deuda, CPS_CHAT * 0.1);
+        }
+    }, PASO_MS);
 }
 
 function cerrarBurbuja(extra, limpio) {

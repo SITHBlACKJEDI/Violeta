@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.5.1"
+STATIC_VERSION = "2.6.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -369,9 +369,22 @@ async def get_model_selections():
             return json.loads(MODEL_SELECTIONS_FILE.read_text(encoding="utf-8"))
         except Exception:
             pass
+    # dolphin-llama3 y no omnicoder-9b. Medido el 2026-09-01, 5 preguntas cada
+    # uno contra el prompt real de Violeta:
+    #
+    #   modelo             se atasca  se repite  1a letra
+    #   omnicoder-9b          2/5        2/5       20.0s
+    #   qwen3.5:9b            1/5        0/5       25.1s
+    #   dolphin-llama3        0/5        0/5        1.5s
+    #
+    # Trece veces menos espera y cero atascos. Ademas es el unico que respeto
+    # los bloques [MEMORY:] y [AGENTE] en las dos tandas: qwen3.5 contesto
+    # "he registrado esa preferencia" sin guardar nada, que es peor que fallar.
+    # El pensar de verdad lo hace el modelo del AGENTE, que sigue siendo el
+    # grande: esto solo tiene que ser rapido, hablar bien y obedecer.
     return {
         "chat_backend": "ollama_local",
-        "chat_model": "carstenuhlig/omnicoder-9b:latest",
+        "chat_model": "dolphin-llama3:latest",
         "agent_backend": "llamacpp",
         "agent_model": "qwen3.6-35b-a3b",
     }
