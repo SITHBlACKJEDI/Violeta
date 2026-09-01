@@ -178,6 +178,12 @@
                 </div>
             </div>
 
+            <button class="btn-biblioteca" id="btn-biblioteca">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
+                Biblioteca
+                <span class="btn-biblioteca__n" id="biblio-cuenta">0</span>
+            </button>
+
             <div class="memory-section">
                 <div class="section-header">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6v6l4 2"/></svg>
@@ -330,7 +336,27 @@
         </div>
     </div>
 
+    <!-- BIBLIOTECA: links, rutas, fragmentos y notas de Alfa -->
+    <div class="biblio-fondo" id="biblio-fondo" hidden>
+        <div class="biblio" role="dialog" aria-modal="true" aria-label="Biblioteca">
+            <div class="biblio-cab">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
+                <span class="biblio-titulo">Biblioteca</span>
+                <input type="search" id="biblio-q" class="biblio-buscar"
+                       placeholder="Buscar por texto o etiqueta…" autocomplete="off">
+                <button class="biblio-nuevo" id="biblio-nuevo">+ Guardar algo</button>
+                <button class="biblio-cerrar" id="biblio-cerrar" aria-label="Cerrar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="biblio-etiquetas" id="biblio-etiquetas"></div>
+            <div class="biblio-lista" id="biblio-lista"></div>
+        </div>
+    </div>
+
     <script src="/js/avatar.js?v=__VERSION__"></script>
     <script src="/js/app.js?v=__VERSION__"></script>
+    <script src="/js/biblioteca.js?v=__VERSION__"></script>
+
 </body>
 </html>

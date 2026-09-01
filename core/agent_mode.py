@@ -138,6 +138,19 @@ AGENT_TOOLS = [
         "requires_confirm": True,
     },
     {
+        "name": "biblio_buscar",
+        "description": "Busca en la biblioteca de Alfa: links, rutas, fragmentos de código y notas que él ha guardado. Úsala cuando pregunte dónde tenía algo.",
+        "args": {"consulta": "string (texto o etiqueta; vacío devuelve todo)"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "biblio_guardar",
+        "description": "Guarda algo en la biblioteca de Alfa para encontrarlo después. Úsala cuando te pida recordar un link, una ruta o un fragmento.",
+        "args": {"titulo": "string", "tipo": "link|nota|codigo|ruta|api|guia",
+                 "contenido": "string", "etiquetas": "lista de strings opcional"},
+        "requires_confirm": True,
+    },
+    {
         "name": "shell_run",
         "description": f"Ejecuta un comando de shell. Whitelist: {sorted(ALLOWED_COMMANDS)}. NO usar rm/del/format.",
         "args": {"command": "string (ej: 'git status', 'python script.py', 'pip list')", "cwd": "string opcional"},
@@ -299,6 +312,16 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             )
         elif action == "fs_delete":
             r = fs_delete(args.get("path", ""), confirm=True)
+        elif action == "biblio_buscar":
+            from .biblioteca import buscar as _bib_buscar
+            r = {"success": True, **_bib_buscar(args.get("consulta", ""))}
+        elif action == "biblio_guardar":
+            from .biblioteca import guardar as _bib_guardar
+            r = _bib_guardar(
+                args.get("titulo", ""), args.get("tipo", "nota"),
+                args.get("contenido", ""), args.get("etiquetas"),
+                args.get("notas", ""),
+            )
         elif action == "shell_run":
             cmd = args.get("command", "")
             shell_cwd = args.get("cwd", cwd)
@@ -343,6 +366,11 @@ def step_to_human(step: dict) -> str:
         return f"📁 Crear dir: {args.get('path', '?')}"
     if action == "fs_delete":
         return f"🗑️ BORRAR: {args.get('path', '?')}"
+    if action == "biblio_buscar":
+        c = args.get("consulta", "")
+        return f"📚 Buscar en la biblioteca: {c}" if c else "📚 Ver la biblioteca"
+    if action == "biblio_guardar":
+        return f"📚 Guardar en la biblioteca: {args.get('titulo', '?')}"
     if action == "shell_run":
         return f"💻 Shell: {args.get('command', '?')}"
     return f"⚙️ {action}({args})"
@@ -384,6 +412,17 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         return f"OK ({r.get('path')})"
     if action == "fs_delete":
         return f"OK ({r.get('deleted')})"
+    if action == "biblio_buscar":
+        recursos = r.get("recursos", [])
+        if not recursos:
+            return "(la biblioteca no tiene nada que encaje)"
+        lineas = [f"- [{x.get('tipo')}] {x.get('titulo')}: {x.get('contenido','')[:120]}"
+                  for x in recursos[:10]]
+        extra = f"\n... ({r.get('total', 0)} en total)" if r.get("total", 0) > 10 else ""
+        return "\n".join(lineas) + extra
+    if action == "biblio_guardar":
+        rec = r.get("recurso", {})
+        return f"Guardado en la biblioteca: {rec.get('titulo','?')} [{rec.get('tipo','?')}]"
     if action == "shell_run":
         out = (r.get("stdout") or "").strip()
         err = (r.get("stderr") or "").strip()
@@ -582,7 +621,14 @@ def run_agent_loop(
                     "steps": [],
                 }
         else:
-            # Modo JSON+parser (Ollama y otros)
+            # Modo JSON+parser (Ollama y otros).
+            #
+            # grammar=None a propósito, no por olvido: la gramática GBNF de
+            # core/agent_grammar.py solo la entiende llama.cpp, y en llama.cpp
+            # usamos function calling nativo, que es mejor. Ollama, que es
+            # quien pasa por aquí, no soporta gramáticas. El módulo se conserva
+            # porque volverá a servir si algún día metemos un backend de
+            # llama.cpp SIN --jinja.
             grammar = None
             result = router.generate(prompt_user, base_system, 0.4, grammar=grammar)
             if not result.get("success"):
@@ -787,6 +833,10 @@ def result_to_human(action: str, result: dict) -> str:
         return f"creado: {r.get('path')}"
     if action == "fs_delete":
         return f"borrado ({r.get('deleted')})"
+    if action == "biblio_buscar":
+        return f"{r.get('total', 0)} recurso(s)"
+    if action == "biblio_guardar":
+        return f"guardado: {r.get('recurso', {}).get('titulo', '?')}"
     if action == "shell_run":
         out = (r.get("stdout") or "").strip()
         if len(out) > 200:

@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "1.9.0"
+STATIC_VERSION = "2.0.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -949,6 +949,61 @@ async def agent_run(req: AgentRunRequest):
         "backend_used": result.get("backend_used"),
         "model_used": result.get("model_used"),
     }
+
+
+class RecursoRequest(BaseModel):
+    titulo: str
+    tipo: Optional[str] = "nota"
+    contenido: str
+    etiquetas: Optional[list] = None
+    notas: Optional[str] = ""
+
+
+class RecursoEditRequest(BaseModel):
+    titulo: Optional[str] = None
+    tipo: Optional[str] = None
+    contenido: Optional[str] = None
+    etiquetas: Optional[list] = None
+    notas: Optional[str] = None
+
+
+@app.get("/api/biblioteca")
+async def biblioteca_listar(q: str = "", etiqueta: str = ""):
+    from core.biblioteca import buscar, listar
+    return buscar(q) if q else listar(etiqueta)
+
+
+@app.get("/api/biblioteca/etiquetas")
+async def biblioteca_etiquetas():
+    from core.biblioteca import etiquetas
+    return {"etiquetas": [{"nombre": n, "cuenta": c} for n, c in etiquetas()]}
+
+
+@app.post("/api/biblioteca")
+async def biblioteca_guardar(req: RecursoRequest):
+    from core.biblioteca import guardar
+    r = guardar(req.titulo, req.tipo, req.contenido, req.etiquetas, req.notas)
+    if not r["success"]:
+        raise HTTPException(status_code=400, detail=r["error"])
+    return r
+
+
+@app.put("/api/biblioteca/{rid}")
+async def biblioteca_editar(rid: str, req: RecursoEditRequest):
+    from core.biblioteca import editar
+    r = editar(rid, **req.model_dump(exclude_none=True))
+    if not r["success"]:
+        raise HTTPException(status_code=404, detail=r["error"])
+    return r
+
+
+@app.delete("/api/biblioteca/{rid}")
+async def biblioteca_borrar(rid: str):
+    from core.biblioteca import borrar
+    r = borrar(rid)
+    if not r["success"]:
+        raise HTTPException(status_code=404, detail=r["error"])
+    return r
 
 
 @app.get("/api/motores")

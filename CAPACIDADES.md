@@ -69,8 +69,8 @@ Cada una se mide en tres cosas que se rompen por separado:
       agéntico, avisando y contando el tiempo.
 - [x] **No degradarse en silencio** — si el motor de agente está caído, lo
       dice y ofrece arrancarlo, en vez de cambiar de modelo sin avisar.
-- [ ] **Sobrevivir al reinicio del PC** — arrancar con Windows, para que esté
-      esperándote cuando enciendes.
+> **Decidido que NO:** arrancar con Windows. Alfa no la necesita cada vez que
+> enciende el PC; se abre cuando se la llama. Si algún día cambia, se revisa.
 
 ### Seguridad — antes de dejarla escribir en serio
 
