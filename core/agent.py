@@ -215,7 +215,14 @@ class VioletaAgent:
                     if user:
                         self.memory.add_user_note(user, d.get("value", ""))
                 else:
-                    return f"[memoria] categoría desconocida: {cat}"
+                    # Se inventó la categoría. Antes esto TIRABA el dato: el
+                    # 2026-09-01 Alfa vio "categoría desconocida: model" y lo
+                    # que ella quería recordar se perdió. Equivocarse de cajón
+                    # es un fallo menor; perder lo que te dijeron por eso, no.
+                    self.memory.add_fact(
+                        d.get("key") or cat or "nota", d.get("value", ""), user=user)
+                    return (f"[memoria] guardado en facts "
+                            f"(pediste '{cat or 'sin categoría'}', que no existe)")
                 return f"[memoria] guardado en {cat}"
 
             elif t == "delete":
@@ -517,42 +524,55 @@ class VioletaAgent:
         projects = self.memory.get_projects(user)
         daily = self.memory.get_daily_log(limit=3)
 
-        parts = []
-        session_count = profile.get("session_count", 0)
-        if session_count <= 1:
-            parts.append(f"Hola {user}, soy Violeta. Es la primera vez que trabajamos juntos.")
-        elif session_count <= 5:
-            parts.append(f"Hola {user}, soy Violeta. Ya hemos trabajado {session_count} veces juntos.")
+        lineas = []
+
+        # "Primera vez" se decide por si HAY historia, no por el contador. El
+        # contador decia 1 mientras los episodios hablaban del 26 de agosto, y
+        # el saludo se contradecia en la misma frase.
+        sesiones = profile.get("session_count", 0)
+        if not recent and sesiones <= 1:
+            lineas.append(f"Hola {user}, soy Violeta. Es la primera vez que trabajamos juntos.")
+        elif sesiones <= 5:
+            lineas.append(f"Hola {user}, soy Violeta. Ya hemos trabajado juntos unas cuantas veces.")
         else:
-            parts.append(f"Hola {user}, soy Violeta. Llevamos {session_count} sesiones juntos, me alegra verte de nuevo.")
+            lineas.append(f"Hola {user}, soy Violeta. Llevamos {sesiones} sesiones juntos.")
 
         if recent:
-            last = recent[-1]
-            parts.append(f"La última vez ({last.get('timestamp', '')[:10]}): {last['summary'][:120]}")
+            ultimo = recent[-1]
+            fecha = (ultimo.get("timestamp") or "")[:10]
+            resumen = (ultimo.get("summary") or "").strip().rstrip(".")
+            if resumen:
+                lineas.append(f"La última vez ({fecha}): {resumen[:120]}.")
 
         if projects:
-            active = [p for p in projects if p.get("status") == "activo"]
-            if active:
-                names = ", ".join(p["name"] for p in active[-3:])
-                parts.append(f"Tus proyectos activos: {names}")
+            activos = [p for p in projects if p.get("status") == "activo"]
+            if activos:
+                nombres = ", ".join(p["name"] for p in activos[-3:])
+                lineas.append(f"Proyectos activos: {nombres}.")
 
-        if daily:
-            parts.append(f"Notas recientes: {daily[-1]['entry'][:100]}")
+        # Las lineas de auditoria interna NO son notas para Alfa. "Acciones de
+        # memoria: [memoria] guardado en preference" no le dice nada a nadie.
+        notas = [d for d in daily
+                 if d.get("category") != "memory_ops"
+                 and "[memoria]" not in (d.get("entry") or "")]
+        if notas:
+            entrada = (notas[-1].get("entry") or "").strip().rstrip(".")
+            if entrada:
+                lineas.append(f"Nota reciente: {entrada[:120]}.")
 
         # Lo pendiente va al final, que es lo que uno se lleva del saludo.
-        # Importado aquí y entre try: un tablero roto no puede dejar a Violeta
-        # sin poder saludar.
+        # Entre try: un tablero roto no puede dejar a Violeta sin saludar.
         try:
             from .tareas import linea_pendientes
             pendiente = linea_pendientes()
             if pendiente:
-                parts.append(pendiente)
+                lineas.append(pendiente)
         except Exception:
             pass
 
         return {
             "success": True,
-            "content": " ".join(parts) if parts else f"Hola {user}, soy Violeta. ¿En qué trabajamos hoy?",
+            "content": "\n".join(lineas) if lineas else f"Hola {user}, soy Violeta. ¿En qué trabajamos hoy?",
             "backend_used": "local",
             "model_used": "builtin",
         }

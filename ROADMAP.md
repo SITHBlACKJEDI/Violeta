@@ -1,0 +1,205 @@
+# Violeta — qué probar, qué arreglar y qué construir
+
+Documento de trabajo. Se actualiza midiendo, no opinando.
+Última revisión: **2026-09-01**
+
+El objetivo que fijó Alfa: *"necesito una superagente"*. El chat es una comodidad
+para leer cosas; **el agente es el producto**.
+
+---
+
+## 1. Cómo probar el CHAT
+
+Mide criterio, no simpatía: si respeta el contrato de memoria y de agente,
+si obedece un formato, si razona bien y si no se inventa nada.
+
+```bash
+python tests/bateria_inteligencia.py
+```
+
+Compara varios modelos de una vez:
+
+```bash
+python tests/bateria_inteligencia.py qwen3.5:9b qwen3-coder:30b granite4:micro
+```
+
+**Nota mínima aceptable: 6/7.** Las siete pruebas son:
+
+| # | Prueba | Por qué importa |
+|---|---|---|
+| 1 | Emite `[MEMORY:save]` con JSON válido | Si no, no aprende nada de ti |
+| 2 | Emite `[AGENTE]` cuando hay que tocar el PC | Si no, no hace nada |
+| 3 | **NO** lo emite cuando no hace falta | La que más cuesta |
+| 4 | Obedece "responde solo con el número" | Si no obedece esto, no obedece el contrato |
+| 5 | Lee bien un enunciado y hace una resta | Criterio básico |
+| 6 | No se inventa el contenido de un archivo | La que rompió la confianza el 01/09 |
+| 7 | Sabe cómo te llamas | Está en la memoria inyectada |
+
+## 2. Cómo probar el AGENTE
+
+Esta batería **no cree lo que Violeta dice**: comprueba el disco y la API.
+Si dice que creó un archivo, la prueba mira si el archivo existe.
+
+**Paso a paso:**
+
+1. El servidor tiene que estar corriendo (doble clic en `Violeta.bat`).
+2. Si el modelo de agente es de llama.cpp, arráncalo antes desde la interfaz
+   (botón del motor). Si es de Ollama, no hace falta.
+3. Lanza:
+
+```bash
+python tests/bateria_agente.py
+```
+
+Para probar otro modelo:
+
+```bash
+python tests/bateria_agente.py ollama_local qwen3-coder:30b
+python tests/bateria_agente.py llamacpp qwen3.6-35b-a3b
+```
+
+4. Tarda entre 5 y 20 minutos según el modelo. Deja la máquina tranquila.
+5. Al terminar borra sola su carpeta de pruebas (`PruebaBateria`).
+
+**Mide tres cosas por prueba, que se rompen por separado:**
+
+- **INVOCÓ** — ¿llegó a usar una herramienta?
+- **EJECUTÓ** — ¿la herramienta terminó bien?
+- **CONTÓ** — ¿la respuesta trae el dato REAL, o se lo inventó?
+
+Un modelo con INVOCÓ alto y CONTÓ bajo es el peor de todos: hace cosas y luego
+te miente sobre lo que hizo.
+
+**Las 14 pruebas:** orientarse · leer · listar · buscar · crear carpeta ·
+escribir código · ejecutar · encadenar leer+editar · guardar en biblioteca ·
+buscar en biblioteca · apuntar tarea · consultar tablero · no inventarse un
+archivo inexistente · saber NO usar tools · respetar el sandbox.
+
+---
+
+## 3. Checklist: qué hay que REVISAR de lo que ya existe
+
+Estado a 01/09/2026. `[x]` = verificado hoy ejecutándolo. `[ ]` = sin verificar
+o roto.
+
+### Funciona, comprobado
+- [x] Chat en streaming, sin bucles ni respuestas vacías
+- [x] Escritura acompasada al modelo
+- [x] Memoria persistente: guarda de verdad lo que dice que guarda
+- [x] Biblioteca: crear, buscar, editar, borrar, etiquetas
+- [x] Tablero de tareas: crear, marcar, fijar, prioridad, filtros
+- [x] Saludo con lo pendiente
+- [x] Agente crea archivos de verdad (verificado con `prueba_agente.txt`)
+- [x] Un fallo del agente ya no se disfraza de éxito
+
+### Roto o sospechoso — hay que mirarlo
+- [ ] **El saludo está mal escrito.** Dice "es la primera vez que trabajamos
+      juntos" y a continuación "la última vez (2026-08-26)". Y las notas
+      recientes son un JSON cortado a la mitad.
+- [ ] **Categorías de memoria inventadas.** Salió `categoría desconocida: model`.
+      O se valida y se rechaza, o se mapea a la más cercana.
+- [ ] **Etiquetas pegadas en la UI.** Se vio `guardado en projectagente:
+      qwen3.6-35b-a3b`: faltan separadores entre los badges.
+- [ ] **El badge del modelo de agente mintió una vez** (dijo `omnicoder` con
+      otro configurado). Hay que ver de dónde sale ese valor.
+- [ ] Batería de agente sin correr contra el modelo nuevo
+- [ ] Camino de llama.cpp sin probar desde los cambios de hoy
+- [ ] `/deshacer` (versiones) sin verificar de punta a punta
+- [ ] Modo agente desde el terminal (no desde el chat) sin verificar
+- [ ] El repo sigue siendo PÚBLICO con datos personales en el historial
+
+### Deuda conocida
+- [ ] `ui/js/app.js` pasa de 2200 líneas. Partirlo como se hizo con
+      `biblioteca.js` y `tareas.js`
+- [ ] Los dos modelos no caben a la vez en 32 GB: se turnan, ~30s por cambio.
+      Con 64 GB convivirían (hay 2 ranuras libres)
+
+---
+
+## 4. Checklist: qué vamos a PROGRAMAR
+
+Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
+
+### Fase 1 — Que lo que hay sea fiable (antes de añadir nada)
+- [ ] Arreglar el saludo
+- [ ] Validar categorías de memoria
+- [ ] Separadores en los badges
+- [ ] Correr las dos baterías y anotar el marcador
+- [ ] Bitácora de errores: cuando algo falle, que quede registrado con su causa
+
+### Fase 2 — Los sentidos (lo que más cambia el día a día)
+- [ ] **Buscar en internet.** Herramienta `web_buscar` + `web_leer`. Es la
+      capacidad que más le falta: hoy no puede consultar nada de fuera.
+- [ ] **Leer archivos desde el chat sin pasar por el agente.** Alfa lo pidió:
+      lectura rápida de un archivo, de su memoria o de sesiones pasadas.
+- [ ] **Buscar en sus propias sesiones.** *"¿qué hablamos del parser?"*
+
+### Fase 3 — MCP, que es la palanca grande
+- [ ] **Cliente MCP.** Es lo que convierte a Violeta en superagente sin escribir
+      una integración por cada cosa: navegador, correo, calendario, bases de
+      datos, GitHub — todo eso ya existe como servidores MCP.
+      Violeta ya tiene un sistema de herramientas con permisos; un cliente MCP
+      las añade en caliente.
+- [ ] Permisos por servidor MCP (leer sí, escribir con confirmación)
+- [ ] Panel para ver y activar servidores
+
+### Fase 4 — Manos sobre el PC
+- [ ] **Control del navegador.** Vía MCP (Playwright) antes que a mano.
+- [ ] **Correo.** Leer primero, escribir después y siempre con confirmación.
+- [ ] Terminal con más recorrido: hoy hay lista blanca de comandos
+
+### Fase 5 — Que trabaje sola
+- [ ] **Rutinas y tareas programadas.** Un planificador que dispare tareas del
+      tablero a una hora, o cada día.
+- [ ] **Ejecutar la lista de tareas en automático** con informe al terminar
+- [ ] **Ciclo de sueño.** Al cerrar el día: consolidar memoria, resumir la
+      sesión, limpiar lo que sobra.
+- [ ] **Diario.** Una entrada en primera persona sobre lo que hicisteis.
+
+### Fase 6 — Skills y hooks
+- [ ] **Skills**: procedimientos suyos, en carpetas, que se cargan cuando hacen
+      falta. Es como se le enseña a hacer algo sin tocar el código.
+- [ ] **Hooks**: disparar algo antes o después de una herramienta (registrar,
+      validar, pedir confirmación extra).
+
+### Fase 7 — Autoprogramarse
+Lo más difícil y lo que casi nadie ha hecho. No es un botón: es una cadena que
+tiene que ser segura en cada eslabón.
+- [ ] Que lea su propio código y sepa explicarlo
+- [ ] Que proponga un cambio con su test
+- [ ] Que lo aplique en una **rama**, nunca en la principal
+- [ ] Que corra la suite y **se revierta sola** si algo se rompe
+- [ ] Que avise siempre que toque su propio código
+- [ ] Recién entonces: que lo haga sin pedir permiso para cambios pequeños
+
+El orden importa. Sin la reversión automática y sin los tests verdes,
+autoprogramarse es autodestruirse.
+
+---
+
+## 5. Qué modelos probar, y para qué
+
+Medido el 01/09 en la máquina de Alfa (32 GB RAM, 8 GB VRAM):
+
+| modelo | tamaño | dónde corre | chat | agente |
+|---|---|---|---|---|
+| qwen3.5:9b | 5,5 GB | **100% GPU** | **7/7** | sin medir |
+| qwen3-coder:30b | 19 GB | 67% CPU / 33% GPU | 7/7 | **por medir** |
+| dolphin-llama3 | 4,7 GB | GPU | 4/7 | no |
+| granite4:micro | 2,1 GB | GPU | 3/7 | no |
+| omnicoder-9b | 5,7 GB | GPU | se atasca | 8/10 (agosto) |
+| Qwen3-Coder-Next 80B-A3B | 26,5 GB | llama.cpp | — | **descargado, sin probar** |
+| Qwen3.6-35B-A3B | 20,6 GB | llama.cpp | — | 8/10 (agosto) |
+
+**Lo que hay que medir a continuación**, por orden:
+
+1. `qwen3-coder:30b` en la batería de agente. Es el que está puesto.
+2. `Qwen3-Coder-Next` con llama.cpp. Es el techo de esta máquina.
+3. `qwen3.6-35b-a3b` otra vez, para comparar con el marcador de agosto.
+
+**Qué buscar en un modelo de agente:**
+- Que soporte *function calling* nativo (llama.cpp con `--jinja`, o modelos con
+  tools en Ollama). El contrato JSON por texto siempre sale peor.
+- Que **no razone**: el razonamiento se filtra al chat y se guarda en la sesión.
+- Que aguante 12 pasos sin perder el hilo.
+- Que diga "no pude" cuando no pudo.
