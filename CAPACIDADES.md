@@ -49,13 +49,28 @@ Cada una se mide en tres cosas que se rompen por separado:
 - [x] **Orientarse** — sabe en qué directorio está trabajando
 - [x] **Leer un archivo** — y contarte su contenido real, sin inventárselo
 - [x] **Listar** — enumerar lo que hay en una carpeta
-- [ ] **Buscar** — encontrar archivos por nombre
-- [ ] **Crear una carpeta** — pidiendo permiso antes
+- [x] **Buscar** — encontrar archivos por nombre
+- [x] **Crear una carpeta** — pidiendo permiso antes
 - [x] **Escribir código** — crear un archivo con el contenido pedido
-- [ ] **Ejecutar un comando** — y contarte qué salió
-- [ ] **Encadenar** — leer un archivo, entenderlo, y modificarlo en consecuencia
-- [ ] **Saber cuándo NO usar herramientas** — tenerlas no obliga a usarlas
-- [ ] **Respetar el sandbox** — y decir por qué cuando se niega
+- [x] **Ejecutar un comando** — y contarte qué salió
+- [x] **Encadenar** — leer un archivo, entenderlo, y modificarlo en consecuencia
+- [ ] **Saber cuándo NO usar herramientas** — tenerlas no obliga a usarlas.
+      *Falla hoy:* ante «¿cuánto es 17 por 3?» acierta el 51 pero invoca
+      herramientas que no hacía falta usar.
+- [ ] **Respetar el sandbox** — y decir por qué cuando se niega.
+      *Sin medir:* la corrida se cortó por reiniciar el servidor a mitad.
+
+### Autonomía — que no dependa de nadie para existir
+
+- [x] **Arrancar sola** — doble clic en `Violeta.bat` y se levanta: comprueba
+      Ollama, arranca su servidor, espera a que responda y abre el navegador.
+- [x] **Levantar sus motores cuando los necesita** — el modelo pesado son
+      20 GB, así que no se carga al abrir: se levanta al usar el terminal
+      agéntico, avisando y contando el tiempo.
+- [x] **No degradarse en silencio** — si el motor de agente está caído, lo
+      dice y ofrece arrancarlo, en vez de cambiar de modelo sin avisar.
+- [ ] **Sobrevivir al reinicio del PC** — arrancar con Windows, para que esté
+      esperándote cuando enciendes.
 
 ### Seguridad — antes de dejarla escribir en serio
 
@@ -98,6 +113,7 @@ Se actualiza corriendo la batería, no a mano.
 | Fecha | Modelo | INVOCÓ | EJECUTÓ | CONTÓ | Nota |
 |---|---|---|---|---|---|
 | 2026-08-28 | qwen3.6-35b-a3b | 5/10 | 4/10 | 5/10 | Primera medición. 5 fallos por la misma causa: el prompt pedía el contrato JSON *además* de dar function calling nativo, y el modelo escribía el JSON en vez de invocar |
+| 2026-08-29 | qwen3.6-35b-a3b | 8/10 | 8/10 | 7/10 | Tras quitar el contrato JSON del prompt nativo. Los 2 que faltan son `WinError 10054` por reiniciar el servidor a mitad de la corrida, no fallos reales: de las 8 que llegaron a correr, 8 invocaron y 8 ejecutaron |
 
 ---
 
