@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "1.8.1"
+STATIC_VERSION = "1.9.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -949,6 +949,30 @@ async def agent_run(req: AgentRunRequest):
         "backend_used": result.get("backend_used"),
         "model_used": result.get("model_used"),
     }
+
+
+@app.get("/api/motores")
+async def motores_listar():
+    """Que motores hay declarados y cual esta vivo.
+
+    NO devuelve rutas de ejecutables: la UI necesita saber que motores hay,
+    no donde vive el binario.
+    """
+    from core.motores import listar, estado
+    return {clave: {**publico, **estado(clave)}
+            for clave, publico in listar().items()}
+
+
+@app.post("/api/motores/{clave}/arrancar")
+async def motores_arrancar(clave: str):
+    """Levanta un motor DECLARADO en data/motores.json.
+
+    `clave` es una clave del config, jamas una ruta. Si aceptaramos una ruta
+    aqui tendriamos un ejecutor de procesos arbitrarios en localhost y el
+    sandbox de filesystem.py dejaria de significar nada.
+    """
+    from core.motores import arrancar
+    return arrancar(clave)
 
 
 @app.post("/api/deshacer")

@@ -1721,6 +1721,11 @@ async function runAgentInstruction(instruction) {
     agentHistory.push(instruction);
     agentHistIdx = agentHistory.length;
     cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
+
+    // Si el motor de agente está caído, ofrecer arrancarlo en vez de degradar
+    // en silencio a un modelo peor.
+    try { await asegurarMotor(); } catch { /* no bloquear por esto */ }
+
     avatarSet('pensando');
 
     let priorHistory = null;
@@ -2026,3 +2031,104 @@ function bancoDesdeEvento(ev) {
             `<pre class="${ev.ok ? '' : cls}">${escapeHtml(recorta(ev.detalle))}</pre>`);
     }
 }
+
+// ==========================================================================
+// MOTORES — que Violeta arranque sola lo que necesita
+// Antes, si llama.cpp estaba caído, el modelo de agente cambiaba EN SILENCIO
+// a otro de Ollama. Alfa veía "dolphin-llama3" sin haberlo pedido y sin saber
+// por qué. Ahora se dice, y se ofrece arrancarlo.
+// ==========================================================================
+let motoresCache = {};
+
+async function cargarMotores() {
+    try {
+        motoresCache = await (await fetch('/api/motores')).json();
+    } catch { motoresCache = {}; }
+    return motoresCache;
+}
+
+// ¿El backend de agente elegido necesita un motor que está caído?
+function motorQueFalta() {
+    const backend = agentBackendSelect?.value;
+    const m = motoresCache[backend];
+    return (m && !m.vivo) ? { clave: backend, ...m } : null;
+}
+
+async function arrancarMotor(clave) {
+    const m = motoresCache[clave] || {};
+    cliPrint(`⚙️ Arrancando ${m.nombre || clave}…`, 'cli-warn');
+    if (m.aviso) cliPrint(`   ${m.aviso}`, 'cli-dim');
+    avatarSet('ejecutando');
+
+    const r = await (await fetch(`/api/motores/${encodeURIComponent(clave)}/arrancar`,
+                                 { method: 'POST' })).json();
+    if (!r.success) {
+        cliPrint(`❌ ${r.error}`, 'cli-err');
+        avatarSet('error', 3000);
+        return false;
+    }
+    if (r.ya_estaba) {
+        cliPrint(`✓ ${r.mensaje}`, 'cli-ok');
+        avatarSet('reposo');
+        return true;
+    }
+
+    // Esperar a que responda, contando el tiempo para que la espera no
+    // parezca un cuelgue.
+    const t0 = Date.now();
+    const linea = cliPrint('   cargando… 0s', 'cli-dim');
+    for (let i = 0; i < 90; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        const seg = Math.round((Date.now() - t0) / 1000);
+        linea.textContent = `   cargando… ${seg}s`;
+        await cargarMotores();
+        if (motoresCache[clave]?.vivo) {
+            linea.remove();
+            cliPrint(`✓ ${m.nombre || clave} listo en ${seg}s`, 'cli-ok');
+            avatarSet('reposo');
+            await fetchBackendModels?.();
+            return true;
+        }
+    }
+    linea.remove();
+    cliPrint('⚠ El motor tarda más de lo normal. Sigue cargando en segundo plano.', 'cli-warn');
+    avatarSet('reposo');
+    return false;
+}
+
+// Antes de lanzar una instrucción agéntica, asegurarse de que hay motor.
+async function asegurarMotor() {
+    await cargarMotores();
+    const falta = motorQueFalta();
+    if (!falta) return true;
+    cliPrint(`⚠ ${falta.nombre} no está en marcha.`, 'cli-warn');
+    const arrancar = await cliConfirm(`¿Arranco ${falta.nombre}?`);
+    if (!arrancar) {
+        cliPrint('Sin ese motor usaré el modelo de chat, que es menos capaz.', 'cli-dim');
+        return false;
+    }
+    return await arrancarMotor(falta.clave);
+}
+
+// Comando para arrancar motores a mano, sin esperar a necesitarlos.
+COMANDOS['/motor'] = {
+    ayuda: 'arranca el modelo pesado (o dime /motor para ver el estado)',
+    async run(linea) {
+        await cargarMotores();
+        const claves = Object.keys(motoresCache);
+        if (!claves.length) return cliPrint('No hay motores declarados en data/motores.json', 'cli-warn');
+
+        const pedido = linea.split(/\s+/)[1];
+        if (!pedido) {
+            cliPrint('Motores:', 'cli-warn');
+            claves.forEach(k => {
+                const m = motoresCache[k];
+                cliPrintHtml(`<span class="cli-dim">   ${m.vivo ? '●' : '○'} ${escapeHtml(k)}  ${escapeHtml(m.nombre || '')}  ${m.vivo ? 'en marcha' : 'parado'}</span>`);
+            });
+            cliPrint('Usa /motor <clave> para arrancar uno.', 'cli-dim');
+            return;
+        }
+        if (!motoresCache[pedido]) return cliPrint(`No conozco el motor "${pedido}".`, 'cli-warn');
+        await arrancarMotor(pedido);
+    },
+};
