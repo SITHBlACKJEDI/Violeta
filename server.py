@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.6.0"
+STATIC_VERSION = "2.6.1"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -369,22 +369,31 @@ async def get_model_selections():
             return json.loads(MODEL_SELECTIONS_FILE.read_text(encoding="utf-8"))
         except Exception:
             pass
-    # dolphin-llama3 y no omnicoder-9b. Medido el 2026-09-01, 5 preguntas cada
-    # uno contra el prompt real de Violeta:
+    # qwen3.5:9b, con el pensamiento apagado. Dos mediciones distintas el
+    # 2026-09-01 contra el prompt real de Violeta:
     #
-    #   modelo             se atasca  se repite  1a letra
-    #   omnicoder-9b          2/5        2/5       20.0s
-    #   qwen3.5:9b            1/5        0/5       25.1s
-    #   dolphin-llama3        0/5        0/5        1.5s
+    # Que no se rompa (5 saludos)      atascos  repite  1a letra
+    #   omnicoder-9b                     2/5      2/5     20.0s
+    #   dolphin-llama3                   0/5      0/5      1.5s
+    #   qwen3.5:9b sin pensar            0/5      0/5      3.5s
     #
-    # Trece veces menos espera y cero atascos. Ademas es el unico que respeto
-    # los bloques [MEMORY:] y [AGENTE] en las dos tandas: qwen3.5 contesto
-    # "he registrado esa preferencia" sin guardar nada, que es peor que fallar.
-    # El pensar de verdad lo hace el modelo del AGENTE, que sigue siendo el
-    # grande: esto solo tiene que ser rapido, hablar bien y obedecer.
+    # Que tenga criterio (7 pruebas)                nota   media
+    #   granite4:micro                               3/7    1.0s
+    #   dolphin-llama3                               4/7    1.7s
+    #   qwen3.5:9b pensando                          5/7   32.0s
+    #   qwen3.5:9b SIN pensar                        7/7   12.4s
+    #
+    # dolphin es dos segundos mas rapido y bastante mas tonto: confundio crear
+    # una carpeta con guardar en memoria, dijo que febrero de 2024 tiene 28
+    # dias y no supo el nombre de Alfa teniendolo delante. Dos segundos no se
+    # pagan con eso.
+    #
+    # Apagar el pensamiento es lo que hace posible la combinacion: pensando
+    # sacaba 5/7 en 32s; sin pensar, 7/7. El razonar de verdad es trabajo del
+    # modelo del AGENTE.
     return {
         "chat_backend": "ollama_local",
-        "chat_model": "dolphin-llama3:latest",
+        "chat_model": "qwen3.5:9b",
         "agent_backend": "llamacpp",
         "agent_model": "qwen3.6-35b-a3b",
     }

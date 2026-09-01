@@ -40,6 +40,18 @@ def opciones(temperature: float) -> dict:
     return {"temperature": temperature, "num_predict": TECHO_TOKENS, "stop": CORTES}
 
 
+# Que el modelo de CHAT no razone en voz alta. Medido el 2026-09-01 con
+# qwen3.5:9b contra el prompt real de Violeta, 7 pruebas de criterio:
+#
+#   pensando    5/7 aciertos, 32.0s de media
+#   sin pensar  7/7 aciertos,  3.5s a la primera letra
+#
+# Pensar no le hacia mas listo: le hacia mas lento, y era donde se atascaba
+# —Ollama guarda el razonamiento en otro campo y devolvia la respuesta vacia—.
+# El razonamiento de verdad lo hace el modelo del AGENTE, que es el grande.
+PENSAR = False
+
+
 class OllamaBackend:
     def __init__(
         self,
@@ -65,7 +77,8 @@ class OllamaBackend:
             resp = requests.post(
                 f"{self.base_url}/api/generate",
                 json={"model": self.model, "prompt": prompt, "system": system,
-                      "stream": True, "options": opciones(temperature)},
+                      "stream": True, "think": PENSAR,
+                      "options": opciones(temperature)},
                 timeout=300, stream=True,
             )
             resp.raise_for_status()
@@ -86,11 +99,17 @@ class OllamaBackend:
             "prompt": prompt,
             "system": system,
             "stream": False,
+            "think": PENSAR,
             "options": opciones(temperature),
         }
 
         try:
             resp = requests.post(url, json=payload, timeout=120)
+            # Hay modelos que no entienden "think". Que uno de esos deje a
+            # Violeta muda seria absurdo: se reintenta sin el parametro.
+            if resp.status_code == 400 and "think" in resp.text.lower():
+                payload.pop("think", None)
+                resp = requests.post(url, json=payload, timeout=120)
             resp.raise_for_status()
             data = resp.json()
             content = data.get("response", "")

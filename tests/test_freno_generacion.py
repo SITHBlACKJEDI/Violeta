@@ -66,6 +66,18 @@ class TestLaPeticionLlevaFreno(unittest.TestCase):
         """El streaming es justo donde se vio el fallo: no puede ir sin freno."""
         self.assertIn("num_predict", self._payload(streaming=True)["options"])
 
+    def test_le_dice_al_modelo_que_no_razone_en_voz_alta(self):
+        """Medido el 2026-09-01 con qwen3.5:9b sobre el prompt real de Violeta:
+
+            pensando   5/7 aciertos, 32.0s de media
+            sin pensar 7/7 aciertos,  3.5s a la primera letra
+
+        Pensar no le hacia mas listo: le hacia mas lento y le metia en bucles.
+        El razonamiento de verdad lo hace el modelo del AGENTE.
+        """
+        self.assertIs(self._payload(streaming=True).get("think"), False)
+        self.assertIs(self._payload(streaming=False).get("think"), False)
+
     def test_pide_cortar_si_empieza_a_escribir_el_turno_del_usuario(self):
         """El historial va en el prompt como 'Usuario:/Violeta:'. Si el modelo
         sigue la transcripción, se corta ahí: ese texto nunca es suyo."""
