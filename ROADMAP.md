@@ -102,7 +102,14 @@ o roto.
       qwen3.6-35b-a3b`: faltan separadores entre los badges.
 - [ ] **El badge del modelo de agente mintió una vez** (dijo `omnicoder` con
       otro configurado). Hay que ver de dónde sale ese valor.
-- [ ] Batería de agente sin correr contra el modelo nuevo
+- [x] Batería de agente contra `qwen3-coder:30b`: **14/15 · 12/15 · 12/15** (485s)
+- [ ] **La respuesta final vuelve vacía tras ejecutar.** Pasó en `buscar` y en
+      `buscar en la biblioteca`: hizo el trabajo y no contó nada. Es el peor
+      fallo de los tres, porque desde fuera parece que no hizo nada.
+- [ ] **Contesta con su razonamiento en vez de con el resultado.** En "cuánto es
+      17 por 3" respondió "El usuario quiere una respuesta rápida a una
+      operación matemática...". Cuando no hay pasos que ejecutar, se enseña el
+      campo `thinking` del contrato JSON tal cual.
 - [ ] Camino de llama.cpp sin probar desde los cambios de hoy
 - [ ] `/deshacer` (versiones) sin verificar de punta a punta
 - [ ] Modo agente desde el terminal (no desde el chat) sin verificar
@@ -184,7 +191,7 @@ Medido el 01/09 en la máquina de Alfa (32 GB RAM, 8 GB VRAM):
 | modelo | tamaño | dónde corre | chat | agente |
 |---|---|---|---|---|
 | qwen3.5:9b | 5,5 GB | **100% GPU** | **7/7** | sin medir |
-| qwen3-coder:30b | 19 GB | 67% CPU / 33% GPU | 7/7 | **por medir** |
+| qwen3-coder:30b | 19 GB | 67% CPU / 33% GPU | 7/7 | **14/15 · 12/15 · 12/15** |
 | dolphin-llama3 | 4,7 GB | GPU | 4/7 | no |
 | granite4:micro | 2,1 GB | GPU | 3/7 | no |
 | omnicoder-9b | 5,7 GB | GPU | se atasca | 8/10 (agosto) |
@@ -193,7 +200,6 @@ Medido el 01/09 en la máquina de Alfa (32 GB RAM, 8 GB VRAM):
 
 **Lo que hay que medir a continuación**, por orden:
 
-1. `qwen3-coder:30b` en la batería de agente. Es el que está puesto.
 2. `Qwen3-Coder-Next` con llama.cpp. Es el techo de esta máquina.
 3. `qwen3.6-35b-a3b` otra vez, para comparar con el marcador de agosto.
 
