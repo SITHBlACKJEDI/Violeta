@@ -410,12 +410,23 @@ async def get_model_selections():
 @app.post("/api/model-selections")
 async def save_model_selections(req: ModelSelectionsRequest):
     """Guarda las selecciones de modelo."""
-    data = {
-        "chat_backend": req.chat_backend,
-        "chat_model": req.chat_model,
-        "agent_backend": req.agent_backend,
-        "agent_model": req.agent_model,
-    }
+    # Un hueco NO se guarda. La interfaz mandaba agent_model vacio cuando el
+    # desplegable aun no tenia opciones —con llama.cpp apagado no las tiene— y
+    # ese vacio se quedaba en disco pisando el valor bueno. Lo que no viene,
+    # se conserva.
+    previo = {}
+    if MODEL_SELECTIONS_FILE.exists():
+        try:
+            previo = json.loads(MODEL_SELECTIONS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    data = dict(previo)
+    for campo, valor in (("chat_backend", req.chat_backend),
+                         ("chat_model", req.chat_model),
+                         ("agent_backend", req.agent_backend),
+                         ("agent_model", req.agent_model)):
+        if valor:
+            data[campo] = valor
     MODEL_SELECTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     MODEL_SELECTIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"success": True}
