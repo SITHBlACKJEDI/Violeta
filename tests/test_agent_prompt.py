@@ -35,13 +35,25 @@ class TestCapabilitiesBlock(unittest.TestCase):
         self.assertIn("memoria persistente", block.lower())
     
     def test_confirm_required_tools_marked(self):
-        """Tools with requires_confirm=True must be marked."""
-        block = build_capabilities_block()
+        """Violeta tiene que saber CUALES le piden permiso y cuales no.
+
+        Antes esto buscaba la palabra "confirmacion" en el bloque; al reescribirlo
+        mas corto se rompio sin que nada funcionara peor. Ahora comprueba lo que
+        de verdad importa: que cada herramienta este del lado correcto.
+        """
+        bloque = build_capabilities_block()
+        lineas = bloque.splitlines()
+        con_permiso = next(l for l in lineas if "permiso a" in l.lower())
+        libres = next(l for l in lineas if "sin pedir permiso" in l.lower())
+
         for tool in AGENT_TOOLS:
             if tool["requires_confirm"]:
-                self.assertIn("confirmación", block.lower(),
-                    f"Tool '{tool['name']}' requires confirm but not marked in block")
-    
+                self.assertIn(tool["name"], con_permiso,
+                              f"{tool['name']} pide permiso y no aparece asi")
+            else:
+                self.assertIn(tool["name"], libres,
+                              f"{tool['name']} no pide permiso y no aparece asi")
+
     def test_new_tool_appears_auto(self):
         """If we add a fake tool to AGENT_TOOLS, it should appear in the block."""
         fake_tool = {

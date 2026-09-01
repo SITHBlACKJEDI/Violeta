@@ -32,8 +32,10 @@
     if (u <= 0.078) { const k = (u - 0.012) / 0.066; return 16 + 33 * Math.sin(k * Math.PI / 2); }
     if (u <= 0.132) return 49 + 2 * Math.sin((u - 0.078) / 0.054 * Math.PI);
     if (u <= CHIN)  { const k = (u - 0.132) / (CHIN - 0.132); return 8 + 42 * Math.pow(1 - k, 1.55); }
-    if (u <= 0.285) { const k = (u - CHIN) / 0.08; return 19 - 2 * k; }
-    if (u <= HOMBRO){ const k = (u - 0.285) / 0.06; return 17 + 76 * Math.pow(k, .74); }
+    // Cuello corto: iba de 0.205 a 0.285 (casi media cabeza de largo) y la
+    // hacía parecer una jirafa. Ahora acaba en 0.245.
+    if (u <= 0.245) { const k = (u - CHIN) / 0.04; return 19 - 2 * k; }
+    if (u <= HOMBRO){ const k = (u - 0.245) / 0.10; return 17 + 76 * Math.pow(k, .74); }
     if (u <= 0.485) { const k = (u - HOMBRO) / 0.14; return 93 - 7 * k + 6 * Math.sin(k * Math.PI); }
     if (u <= 0.625) { const k = (u - 0.485) / 0.14; return 92 - 33 * Math.pow(k, .90); }
     if (u <= 0.775) { const k = (u - 0.625) / 0.15; return 59 + 25 * Math.sin(k * Math.PI * 0.60); }
@@ -87,6 +89,10 @@
       cx.stroke();
     }
 
+    // BRAZOS. Sin manos a proposito: esto es un BUSTO. Probamos a anadirle
+    // manos y piernas y salio peor — una figura entera pide dibujo de figura,
+    // que las curvas parametricas no dan barato. Un busto bien hecho vale mas
+    // que un cuerpo entero torpe.
     trazo(cfg.acento, 1.2, 11, .42);
     for (const s of [-1, 1]) {
       cx.beginPath();
@@ -97,19 +103,37 @@
       cx.stroke();
     }
 
-    trazo(cfg.acento, 1, 10, .31);
-    for (let m = 0; m < 16; m++) {
-      const s = m < 8 ? -1 : 1, k = (m % 8) / 7;
+    // PELO tipo bob. Dos arreglos sobre la version anterior:
+    //  - Arranca en la CORONILLA (u=0.010) pegado al craneo, no mas abajo y mas
+    //    ancho: por eso antes se le veia la coronilla pelada.
+    //  - Termina justo bajo la mandibula, no por la cintura.
+    trazo(cfg.acento, 1.05, 10, .34);
+    for (let m = 0; m < 20; m++) {
+      const s = m < 10 ? -1 : 1, k = (m % 10) / 9;
       cx.beginPath();
-      for (let i = 0; i <= 58; i++) {
-        const u = 0.024 + (i / 58) * 0.70;
-        const base = perfil(Math.min(u, 0.132)) || 49;
-        const ancho = Math.max(base, 34) * (1.05 + k * 0.34);
-        const onda2 = Math.sin(t * 0.024 * cfg.vel + i * 0.16 + m * 1.18) * (4 + i * 0.36);
-        cx.lineTo(W / 2 + dx + s * ancho + onda2 * s, py(u, resp));
+      for (let i = 0; i <= 46; i++) {
+        const pp = i / 46;
+        const u = 0.010 + pp * 0.25;
+        const craneo = perfil(Math.min(u, 0.132)) || 20;
+        const ancho = u < 0.14
+          ? craneo * (1.05 + k * 0.10)
+          : (49 + (u - 0.14) * 42) * (1.02 + k * 0.10);
+        const onda = u < 0.14 ? 0
+          : Math.sin(t * 0.03 * cfg.vel + i * 0.19 + m * 1.1) * (u - 0.14) * 42;
+        cx.lineTo(W / 2 + dx + s * ancho + onda * s, py(u, resp));
       }
       cx.stroke();
     }
+    // Flequillo: dos trazos cortos sobre la frente, el toque cyborg.
+    trazo(cfg.acento, 1.2, 10, .40);
+    for (const s of [-1, 1]) {
+      cx.beginPath();
+      cx.moveTo(W / 2 + dx + s * 47, py(0.052, resp));
+      cx.quadraticCurveTo(W / 2 + dx + s * 27, py(0.090, resp),
+                          W / 2 + dx + s * 5, py(0.078, resp));
+      cx.stroke();
+    }
+
 
     const abierto = parpadeo > 0 ? 0.10 : 1;
     const oy = py(0.118, resp);

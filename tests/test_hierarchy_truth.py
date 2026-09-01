@@ -9,10 +9,15 @@ from core.prompts import build_system_prompt
 
 class TestHierarchyOfTruth(unittest.TestCase):
     def test_capabilities_block_contains_truth_rule(self):
-        """Capabilities block must contain the truth rule."""
+        """Las capacidades mandan sobre la memoria.
+
+        Violeta llegó a guardarse a sí misma que no tenía acceso a archivos, y
+        luego se lo creía. Esta regla es lo que impide que vuelva a pasar; la
+        redacción puede cambiar, la regla no.
+        """
         prompt = build_system_prompt(include_agent=True)
-        self.assertIn("REGLA DE VERDAD", prompt)
-        self.assertIn("mi memoria está equivocada", prompt)
+        self.assertIn("memoria está equivocada", prompt)
+        self.assertIn("nunca guardes en memoria", prompt.lower())
     
     def test_capabilities_after_memory(self):
         """Capabilities block must appear AFTER memory context."""

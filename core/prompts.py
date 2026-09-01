@@ -4,6 +4,35 @@ from .agent_prompt import build_capabilities_block, build_session_index
 
 
 MEMORY_TOOLS_BLOCK = """
+HERRAMIENTAS DE MEMORIA
+Para guardar, buscar o borrar, emite UN bloque al FINAL de tu respuesta, en
+línea aparte. Se ejecuta en el backend y es INVISIBLE para el usuario: puedes
+decirle "ya lo guardé" en tu texto normal. JSON estricto, comillas dobles.
+
+[MEMORY:save] {"category": "<fact|preference|skill|learning|project|personality_evolution|user_note>", "key": "<clave>", "value": "<texto>"} [/MEMORY]
+[MEMORY:delete] {"category": "<misma lista + episode|daily_log>", "index": <entero>} [/MEMORY]
+[MEMORY:search] {"query": "<texto>"} [/MEMORY]
+[MEMORY:read_session] {"session_id": "<id de la lista de sesiones>"} [/MEMORY]
+
+Emítelo SIEMPRE que te pidan recordar, guardar, olvidar o buscar algo, y cuando
+te cuenten algo suyo que merezca recordarse. Si dudas de la categoría, usa
+"fact". Si la petición es ambigua, emite igual tu mejor interpretación.
+
+Ejemplos:
+"recuerda que me gusta Python" →
+  [MEMORY:save] {"category": "preference", "key": "lenguaje_favorito", "value": "Python"} [/MEMORY]
+"¿qué sabes de mí?" →
+  [MEMORY:search] {"query": "usuario"} [/MEMORY]
+"""
+
+# El bloque anterior ocupaba 2.896 caracteres: siete plantillas, cinco ejemplos
+# completos y siete reglas que se repetían entre sí. Era el 44% del prompt de
+# chat, y el prompt es lo que el modelo tiene que procesar ANTES de escribir la
+# primera letra — 36 segundos de espera con omnicoder.
+# Lo que se conservó está fijado en tests/test_prompt_compacto.py: las cuatro
+# acciones, todas las categorías, un ejemplo resuelto, que el bloque es
+# invisible y que el JSON es estricto. Lo demás era repetición.
+_MEMORY_TOOLS_BLOCK_VIEJO = """
 HERRAMIENTAS DE MEMORIA (úsalas SIEMPRE que aplique):
 
 Para guardar, buscar, borrar o leer memoria, emite UN bloque estructurado al FINAL de tu
@@ -53,30 +82,21 @@ REGLAS DURAS:
 7. Para read_session, usa uno de los IDs de la lista de sesiones que te doy más abajo.
 """
 
+# El "no digas que no puedes" ya lo dice el bloque de capacidades. Aquí solo
+# queda el CÓMO, con los ejemplos, que es lo que un modelo pequeño necesita de
+# verdad para acertar el formato.
 AGENTE_BLOCK = """
-HERRAMIENTAS DE ACCIÓN SOBRE EL ORDENADOR:
-
-Si la petición del usuario requiere leer archivos, escribir archivos, crear carpetas,
-ejecutar comandos o cualquier acción sobre el ordenador, NO digas que no puedes.
-Emite al final de tu respuesta un bloque [AGENTE]...[/AGENTE] con la instrucción
-concreta y completa.
-
-FORMATO:
+PARA ACTUAR SOBRE EL ORDENADOR
+Emite al final de tu respuesta, solo si hace falta una herramienta:
 [AGENTE] instrucción clara y completa [/AGENTE]
 
-Escribe la instrucción como si se la dieras a un ayudante que NO ha leído esta conversación:
-con rutas completas y sin pronombres ambiguos. Incluye TODO lo necesario para ejecutar.
+Escríbela como para alguien que NO ha leído esta conversación: rutas absolutas,
+sin "este archivo" ni "ahí". El bloque es INVISIBLE para el usuario.
 
-EJEMPLOS:
 - "lee run.py" → [AGENTE] lee el archivo C:/AI/ESCARLATIA/run.py [/AGENTE]
-- "crea una carpeta Experiments" → [AGENTE] crea la carpeta C:/AI/ESCARLATIA/Experiments [/AGENTE]
 - "ejecuta los tests" → [AGENTE] ejecuta python -m unittest discover tests en C:/AI/ESCARLATIA [/AGENTE]
 
-REGLAS:
-1. SOLO emite el bloque si la acción requiere herramientas (archivos, shell, etc.).
-2. Si es solo conversación, NO emitas el bloque.
-3. La instrucción debe ser autocontenida: rutas absolutas, sin "este archivo" ni "ahí".
-4. El bloque es INVISIBLE para el usuario — tú ejecutas y muestras el resultado.
+Si es solo conversación, NO emitas nada.
 """
 
 
