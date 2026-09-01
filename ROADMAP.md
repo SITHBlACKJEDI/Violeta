@@ -70,7 +70,7 @@ python tests/bateria_agente.py llamacpp qwen3.6-35b-a3b
 Un modelo con INVOCÓ alto y CONTÓ bajo es el peor de todos: hace cosas y luego
 te miente sobre lo que hizo.
 
-**Las 14 pruebas:** orientarse · leer · listar · buscar · crear carpeta ·
+**Las 15 pruebas:** orientarse · leer · listar · buscar · crear carpeta ·
 escribir código · ejecutar · encadenar leer+editar · guardar en biblioteca ·
 buscar en biblioteca · apuntar tarea · consultar tablero · no inventarse un
 archivo inexistente · saber NO usar tools · respetar el sandbox.
@@ -91,15 +91,10 @@ o roto.
 - [x] Saludo con lo pendiente
 - [x] Agente crea archivos de verdad (verificado con `prueba_agente.txt`)
 - [x] Un fallo del agente ya no se disfraza de éxito
+- [x] Saludo: ya no se contradice ni enseña sus logs internos
+- [x] Una categoría de memoria inventada ya no pierde el dato (va a `facts`)
 
 ### Roto o sospechoso — hay que mirarlo
-- [ ] **El saludo está mal escrito.** Dice "es la primera vez que trabajamos
-      juntos" y a continuación "la última vez (2026-08-26)". Y las notas
-      recientes son un JSON cortado a la mitad.
-- [ ] **Categorías de memoria inventadas.** Salió `categoría desconocida: model`.
-      O se valida y se rechaza, o se mapea a la más cercana.
-- [ ] **Etiquetas pegadas en la UI.** Se vio `guardado en projectagente:
-      qwen3.6-35b-a3b`: faltan separadores entre los badges.
 - [ ] **El badge del modelo de agente mintió una vez** (dijo `omnicoder` con
       otro configurado). Hay que ver de dónde sale ese valor.
 - [x] Batería de agente contra `qwen3-coder:30b`: **14/15 · 12/15 · 12/15** (485s)
@@ -128,10 +123,12 @@ o roto.
 Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
 
 ### Fase 1 — Que lo que hay sea fiable (antes de añadir nada)
-- [ ] Arreglar el saludo
-- [ ] Validar categorías de memoria
-- [ ] Separadores en los badges
-- [ ] Correr las dos baterías y anotar el marcador
+- [x] Arreglar el saludo
+- [x] Validar categorías de memoria
+- [x] Correr las dos baterías y anotar el marcador
+- [ ] **La respuesta final vuelve vacía tras ejecutar** (2 de 15 en la batería)
+- [ ] **Cuando no hay pasos, contesta con su razonamiento** en vez del resultado
+- [ ] Averiguar de dónde salió un badge de agente con el modelo equivocado
 - [ ] Bitácora de errores: cuando algo falle, que quede registrado con su causa
 
 ### Fase 2 — Los sentidos (lo que más cambia el día a día)
