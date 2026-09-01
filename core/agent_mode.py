@@ -151,6 +151,19 @@ AGENT_TOOLS = [
         "requires_confirm": True,
     },
     {
+        "name": "tareas_ver",
+        "description": "Mira el tablero de tareas de Alfa: que tiene pendiente y que ya hizo. Usala cuando pregunte que le queda por hacer.",
+        "args": {"solo": "pendientes|hechas|vacio para todas", "etiqueta": "string opcional"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "tareas_crear",
+        "description": "Anade una tarea al tablero de Alfa. Usala cuando te pida apuntar algo que tiene que hacer.",
+        "args": {"texto": "string", "prioridad": "alta|normal|baja",
+                 "etiquetas": "lista de strings opcional"},
+        "requires_confirm": True,
+    },
+    {
         "name": "shell_run",
         "description": f"Ejecuta un comando de shell. Whitelist: {sorted(ALLOWED_COMMANDS)}. NO usar rm/del/format.",
         "args": {"command": "string (ej: 'git status', 'python script.py', 'pip list')", "cwd": "string opcional"},
@@ -322,6 +335,13 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
                 args.get("contenido", ""), args.get("etiquetas"),
                 args.get("notas", ""),
             )
+        elif action == "tareas_ver":
+            from .tareas import listar as _tar_listar
+            r = {"success": True, **_tar_listar(args.get("solo", ""), args.get("etiqueta", ""))}
+        elif action == "tareas_crear":
+            from .tareas import crear as _tar_crear
+            r = _tar_crear(args.get("texto", ""), args.get("etiquetas"),
+                           args.get("prioridad", "normal"), args.get("nota", ""))
         elif action == "shell_run":
             cmd = args.get("command", "")
             shell_cwd = args.get("cwd", cwd)
@@ -366,6 +386,10 @@ def step_to_human(step: dict) -> str:
         return f"📁 Crear dir: {args.get('path', '?')}"
     if action == "fs_delete":
         return f"🗑️ BORRAR: {args.get('path', '?')}"
+    if action == "tareas_ver":
+        return "Ver el tablero de tareas"
+    if action == "tareas_crear":
+        return f"Apuntar tarea: {args.get('texto', '?')}"
     if action == "biblio_buscar":
         c = args.get("consulta", "")
         return f"📚 Buscar en la biblioteca: {c}" if c else "📚 Ver la biblioteca"
@@ -412,6 +436,14 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         return f"OK ({r.get('path')})"
     if action == "fs_delete":
         return f"OK ({r.get('deleted')})"
+    if action == "tareas_ver":
+        tareas = r.get("tareas", [])
+        if not tareas:
+            return "(el tablero esta vacio)"
+        marca = lambda x: "[hecha]" if x.get("hecha") else "[pendiente]"
+        return "\n".join(f"- {marca(x)} {x.get('texto','')}" for x in tareas[:15])
+    if action == "tareas_crear":
+        return f"Apuntada: {r.get('tarea', {}).get('texto', '?')}"
     if action == "biblio_buscar":
         recursos = r.get("recursos", [])
         if not recursos:
@@ -833,6 +865,10 @@ def result_to_human(action: str, result: dict) -> str:
         return f"creado: {r.get('path')}"
     if action == "fs_delete":
         return f"borrado ({r.get('deleted')})"
+    if action == "tareas_ver":
+        return f"{r.get('total', 0)} tarea(s)"
+    if action == "tareas_crear":
+        return f"apuntada: {r.get('tarea', {}).get('texto', '?')}"
     if action == "biblio_buscar":
         return f"{r.get('total', 0)} recurso(s)"
     if action == "biblio_guardar":

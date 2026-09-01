@@ -12,6 +12,8 @@ venv/
 *.log
 data/sessions/*.json
 data/memory.json
+# El tablero de Alfa: contenido personal, no va al repo
+data/tareas.json
 data/sessions_index.json
 test_server.py
 avatar-check.png

@@ -448,6 +448,17 @@ class VioletaAgent:
         if daily:
             parts.append(f"Notas recientes: {daily[-1]['entry'][:100]}")
 
+        # Lo pendiente va al final, que es lo que uno se lleva del saludo.
+        # Importado aquí y entre try: un tablero roto no puede dejar a Violeta
+        # sin poder saludar.
+        try:
+            from .tareas import linea_pendientes
+            pendiente = linea_pendientes()
+            if pendiente:
+                parts.append(pendiente)
+        except Exception:
+            pass
+
         return {
             "success": True,
             "content": " ".join(parts) if parts else f"Hola {user}, soy Violeta. ¿En qué trabajamos hoy?",

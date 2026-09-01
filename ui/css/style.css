@@ -2098,3 +2098,168 @@ body::after {
 /* El título ya no empuja a los botones fuera de la fila */
 .recurso-cab { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; min-width: 0 }
 .recurso-titulo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+/* ==========================================================================
+   TABLERO DE TAREAS — el Google Keep de Alfa
+   Reutiliza la cabecera de la biblioteca a proposito: son dos cajones de lo
+   mismo (cosas con etiquetas) y conviene que se sientan la misma aplicacion.
+   Lo que cambia es el cuerpo: aqui hay ESTADO, y el estado se tiene que ver.
+   ========================================================================== */
+.tab-fondo {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(3,3,8,.78); backdrop-filter: blur(3px);
+    display: flex; align-items: center; justify-content: center; padding: 32px;
+}
+.tab-fondo[hidden] { display: none }
+.tablero {
+    width: min(1080px, 100%); max-height: 86vh;
+    background: var(--bg-secondary); border: 1px solid var(--border);
+    border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0,0,0,.6);
+}
+.tablero .biblio-cab .ico { color: #22D3EE }
+
+/* Apuntar algo cuesta una linea */
+.tab-nueva {
+    display: flex; gap: 8px; padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+}
+.tn-texto, .tn-etiq, .tn-prio {
+    background: var(--bg-deep); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text-primary); font-family: var(--font-body); font-size: 13px;
+    padding: 8px 12px; outline: none;
+}
+.tn-texto { flex: 1; min-width: 0 }
+.tn-etiq { width: 150px; flex: none; font-family: var(--font-mono); font-size: 12px }
+.tn-prio { flex: none; font-family: var(--font-mono); font-size: 12px; cursor: pointer }
+.tn-texto:focus, .tn-etiq:focus, .tn-prio:focus { border-color: #22D3EE }
+
+.tab-filtros {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid var(--border);
+}
+.tab-modos { display: flex; background: var(--bg-deep); border: 1px solid var(--border);
+    border-radius: 8px; padding: 2px; flex: none }
+.tab-modos button {
+    background: transparent; border: none; color: var(--text-secondary);
+    font-family: var(--font-body); font-size: 12px; font-weight: 600;
+    padding: 5px 12px; border-radius: 6px; cursor: pointer; transition: .14s;
+}
+.tab-modos button:hover { color: var(--text-primary) }
+.tab-modos button[aria-pressed="true"] { background: rgba(34,211,238,.16); color: #22D3EE }
+.tab-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0 }
+.tab-etiquetas .etiq[aria-pressed="true"] {
+    background: rgba(34,211,238,.16); border-color: #22D3EE; color: #fff;
+}
+.tab-etiquetas .etiq:hover { border-color: #22D3EE }
+.tab-limpiar {
+    background: transparent; border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text-dim); font-family: var(--font-body); font-size: 11.5px;
+    padding: 5px 11px; cursor: pointer; flex: none; transition: .14s;
+}
+.tab-limpiar:hover { border-color: #F43F5E; color: #F43F5E }
+
+/* Mosaico irregular: las tareas no miden lo mismo y forzarlas a una rejilla
+   deja huecos blancos por todas partes. */
+.tab-lista {
+    overflow-y: auto; padding: 14px 16px 18px; flex: 1;
+    columns: 260px 4; column-gap: 12px;
+}
+.tab-lista::-webkit-scrollbar { width: 5px }
+.tab-lista::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px }
+.tab-vacio {
+    color: var(--text-dim); font-size: 13.5px; padding: 30px 4px; text-align: center;
+    column-span: all;
+}
+
+.tarea {
+    break-inside: avoid; margin: 0 0 12px;
+    background: var(--bg-tertiary); border: 1px solid var(--border);
+    border-left: 3px solid var(--border);
+    border-radius: 11px; padding: 11px 12px; transition: .15s;
+}
+.tarea:hover { background: var(--bg-primary); border-color: var(--border-glow) }
+.tarea.prio-alta { border-left-color: #F43F5E }
+.tarea.prio-normal { border-left-color: #7C5CFF }
+.tarea.prio-baja { border-left-color: var(--border) }
+.tarea.fijada { box-shadow: 0 0 0 1px rgba(34,211,238,.35) inset }
+.tarea.hecha { opacity: .45 }
+.tarea.hecha .tarea-texto { text-decoration: line-through }
+
+.tarea-cab { display: flex; align-items: flex-start; gap: 9px; min-width: 0 }
+.tarea-check {
+    flex: none; margin-top: 1px; width: 17px; height: 17px; padding: 0;
+    border-radius: 50%; border: 1.6px solid var(--text-dim);
+    background: transparent; cursor: pointer; display: grid; place-items: center;
+    transition: .14s;
+}
+.tarea-check:hover { border-color: #01ff70 }
+.tarea-check svg { width: 11px; height: 11px; stroke: #05050a; stroke-width: 3;
+    fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0 }
+.tarea.hecha .tarea-check { background: #01ff70; border-color: #01ff70 }
+.tarea.hecha .tarea-check svg { opacity: 1 }
+
+.tarea-texto {
+    flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45;
+    color: var(--text-primary); cursor: text; word-break: break-word;
+}
+.tarea-editor {
+    flex: 1; min-width: 0; background: var(--bg-deep); color: var(--text-primary);
+    border: 1px solid #22D3EE; border-radius: 7px; padding: 6px 8px;
+    font-family: var(--font-body); font-size: 13.5px; line-height: 1.45;
+    resize: vertical; outline: none;
+}
+
+.tarea-acciones { display: flex; gap: 4px; flex: none; opacity: 0; transition: opacity .15s }
+.tarea:hover .tarea-acciones, .tarea:focus-within .tarea-acciones { opacity: 1 }
+.tarea.fijada .tarea-acciones { opacity: 1 }
+.tarea-acciones button {
+    width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
+    background: transparent; border: 1px solid transparent; border-radius: 6px;
+    color: var(--text-dim); cursor: pointer; transition: .14s;
+}
+.tarea-acciones button svg { width: 13px; height: 13px; stroke: currentColor;
+    fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.tarea-acciones button:hover { color: #22D3EE; border-color: rgba(34,211,238,.4) }
+.tarea-acciones .borrar:hover { color: #F43F5E; border-color: rgba(244,63,94,.4) }
+.tarea.fijada .fijar { color: #22D3EE }
+
+.tarea-pie { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    margin: 8px 0 0 26px }
+.tarea-pie:empty { display: none }
+.tarea-etiq {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-secondary);
+    background: var(--bg-deep); border: 1px solid var(--border);
+    border-radius: 999px; padding: 2px 8px;
+}
+.tarea-prio {
+    font-family: var(--font-mono); font-size: 10.5px; cursor: pointer;
+    background: transparent; border: 1px solid var(--border); border-radius: 999px;
+    padding: 2px 8px; color: var(--text-dim); transition: .14s;
+}
+.tarea-prio:hover { color: var(--text-primary); border-color: #7C5CFF }
+.tarea-prio.p-alta { color: #F43F5E; border-color: rgba(244,63,94,.45) }
+.tarea-fecha { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim);
+    margin-left: auto }
+
+/* Confirmar el borrado en la propia tarjeta, sin modal que interrumpa */
+.tarea-confirm { display: flex; align-items: center; gap: 8px; font-size: 12.5px;
+    color: var(--text-secondary) }
+.tarea-confirm button {
+    background: transparent; border: 1px solid var(--border); border-radius: 6px;
+    padding: 3px 11px; font-family: var(--font-body); font-weight: 600;
+    font-size: 11.5px; cursor: pointer; color: var(--text-secondary);
+}
+.tarea-confirm .si { border-color: #F43F5E; color: #F43F5E }
+.tarea-confirm .si:hover { background: #F43F5E; color: #fff }
+.tarea-confirm .no:hover { color: var(--text-primary) }
+
+.btn-tablero .btn-biblioteca__n { background: rgba(34,211,238,.16); color: #22D3EE }
+
+/* El suelo del banco de trabajo va en el CONTENEDOR, no en el cuerpo.
+   Estaba en .banco-cuerpo (min-height: 92px) mientras .banco se encogia sin
+   limite: el cuerpo medía mas que su padre y se derramaba encima de los
+   botones de abajo. Con dos botones se veia el texto del banco atravesando
+   "Tablero". El suelo aqui, y el cuerpo que se encoja y haga scroll. */
+.banco { min-height: 132px; overflow: hidden }
+.banco-cuerpo { min-height: 0 }

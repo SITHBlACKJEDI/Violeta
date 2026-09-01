@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.4.0"
+STATIC_VERSION = "2.5.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -1053,6 +1053,81 @@ async def biblioteca_borrar(rid: str):
     if not r["success"]:
         raise HTTPException(status_code=404, detail=r["error"])
     return r
+
+
+class TareaRequest(BaseModel):
+    texto: str
+    etiquetas: Optional[list] = None
+    prioridad: Optional[str] = "normal"
+    nota: Optional[str] = ""
+
+
+class TareaEditRequest(BaseModel):
+    texto: Optional[str] = None
+    nota: Optional[str] = None
+    prioridad: Optional[str] = None
+    etiquetas: Optional[list] = None
+    fijada: Optional[bool] = None
+    hecha: Optional[bool] = None
+
+
+@app.get("/api/tareas")
+async def tareas_listar(q: str = "", solo: str = "", etiqueta: str = ""):
+    from core.tareas import buscar, listar
+    return buscar(q) if q else listar(solo, etiqueta)
+
+
+@app.get("/api/tareas/resumen")
+async def tareas_resumen():
+    from core.tareas import resumen
+    return resumen()
+
+
+@app.get("/api/tareas/etiquetas")
+async def tareas_etiquetas():
+    from core.tareas import etiquetas
+    return {"etiquetas": [{"nombre": n, "cuenta": c} for n, c in etiquetas()]}
+
+
+@app.post("/api/tareas")
+async def tareas_crear(req: TareaRequest):
+    from core.tareas import crear
+    r = crear(req.texto, req.etiquetas, req.prioridad, req.nota)
+    if not r["success"]:
+        raise HTTPException(status_code=400, detail=r["error"])
+    return r
+
+
+@app.put("/api/tareas/{tid}")
+async def tareas_editar(tid: str, req: TareaEditRequest):
+    from core.tareas import editar, marcar
+    cambios = req.model_dump(exclude_none=True)
+    # "hecha" no es un campo mas: lleva la fecha de completada consigo.
+    if "hecha" in cambios:
+        r = marcar(tid, cambios.pop("hecha"))
+        if not r["success"]:
+            raise HTTPException(status_code=404, detail=r["error"])
+    if cambios:
+        r = editar(tid, **cambios)
+        if not r["success"]:
+            raise HTTPException(status_code=404, detail=r["error"])
+    from core.tareas import obtener
+    return {"success": True, "tarea": obtener(tid)}
+
+
+@app.delete("/api/tareas/{tid}")
+async def tareas_borrar(tid: str):
+    from core.tareas import borrar
+    r = borrar(tid)
+    if not r["success"]:
+        raise HTTPException(status_code=404, detail=r["error"])
+    return r
+
+
+@app.post("/api/tareas/limpiar")
+async def tareas_limpiar():
+    from core.tareas import limpiar_hechas
+    return limpiar_hechas()
 
 
 @app.get("/api/motores")

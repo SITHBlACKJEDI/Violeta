@@ -184,6 +184,12 @@
                 <span class="btn-biblioteca__n" id="biblio-cuenta">0</span>
             </button>
 
+            <button class="btn-biblioteca btn-tablero" id="btn-tablero">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
+                Tablero
+                <span class="btn-biblioteca__n" id="tab-cuenta">0</span>
+            </button>
+
             <div class="memory-section">
                 <div class="section-header">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6v6l4 2"/></svg>
@@ -399,9 +405,52 @@
         </div>
     </div>
 
+    <!-- TABLERO DE TAREAS: lo que Alfa tiene pendiente. Estilo Google Keep -->
+    <div class="tab-fondo" id="tab-fondo" hidden>
+        <div class="tablero" role="dialog" aria-modal="true" aria-label="Tablero de tareas">
+            <div class="biblio-cab">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
+                <span class="biblio-titulo">Tablero</span>
+                <input type="search" id="tab-q" class="biblio-buscar"
+                       placeholder="Buscar tarea o etiqueta&#8230;" autocomplete="off">
+                <button class="biblio-cerrar" id="tab-cerrar" aria-label="Cerrar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Apuntar algo tiene que costar una linea, no abrir un formulario:
+                 esa es la gracia de Keep y la razon de que uno lo use. -->
+            <form class="tab-nueva" id="tab-nueva">
+                <input type="text" id="tn-texto" class="tn-texto" autocomplete="off"
+                       placeholder="Apunta algo&#8230;">
+                <input type="text" id="tn-etiquetas" class="tn-etiq" autocomplete="off"
+                       placeholder="etiquetas">
+                <select id="tn-prioridad" class="tn-prio" aria-label="Prioridad">
+                    <option value="normal">normal</option>
+                    <option value="alta">alta</option>
+                    <option value="baja">baja</option>
+                </select>
+                <button type="submit" class="biblio-nuevo">Anadir</button>
+            </form>
+
+            <div class="tab-filtros">
+                <div class="tab-modos" role="group" aria-label="Filtrar">
+                    <button data-solo="pendientes" aria-pressed="true">Pendientes</button>
+                    <button data-solo="" aria-pressed="false">Todas</button>
+                    <button data-solo="hechas" aria-pressed="false">Hechas</button>
+                </div>
+                <div class="tab-etiquetas" id="tab-etiquetas"></div>
+                <button class="tab-limpiar" id="tab-limpiar" title="Borrar las tareas ya hechas">Limpiar hechas</button>
+            </div>
+
+            <div class="tab-lista" id="tab-lista"></div>
+        </div>
+    </div>
+
     <script src="/js/avatar.js?v=__VERSION__"></script>
     <script src="/js/app.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
+    <script src="/js/tareas.js?v=__VERSION__"></script>
 
 </body>
 </html>

@@ -91,12 +91,22 @@ Cada una se mide en tres cosas que se rompen por separado:
 - [x] **No creerse cosas falsas sobre sí misma** — no puede guardar "no tengo
       acceso a archivos" y luego creérselo
 - [ ] **Buscar en sus propias sesiones** — *"¿qué hablamos del parser?"*
-- [ ] **Saludar con lo pendiente** — *"ayer dejaste a medias X"*
+- [x] **Saludar con lo pendiente** — el saludo termina con lo que queda en el tablero, y con lo urgente primero
 
 ### Biblioteca — lo que más se usa a diario
 
-- [ ] **Guardar un recurso** — un link, una ruta, un fragmento, con etiquetas
-- [ ] **Encontrarlo después** — buscando por texto o etiqueta
+- [x] **Guardar un recurso** — un link, una ruta, un fragmento, con etiquetas
+- [x] **Encontrarlo después** — buscando por texto o etiqueta
+- [x] **Guardarlo ella** — `biblio_guardar` y `biblio_buscar` son herramientas
+      del agente, no solo un formulario
+
+### Tablero — lo que hay que hacer
+
+- [x] **Apuntar una tarea** — con prioridad y etiquetas, en una línea
+- [x] **Marcarla hecha** — y que quede la fecha, para el *¿qué hice ayer?*
+- [x] **Fijar lo importante arriba** — y que las hechas se aparten solas
+- [x] **Filtrar y buscar** — pendientes, hechas, por etiqueta, sin acentos
+- [x] **Consultarlo ella** — `tareas_ver` mira, `tareas_crear` apunta
 
 ### Presencia — la diferencia entre una herramienta y alguien
 

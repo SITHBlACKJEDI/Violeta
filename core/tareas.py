@@ -1,0 +1,225 @@
+"""Tablero de tareas de Violeta — el Google Keep de Alfa.
+
+Comparte forma con la biblioteca (cosas con etiquetas que se crean, editan,
+buscan y borran) pero se diferencia en lo único que importa: aquí hay ESTADO.
+Una tarea está hecha o pendiente, puede estar fijada arriba y tiene prioridad.
+Una nota de biblioteca no cambia; una tarea es justo lo que cambia.
+
+Archivo propio, como la biblioteca, y por la misma razón: memory.json se
+inyecta entero en cada prompt y una lista de tareas ahí dentro se comería el
+contexto. Violeta no necesita recordarlas de memoria: necesita consultarlas.
+"""
+from __future__ import annotations
+
+import json
+import os
+import unicodedata
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+_POR_DEFECTO = Path(__file__).parent.parent / "data" / "tareas.json"
+
+# Los tests lo sustituyen con patch.object; el centinela distingue
+# "nadie lo ha tocado" de "lo han puesto a un valor".
+_CENTINELA = object()
+ARCHIVO = _CENTINELA
+
+PRIORIDADES = ("alta", "normal", "baja")
+_PESO = {"alta": 0, "normal": 1, "baja": 2}
+
+
+def _archivo() -> Path:
+    if ARCHIVO is not _CENTINELA:
+        return Path(ARCHIVO)
+    base = os.environ.get("VIOLETA_DATA_DIR")
+    return Path(base) / "tareas.json" if base else _POR_DEFECTO
+
+
+def _leer() -> dict:
+    try:
+        return json.loads(_archivo().read_text(encoding="utf-8"))
+    except Exception:
+        return {"tareas": []}
+
+
+def _escribir(datos: dict) -> None:
+    f = _archivo()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _plano(texto: str) -> str:
+    """Minúsculas y sin acentos, para que buscar 'cafe' encuentre 'café'."""
+    sin_tildes = unicodedata.normalize("NFD", str(texto or ""))
+    return "".join(c for c in sin_tildes if unicodedata.category(c) != "Mn").lower()
+
+
+def _limpiar_etiquetas(etiquetas) -> list:
+    vistas, salida = set(), []
+    for e in etiquetas or []:
+        t = str(e).strip().lower()
+        if t and t not in vistas:
+            vistas.add(t)
+            salida.append(t)
+    return salida
+
+
+def crear(texto: str, etiquetas=None, prioridad: str = "normal",
+          nota: str = "") -> dict:
+    texto = (texto or "").strip()
+    if not texto:
+        return {"success": False, "error": "La tarea necesita un texto."}
+
+    tarea = {
+        "id": uuid.uuid4().hex[:12],
+        "texto": texto,
+        "hecha": False,
+        "fijada": False,
+        # Una prioridad inventada no puede costarnos la tarea.
+        "prioridad": prioridad if prioridad in PRIORIDADES else "normal",
+        "etiquetas": _limpiar_etiquetas(etiquetas),
+        "nota": (nota or "").strip(),
+        "creada": datetime.now().isoformat(),
+        "completada": None,
+    }
+    datos = _leer()
+    datos.setdefault("tareas", []).append(tarea)
+    _escribir(datos)
+    return {"success": True, "tarea": tarea}
+
+
+def obtener(tid: str):
+    return next((t for t in _leer().get("tareas", []) if t.get("id") == tid), None)
+
+
+def _ordenar(lista: list) -> list:
+    """Fijadas arriba, hechas abajo, y entre pendientes manda la prioridad.
+
+    Es el orden en que uno mira un tablero: primero lo que decidiste destacar,
+    luego lo urgente, y lo terminado al final para no estorbar.
+    """
+    return sorted(lista, key=lambda t: (
+        t.get("hecha", False),
+        not t.get("fijada", False),
+        _PESO.get(t.get("prioridad", "normal"), 1),
+        t.get("creada", ""),
+    ))
+
+
+def listar(solo: str = "", etiqueta: str = "") -> dict:
+    tareas = _leer().get("tareas", [])
+    if solo == "pendientes":
+        tareas = [t for t in tareas if not t.get("hecha")]
+    elif solo == "hechas":
+        tareas = [t for t in tareas if t.get("hecha")]
+    if etiqueta:
+        e = etiqueta.strip().lower()
+        tareas = [t for t in tareas if e in t.get("etiquetas", [])]
+    return {"tareas": _ordenar(tareas), "total": len(tareas)}
+
+
+def buscar(consulta: str = "") -> dict:
+    tareas = _leer().get("tareas", [])
+    q = _plano(consulta).strip()
+    if q:
+        palabras = q.split()
+
+        def encaja(t):
+            heno = _plano(f"{t.get('texto','')} {t.get('nota','')} "
+                          f"{' '.join(t.get('etiquetas', []))}")
+            return all(p in heno for p in palabras)
+
+        tareas = [t for t in tareas if encaja(t)]
+    return {"tareas": _ordenar(tareas), "total": len(tareas), "consulta": consulta}
+
+
+def marcar(tid: str, hecha: bool = True) -> dict:
+    datos = _leer()
+    for t in datos.get("tareas", []):
+        if t.get("id") != tid:
+            continue
+        t["hecha"] = bool(hecha)
+        # La fecha sirve para "¿qué hice ayer?", que es media gracia del tablero.
+        t["completada"] = datetime.now().isoformat() if hecha else None
+        _escribir(datos)
+        return {"success": True, "tarea": t}
+    return {"success": False, "error": f"No encuentro la tarea {tid}."}
+
+
+def editar(tid: str, **cambios) -> dict:
+    datos = _leer()
+    for t in datos.get("tareas", []):
+        if t.get("id") != tid:
+            continue
+        for campo in ("texto", "nota"):
+            if cambios.get(campo) is not None:
+                t[campo] = str(cambios[campo]).strip()
+        if cambios.get("prioridad") in PRIORIDADES:
+            t["prioridad"] = cambios["prioridad"]
+        if cambios.get("etiquetas") is not None:
+            t["etiquetas"] = _limpiar_etiquetas(cambios["etiquetas"])
+        if cambios.get("fijada") is not None:
+            t["fijada"] = bool(cambios["fijada"])
+        _escribir(datos)
+        return {"success": True, "tarea": t}
+    return {"success": False, "error": f"No encuentro la tarea {tid}."}
+
+
+def borrar(tid: str) -> dict:
+    datos = _leer()
+    antes = len(datos.get("tareas", []))
+    datos["tareas"] = [t for t in datos.get("tareas", []) if t.get("id") != tid]
+    if len(datos["tareas"]) == antes:
+        return {"success": False, "error": f"No encuentro la tarea {tid}."}
+    _escribir(datos)
+    return {"success": True, "borrada": tid}
+
+
+def limpiar_hechas() -> dict:
+    """Vacía lo terminado de una vez, que es como se usa un tablero de verdad."""
+    datos = _leer()
+    antes = len(datos.get("tareas", []))
+    datos["tareas"] = [t for t in datos.get("tareas", []) if not t.get("hecha")]
+    borradas = antes - len(datos["tareas"])
+    _escribir(datos)
+    return {"success": True, "borradas": borradas}
+
+
+def etiquetas() -> list:
+    cuenta = {}
+    for t in _leer().get("tareas", []):
+        for e in t.get("etiquetas", []):
+            cuenta[e] = cuenta.get(e, 0) + 1
+    return sorted(cuenta.items(), key=lambda x: (-x[1], x[0]))
+
+
+def resumen() -> dict:
+    """Lo que Violeta necesita para saludar con lo pendiente."""
+    tareas = _leer().get("tareas", [])
+    pendientes = [t for t in tareas if not t.get("hecha")]
+    return {
+        "pendientes": len(pendientes),
+        "hechas": len(tareas) - len(pendientes),
+        "urgentes": [t["texto"] for t in pendientes if t.get("prioridad") == "alta"][:5],
+        "proximas": [t["texto"] for t in _ordenar(pendientes)][:5],
+    }
+
+def linea_pendientes() -> str:
+    """Una linea para el saludo. Vacia si no hay nada pendiente.
+
+    Si no hay nada, no se dice nada: un saludo que anuncia "no tienes tareas"
+    todos los dias es ruido. Y manda lo urgente, porque de eso va tener
+    prioridades.
+    """
+    try:
+        r = resumen()
+    except Exception:
+        return ""
+    n = r.get("pendientes", 0)
+    if not n:
+        return ""
+    cabeza = (r.get("urgentes") or r.get("proximas") or [""])[0]
+    if n == 1:
+        return f"Tienes una tarea pendiente: {cabeza}."
+    return f"Tienes {n} tareas pendientes; la primera es {cabeza}."
