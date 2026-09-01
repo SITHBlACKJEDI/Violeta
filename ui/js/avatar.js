@@ -1,232 +1,282 @@
-// Avatar procedural de Violeta — wireframe cyberpunk, sin imágenes.
+// ==========================================================================
+// NÚCLEO DE VIOLETA — poliedro wireframe en 3D real, sin librerías.
+//
+// Antes esto era una figura humana dibujada con curvas. Funcionaba como busto,
+// pero pedirle manos y piernas la volvía torpe: una figura entera es dibujo de
+// figura, y las curvas paramétricas no lo dan barato.
+//
+// Esto es otra cosa: un icosaedro que gira, respira y se deforma según lo que
+// Violeta esté haciendo. Se lee como "una inteligencia pensando" sin fingir un
+// cuerpo, y el movimiento es información, no adorno — cada estado tiene su
+// forma, su color y su ritmo.
+//
 // API pública:  window.violetaAvatar.setEstado('pensando')
 // Estados: reposo | pensando | hablando | ejecutando | error
+// ==========================================================================
 
 (function () {
-  const C = { cyan: '#05d9e8', violet: '#a86cff', rose: '#ff2a6d', warm: '#ffc2e8' };
+  const C = { cian: '#22D3EE', violeta: '#7C5CFF', rosa: '#F0ABFC',
+              verde: '#34D399', rojo: '#F43F5E' };
 
   const ESTADOS = {
-    reposo:     { txt: 'EN REPOSO',  acento: C.cyan,   vel: .55, part: 26, barrido: .10, glitch: .004 },
-    pensando:   { txt: 'PENSANDO',   acento: C.violet, vel: 1.5, part: 62, barrido: .38, glitch: .010 },
-    hablando:   { txt: 'HABLANDO',   acento: C.warm,   vel: 1.0, part: 38, barrido: .16, glitch: .004 },
-    ejecutando: { txt: 'EJECUTANDO', acento: C.cyan,   vel: 2.1, part: 80, barrido: .55, glitch: .014 },
-    error:      { txt: 'ERROR',      acento: C.rose,   vel: .8,  part: 20, barrido: .22, glitch: .10  },
+    reposo: {
+      txt: 'EN REPOSO', color: C.cian, giro: 0.22, pulso: 0.5,
+      caos: 0.04, anillos: 0.5, part: 22, glitch: 0.002, escala: 1,
+    },
+    pensando: {
+      txt: 'PENSANDO', color: C.violeta, giro: 0.85, pulso: 1.6,
+      caos: 0.34, anillos: 1.8, part: 60, glitch: 0.008, escala: 1.05,
+    },
+    hablando: {
+      txt: 'HABLANDO', color: C.rosa, giro: 0.35, pulso: 2.6,
+      caos: 0.10, anillos: 0.9, part: 34, glitch: 0.003, escala: 1.02,
+    },
+    ejecutando: {
+      txt: 'EJECUTANDO', color: C.verde, giro: 1.5, pulso: 1.2,
+      caos: 0.55, anillos: 2.6, part: 78, glitch: 0.02, escala: 1.1,
+    },
+    error: {
+      txt: 'ERROR', color: C.rojo, giro: 0.15, pulso: 0.8,
+      caos: 0.8, anillos: 0.3, part: 16, glitch: 0.14, escala: 0.94,
+    },
   };
 
   const cv = document.getElementById('avatar-canvas');
   if (!cv) { console.warn('[avatar] falta #avatar-canvas'); return; }
   const cx = cv.getContext('2d');
-  const W = 480, H = 640;
+  const W = 420, H = 560;
   cv.width = W; cv.height = H;
 
-  let estado = 'reposo', t = 0, parpadeo = 0, proxParpadeo = 150, volverA = null;
+  let estado = 'reposo', t = 0, volverA = null;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const TOP = H * 0.035, ALTO = H * 0.92;
-  const CHIN = 0.205, HOMBRO = 0.345;
+  // Los parámetros se interpolan hacia el estado destino: los cambios se ven
+  // como una transición, no como un corte.
+  const act = { ...ESTADOS.reposo };
 
-  // Perfil femenino joven. u: 0 = coronilla, 1 = base.
-  // Cabeza pequeña respecto al cuerpo (~5 cabezas) = silueta alta y joven.
-  function perfil(u) {
-    if (u < 0.012) return 0;
-    if (u <= 0.078) { const k = (u - 0.012) / 0.066; return 16 + 33 * Math.sin(k * Math.PI / 2); }
-    if (u <= 0.132) return 49 + 2 * Math.sin((u - 0.078) / 0.054 * Math.PI);
-    if (u <= CHIN)  { const k = (u - 0.132) / (CHIN - 0.132); return 8 + 42 * Math.pow(1 - k, 1.55); }
-    // Cuello corto: iba de 0.205 a 0.285 (casi media cabeza de largo) y la
-    // hacía parecer una jirafa. Ahora acaba en 0.245.
-    if (u <= 0.245) { const k = (u - CHIN) / 0.04; return 19 - 2 * k; }
-    if (u <= HOMBRO){ const k = (u - 0.245) / 0.10; return 17 + 76 * Math.pow(k, .74); }
-    if (u <= 0.485) { const k = (u - HOMBRO) / 0.14; return 93 - 7 * k + 6 * Math.sin(k * Math.PI); }
-    if (u <= 0.625) { const k = (u - 0.485) / 0.14; return 92 - 33 * Math.pow(k, .90); }
-    if (u <= 0.775) { const k = (u - 0.625) / 0.15; return 59 + 25 * Math.sin(k * Math.PI * 0.60); }
-    const k = (u - 0.775) / 0.225; return 82 * (1 - k * 0.50);
+  // --- Icosaedro: 12 vértices, 30 aristas ---------------------------------
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const VERTICES = [
+    [-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0],
+    [0, -1, PHI], [0, 1, PHI], [0, -1, -PHI], [0, 1, -PHI],
+    [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1],
+  ].map(function (v) {
+    const n = Math.hypot(v[0], v[1], v[2]);
+    return [v[0] / n, v[1] / n, v[2] / n];
+  });
+
+  // En un icosaedro normalizado las aristas son los pares más cercanos.
+  const ARISTAS = [];
+  for (let i = 0; i < 12; i++) {
+    for (let j = i + 1; j < 12; j++) {
+      const d = Math.hypot(VERTICES[i][0] - VERTICES[j][0],
+                           VERTICES[i][1] - VERTICES[j][1],
+                           VERTICES[i][2] - VERTICES[j][2]);
+      if (d < 1.2) ARISTAS.push([i, j]);
+    }
   }
 
-  const particulas = Array.from({ length: 90 }, () => ({
-    x: Math.random() * W, y: Math.random() * H, v: .25 + Math.random() * 1.1,
-    r: .5 + Math.random() * 1.5, a: .1 + Math.random() * .5,
-  }));
+  // Semilla fija por vértice: el caos deforma, pero siempre igual para el mismo
+  // vértice. Si fuera aleatorio por fotograma temblaría como ruido de televisión.
+  const SEMILLA = VERTICES.map(function (_, i) { return i * 2.399963; });
 
-  const trazo = (c, w, b, a) => { cx.strokeStyle = c; cx.lineWidth = w; cx.shadowColor = c; cx.shadowBlur = b; cx.globalAlpha = a; };
-  const py = (u, resp) => TOP + u * ALTO + resp * 2.2;
+  const R = 96;                        // radio base
+  const CX = W / 2, CY = H * 0.42;     // centro en pantalla
+  const CAMARA = 3.2;                  // distancia, para la perspectiva
 
-  function suelo(cfg) {
-    cx.save(); trazo(cfg.acento, 1, 8, .15);
-    const hy = H * 0.82;
-    for (let i = 0; i < 9; i++) { const y = hy + Math.pow(i / 8, 2.1) * (H - hy); cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke(); }
-    for (let i = -6; i <= 6; i++) { cx.beginPath(); cx.moveTo(W / 2 + i * 20, hy); cx.lineTo(W / 2 + i * 185, H); cx.stroke(); }
+  function rotar(v, ax, ay) {
+    let x = v[0], y = v[1], z = v[2];
+    let c = Math.cos(ay), s = Math.sin(ay);
+    const x2 = x * c - z * s; z = x * s + z * c; x = x2;
+    c = Math.cos(ax); s = Math.sin(ax);
+    const y2 = y * c - z * s; z = y * s + z * c; y = y2;
+    return [x, y, z];
+  }
+
+  function proyectar(v) {
+    const f = CAMARA / (CAMARA - v[2]);   // lo cercano se ve más grande
+    return { x: CX + v[0] * R * f, y: CY + v[1] * R * f, z: v[2] };
+  }
+
+  const particulas = Array.from({ length: 80 }, function () {
+    return {
+      x: Math.random() * W, y: Math.random() * H,
+      v: 0.2 + Math.random() * 1.2, r: 0.5 + Math.random() * 1.5,
+      a: 0.08 + Math.random() * 0.45,
+    };
+  });
+
+  function trazo(color, ancho, blur, alfa) {
+    cx.strokeStyle = color; cx.lineWidth = ancho;
+    cx.shadowColor = color; cx.shadowBlur = blur; cx.globalAlpha = alfa;
+  }
+
+  function fondo() {
+    cx.fillStyle = '#05060d';
+    cx.fillRect(0, 0, W, H);
+    // Rejilla en perspectiva, muy tenue: da suelo sin robar protagonismo.
+    cx.save(); trazo(act.color, 1, 6, 0.10);
+    const hy = H * 0.80;
+    for (let i = 0; i < 8; i++) {
+      const y = hy + Math.pow(i / 7, 2.2) * (H - hy);
+      cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke();
+    }
+    for (let i = -5; i <= 5; i++) {
+      cx.beginPath(); cx.moveTo(CX + i * 18, hy); cx.lineTo(CX + i * 170, H); cx.stroke();
+    }
     cx.restore();
   }
 
-  function cuerpo(cfg, resp, dx) {
-    cx.save();
-    const onda = (t * 0.004 * cfg.vel) % 1.6;   // onda de materializacion
-
-    for (let i = 0; i <= 60; i++) {
-      const u = i / 60, hw = perfil(u) * (1 + resp * 0.010);
-      if (hw <= 1) continue;
-      const cerca = 1 - Math.min(1, Math.abs(u - (onda - 0.3)) * 3.4);
-      const brillo = .10 + .26 * Math.pow(1 - Math.abs(u - .14) / .95, 3) + .30 * Math.max(0, cerca);
-      trazo(cfg.acento, 1, 7, Math.min(.9, brillo));
-      cx.beginPath(); cx.ellipse(W / 2 + dx, py(u, resp), hw, hw * 0.17, 0, 0, Math.PI * 2); cx.stroke();
-    }
-
-    trazo(cfg.acento, 1.7, 17, .66);
-    for (const s of [-1, 1]) {
-      cx.beginPath();
-      for (let i = 0; i <= 120; i++) {
-        const u = i / 120, hw = perfil(u) * (1 + resp * 0.010);
-        const x = W / 2 + dx + s * hw, y = py(u, resp);
-        i ? cx.lineTo(x, y) : cx.moveTo(x, y);
-      }
-      cx.stroke();
-    }
-
-    trazo(cfg.acento, 1.2, 11, .46);
-    for (const s of [-1, 1]) {
-      cx.beginPath();
-      cx.ellipse(W / 2 + dx + s * 35, py(0.418, resp), 30, 23, s * 0.20, Math.PI * 0.06, Math.PI * 0.99);
-      cx.stroke();
-    }
-
-    // BRAZOS. Sin manos a proposito: esto es un BUSTO. Probamos a anadirle
-    // manos y piernas y salio peor — una figura entera pide dibujo de figura,
-    // que las curvas parametricas no dan barato. Un busto bien hecho vale mas
-    // que un cuerpo entero torpe.
-    trazo(cfg.acento, 1.2, 11, .42);
-    for (const s of [-1, 1]) {
-      cx.beginPath();
-      for (let i = 0; i <= 34; i++) {
-        const k = i / 34, u = HOMBRO + k * 0.46;
-        cx.lineTo(W / 2 + dx + s * (perfil(u) * 1.05 + 7 * Math.sin(k * Math.PI * 0.9)), py(u, resp));
-      }
-      cx.stroke();
-    }
-
-    // PELO tipo bob. Dos arreglos sobre la version anterior:
-    //  - Arranca en la CORONILLA (u=0.010) pegado al craneo, no mas abajo y mas
-    //    ancho: por eso antes se le veia la coronilla pelada.
-    //  - Termina justo bajo la mandibula, no por la cintura.
-    trazo(cfg.acento, 1.05, 10, .34);
-    for (let m = 0; m < 20; m++) {
-      const s = m < 10 ? -1 : 1, k = (m % 10) / 9;
-      cx.beginPath();
-      for (let i = 0; i <= 46; i++) {
-        const pp = i / 46;
-        const u = 0.010 + pp * 0.25;
-        const craneo = perfil(Math.min(u, 0.132)) || 20;
-        const ancho = u < 0.14
-          ? craneo * (1.05 + k * 0.10)
-          : (49 + (u - 0.14) * 42) * (1.02 + k * 0.10);
-        const onda = u < 0.14 ? 0
-          : Math.sin(t * 0.03 * cfg.vel + i * 0.19 + m * 1.1) * (u - 0.14) * 42;
-        cx.lineTo(W / 2 + dx + s * ancho + onda * s, py(u, resp));
-      }
-      cx.stroke();
-    }
-    // Flequillo: dos trazos cortos sobre la frente, el toque cyborg.
-    trazo(cfg.acento, 1.2, 10, .40);
-    for (const s of [-1, 1]) {
-      cx.beginPath();
-      cx.moveTo(W / 2 + dx + s * 47, py(0.052, resp));
-      cx.quadraticCurveTo(W / 2 + dx + s * 27, py(0.090, resp),
-                          W / 2 + dx + s * 5, py(0.078, resp));
-      cx.stroke();
-    }
-
-
-    const abierto = parpadeo > 0 ? 0.10 : 1;
-    const oy = py(0.118, resp);
-    for (const s of [-1, 1]) {
-      const ox = W / 2 + dx + s * 21;
-      trazo(cfg.acento, 2, 19, .92);
-      cx.beginPath();
-      cx.moveTo(ox - 13, oy);
-      cx.quadraticCurveTo(ox, oy - 10.5 * abierto, ox + 13, oy);
-      cx.quadraticCurveTo(ox, oy + 7.5 * abierto, ox - 13, oy);
-      cx.stroke();
-      if (abierto > .5) {
-        cx.fillStyle = '#fff'; cx.shadowBlur = 24; cx.globalAlpha = .95;
-        cx.beginPath(); cx.arc(ox, oy, 2.5, 0, Math.PI * 2); cx.fill();
-      }
-      trazo(cfg.acento, 1, 8, .40);
-      cx.beginPath(); cx.moveTo(ox - 13, oy - 12.5);
-      cx.quadraticCurveTo(ox, oy - 17.5, ox + 13.5, oy - 11); cx.stroke();
-    }
-    trazo(cfg.acento, 1, 7, .28);
-    cx.beginPath(); cx.moveTo(W / 2 + dx, oy + 3.5); cx.lineTo(W / 2 + dx - 2.5, py(0.163, resp)); cx.stroke();
-    trazo(cfg.acento, 1.3, 10, .44);
-    const ly = py(0.180, resp);
-    cx.beginPath(); cx.moveTo(W / 2 + dx - 9, ly);
-    cx.quadraticCurveTo(W / 2 + dx, ly + 4, W / 2 + dx + 9, ly); cx.stroke();
-
-    const pulso = estado === 'hablando'
-      ? .55 + .45 * Math.abs(Math.sin(t * 0.13))
-      : .55 + .25 * Math.sin(t * 0.035 * cfg.vel);
-    const ny = py(0.445, resp);
-    const g = cx.createRadialGradient(W / 2 + dx, ny, 0, W / 2 + dx, ny, 42 * pulso);
-    g.addColorStop(0, cfg.acento); g.addColorStop(.35, cfg.acento + '66'); g.addColorStop(1, 'transparent');
-    cx.globalAlpha = .52; cx.shadowBlur = 0; cx.fillStyle = g;
-    cx.beginPath(); cx.arc(W / 2 + dx, ny, 42 * pulso, 0, Math.PI * 2); cx.fill();
-    cx.restore();
-  }
-
-  function dibujarParticulas(cfg) {
-    cx.save(); cx.shadowColor = cfg.acento;
-    for (let i = 0; i < cfg.part; i++) {
-      const p = particulas[i]; p.y -= p.v * cfg.vel;
+  function pintarParticulas() {
+    cx.save(); cx.shadowColor = act.color;
+    const n = Math.round(act.part);
+    for (let i = 0; i < n; i++) {
+      const p = particulas[i];
+      p.y -= p.v * (0.4 + act.giro);
       if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
-      cx.globalAlpha = p.a; cx.shadowBlur = 8; cx.fillStyle = cfg.acento;
+      cx.globalAlpha = p.a; cx.shadowBlur = 8; cx.fillStyle = act.color;
       cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, Math.PI * 2); cx.fill();
     }
     cx.restore();
   }
 
-  function barrido(cfg) {
-    const y = (t * (1.1 + cfg.barrido * 7)) % (H + 140) - 70;
-    const g = cx.createLinearGradient(0, y - 34, 0, y + 34);
-    g.addColorStop(0, 'transparent'); g.addColorStop(.5, cfg.acento + '2e'); g.addColorStop(1, 'transparent');
-    cx.save(); cx.globalAlpha = .85; cx.fillStyle = g; cx.fillRect(0, y - 34, W, 68); cx.restore();
-    cx.save(); cx.globalAlpha = .05; cx.fillStyle = '#000';
+  function anillos(gl) {
+    // Tres órbitas en planos distintos. Giran más rápido cuanto más ocupada está.
+    cx.save();
+    for (let a = 0; a < 3; a++) {
+      const fase = t * 0.006 * (0.4 + act.anillos) + a * 2.1;
+      const rx = R * (1.45 + a * 0.16);
+      const ry = rx * (0.16 + 0.30 * Math.abs(Math.sin(fase)));
+      const inc = fase * 0.7 + a;
+      trazo(act.color, 1.1, 10, 0.13 + 0.16 * Math.abs(Math.cos(fase)));
+      cx.beginPath();
+      cx.ellipse(CX + gl, CY, rx, ry, inc, 0, Math.PI * 2);
+      cx.stroke();
+
+      // Un punto recorriendo la órbita: se lee como proceso en marcha.
+      const ang = fase * 2.4 + a;
+      const ex = Math.cos(ang) * rx, ey = Math.sin(ang) * ry;
+      const px = CX + gl + ex * Math.cos(inc) - ey * Math.sin(inc);
+      const py = CY + ex * Math.sin(inc) + ey * Math.cos(inc);
+      cx.globalAlpha = 0.85; cx.shadowBlur = 16; cx.fillStyle = act.color;
+      cx.beginPath(); cx.arc(px, py, 2.2, 0, Math.PI * 2); cx.fill();
+    }
+    cx.restore();
+  }
+
+  function poliedro(color, gl) {
+    const ax = t * 0.004 * act.giro, ay = t * 0.006 * act.giro;
+    const respira = 1 + Math.sin(t * 0.02) * 0.035;
+
+    // Cada vértice se aleja o acerca del centro según el caos del estado:
+    // en reposo es casi una esfera, ejecutando es un erizo.
+    const puntos = VERTICES.map(function (v, i) {
+      const d = (1 + act.caos * Math.sin(t * 0.03 + SEMILLA[i] * 3) * 0.55)
+                * respira * act.escala;
+      return proyectar(rotar([v[0] * d, v[1] * d, v[2] * d], ax, ay));
+    });
+
+    cx.save();
+    // Aristas: la profundidad marca el brillo, así se lee el volumen.
+    for (const par of ARISTAS) {
+      const a = puntos[par[0]], b = puntos[par[1]];
+      const prof = ((a.z + b.z) / 2 + 1) / 2;      // 0 lejos .. 1 cerca
+      trazo(color, 0.7 + 0.9 * prof, 8, 0.12 + 0.55 * prof);
+      cx.beginPath();
+      cx.moveTo(a.x + gl, a.y); cx.lineTo(b.x + gl, b.y);
+      cx.stroke();
+    }
+    // Vértices
+    for (const p of puntos) {
+      const prof = (p.z + 1) / 2;
+      cx.globalAlpha = 0.25 + 0.7 * prof;
+      cx.shadowBlur = 14; cx.shadowColor = color; cx.fillStyle = '#fff';
+      cx.beginPath(); cx.arc(p.x + gl, p.y, 1.1 + 1.6 * prof, 0, Math.PI * 2);
+      cx.fill();
+    }
+    cx.restore();
+  }
+
+  function nucleo() {
+    // El corazón. Hablando late con la voz; el resto del tiempo, respira.
+    const pulso = estado === 'hablando'
+      ? 0.55 + 0.45 * Math.abs(Math.sin(t * 0.11))
+      : 0.55 + 0.22 * Math.sin(t * 0.02 * act.pulso);
+    const r = 34 * pulso * act.escala;
+    const g = cx.createRadialGradient(CX, CY, 0, CX, CY, r);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.25, act.color);
+    g.addColorStop(1, 'transparent');
+    cx.save();
+    cx.globalAlpha = 0.5; cx.shadowBlur = 0; cx.fillStyle = g;
+    cx.beginPath(); cx.arc(CX, CY, r, 0, Math.PI * 2); cx.fill();
+    cx.restore();
+  }
+
+  function barrido() {
+    const y = (t * (0.6 + act.anillos * 1.6)) % (H + 120) - 60;
+    const g = cx.createLinearGradient(0, y - 30, 0, y + 30);
+    g.addColorStop(0, 'transparent');
+    g.addColorStop(0.5, act.color + '26');
+    g.addColorStop(1, 'transparent');
+    cx.save(); cx.globalAlpha = 0.8; cx.fillStyle = g;
+    cx.fillRect(0, y - 30, W, 60); cx.restore();
+
+    cx.save(); cx.globalAlpha = 0.05; cx.fillStyle = '#000';
     for (let i = 0; i < H; i += 3) cx.fillRect(0, i, W, 1);
     cx.restore();
   }
 
+  function acercar(destino) {
+    // Los cambios se ven como transición, no como corte.
+    const k = 0.06;
+    ['giro', 'pulso', 'caos', 'anillos', 'part', 'glitch', 'escala'].forEach(function (campo) {
+      act[campo] += (destino[campo] - act[campo]) * k;
+    });
+    act.color = destino.color;   // el color sí cambia de golpe: es una señal
+  }
+
   function frame() {
-    const cfg = ESTADOS[estado] || ESTADOS.reposo;
-    t += reduce ? 0.25 : 1;
-    if (--proxParpadeo <= 0) { parpadeo = 7; proxParpadeo = 180 + Math.random() * 220; }
-    if (parpadeo > 0) parpadeo--;
-    const resp = Math.sin(t * 0.017 * cfg.vel) * 2.6;
-    const glitch = Math.random() < cfg.glitch ? (Math.random() - .5) * 22 : 0;
+    acercar(ESTADOS[estado] || ESTADOS.reposo);
+    t += reduce ? 0.3 : 1;
 
-    cx.clearRect(0, 0, W, H); cx.fillStyle = '#04040a'; cx.fillRect(0, 0, W, H);
-    suelo(cfg); dibujarParticulas(cfg);
+    const gl = Math.random() < act.glitch ? (Math.random() - 0.5) * 26 : 0;
 
+    cx.clearRect(0, 0, W, H);
+    fondo();
+    pintarParticulas();
+    anillos(gl);
+
+    // Aberración cromática: una copia desplazada en modo aditivo.
     cx.globalCompositeOperation = 'lighter';
-    cx.save(); cx.translate(-1.6 + glitch * 0.5, 0);
-    cuerpo({ ...cfg, acento: estado === 'error' ? C.rose : C.violet }, resp, 0); cx.restore();
-    cx.save(); cx.translate(1.6 - glitch * 0.5, 0);
-    cuerpo(cfg, resp, glitch); cx.restore();
+    cx.save(); cx.translate(-1.8 + gl * 0.4, 0);
+    poliedro(estado === 'error' ? C.rojo : C.violeta, 0);
+    cx.restore();
+    cx.save(); cx.translate(1.8 - gl * 0.4, 0);
+    poliedro(act.color, gl);
+    cx.restore();
     cx.globalCompositeOperation = 'source-over';
 
-    barrido(cfg);
-    cx.globalAlpha = 1; cx.shadowBlur = 0;
+    nucleo();
+    barrido();
 
+    cx.globalAlpha = 1; cx.shadowBlur = 0;
     if (!document.hidden) requestAnimationFrame(frame);
-    else setTimeout(frame, 300);   // no quemar CPU con la pestaña oculta
+    else setTimeout(frame, 300);     // no quemar CPU con la pestaña oculta
   }
 
   window.violetaAvatar = {
-    setEstado(nuevo, msVolver) {
+    setEstado: function (nuevo, msVolver) {
       if (!ESTADOS[nuevo]) return;
       estado = nuevo;
       const el = document.getElementById('avatar-estado');
       if (el) el.textContent = ESTADOS[nuevo].txt;
       clearTimeout(volverA);
-      if (msVolver) volverA = setTimeout(() => window.violetaAvatar.setEstado('reposo'), msVolver);
+      if (msVolver) {
+        volverA = setTimeout(function () { window.violetaAvatar.setEstado('reposo'); }, msVolver);
+      }
     },
-    getEstado() { return estado; },
+    getEstado: function () { return estado; },
   };
 
   frame();
