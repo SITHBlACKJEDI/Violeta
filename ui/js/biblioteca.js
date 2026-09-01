@@ -125,59 +125,90 @@ function biblioBorrar(r, div) {
     };
 }
 
-function biblioEditar(r) {
-    const titulo = prompt('Titulo', r.titulo);
-    if (titulo === null) return;
-    const contenido = prompt('Contenido', r.contenido);
-    if (contenido === null) return;
-    const etiquetas = prompt('Etiquetas (separadas por comas)', (r.etiquetas || []).join(', '));
-    if (etiquetas === null) return;
+// --- Formulario integrado -------------------------------------------------
+// Antes esto eran tres prompt() del navegador seguidos: cajas grises sin decir
+// para que servia ninguna. Ahora es un formulario que se explica solo.
+const bf = {
+    form: document.getElementById('biblio-form'),
+    titulo: document.getElementById('bf-titulo'),
+    tipo: document.getElementById('bf-tipo'),
+    contenido: document.getElementById('bf-contenido'),
+    etiquetas: document.getElementById('bf-etiquetas'),
+    notas: document.getElementById('bf-notas'),
+    error: document.getElementById('bf-error'),
+    guardar: document.getElementById('bf-guardar'),
+};
+let editandoId = null;
 
-    fetch('/api/biblioteca/' + r.id, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            titulo: titulo,
-            contenido: contenido,
-            etiquetas: etiquetas.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
-        }),
-    }).then(async function () {
-        await biblioCargar();
-        await biblioPintarEtiquetas();
-    });
+function bfAbrir(recurso) {
+    if (!bf.form) return;
+    editandoId = recurso ? recurso.id : null;
+    bf.titulo.value = recurso ? recurso.titulo : '';
+    bf.tipo.value = recurso ? recurso.tipo : 'link';
+    bf.contenido.value = recurso ? recurso.contenido : '';
+    bf.etiquetas.value = recurso ? (recurso.etiquetas || []).join(', ') : '';
+    bf.notas.value = recurso ? (recurso.notas || '') : '';
+    bf.error.textContent = '';
+    bf.guardar.textContent = recurso ? 'Guardar cambios' : 'Guardar';
+    bf.form.hidden = false;
+    bf.titulo.focus();
 }
 
-async function biblioNuevo() {
-    const titulo = prompt('Titulo');
-    if (!titulo) return;
-    const contenido = prompt('Contenido (link, ruta, fragmento...)');
-    if (!contenido) return;
-    const tipo = prompt('Tipo (' + TIPOS_BIB.join(' / ') + ')', esUrl(contenido) ? 'link' : 'nota');
-    const etiquetas = prompt('Etiquetas (separadas por comas)', '') || '';
+function bfCerrar() {
+    if (bf.form) bf.form.hidden = true;
+    editandoId = null;
+}
 
-    const resp = await fetch('/api/biblioteca', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            titulo: titulo,
-            contenido: contenido,
-            tipo: TIPOS_BIB.indexOf(tipo) !== -1 ? tipo : 'nota',
-            etiquetas: etiquetas.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
-        }),
-    });
-    if (!resp.ok) {
-        const e = await resp.json();
-        alert(e.detail || 'No se pudo guardar');
+function biblioEditar(r) { bfAbrir(r); }
+
+async function bfEnviar(e) {
+    e.preventDefault();
+    const titulo = bf.titulo.value.trim();
+    const contenido = bf.contenido.value.trim();
+    if (!titulo || !contenido) {
+        bf.error.textContent = 'El título y el contenido hacen falta.';
         return;
     }
-    await biblioCargar();
-    await biblioPintarEtiquetas();
+    const cuerpo = {
+        titulo: titulo,
+        contenido: contenido,
+        tipo: bf.tipo.value,
+        etiquetas: bf.etiquetas.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+        notas: bf.notas.value.trim(),
+    };
+    bf.guardar.disabled = true;
+    try {
+        const url = editandoId ? '/api/biblioteca/' + editandoId : '/api/biblioteca';
+        const resp = await fetch(url, {
+            method: editandoId ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cuerpo),
+        });
+        if (!resp.ok) {
+            const err = await resp.json();
+            bf.error.textContent = err.detail || 'No se pudo guardar.';
+            return;
+        }
+        bfCerrar();
+        await biblioCargar();
+        await biblioPintarEtiquetas();
+    } finally {
+        bf.guardar.disabled = false;
+    }
 }
+
+bf.form?.addEventListener('submit', bfEnviar);
+document.getElementById('bf-cancelar')?.addEventListener('click', bfCerrar);
+// El tipo se adivina al pegar: si es una URL, es un link.
+bf.contenido?.addEventListener('blur', function () {
+    if (!editandoId && esUrl(bf.contenido.value)) bf.tipo.value = 'link';
+});
 
 function biblioAbrir(abrir) {
     if (!biblioFondo) return;
     biblioFondo.hidden = (abrir === false);
     if (abrir !== false) {
+        bfCerrar();
         biblioCargar();
         biblioPintarEtiquetas();
         if (biblioQ) biblioQ.focus();
@@ -186,7 +217,7 @@ function biblioAbrir(abrir) {
 
 document.getElementById('btn-biblioteca')?.addEventListener('click', function () { biblioAbrir(true); });
 document.getElementById('biblio-cerrar')?.addEventListener('click', function () { biblioAbrir(false); });
-document.getElementById('biblio-nuevo')?.addEventListener('click', biblioNuevo);
+document.getElementById('biblio-nuevo')?.addEventListener('click', function () { bfAbrir(null); });
 biblioFondo?.addEventListener('click', function (e) { if (e.target === biblioFondo) biblioAbrir(false); });
 document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && biblioFondo && !biblioFondo.hidden) biblioAbrir(false);

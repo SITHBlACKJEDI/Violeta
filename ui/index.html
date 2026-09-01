@@ -350,6 +350,51 @@
                 </button>
             </div>
             <div class="biblio-etiquetas" id="biblio-etiquetas"></div>
+            <!-- Formulario integrado. Antes esto eran prompt() del navegador:
+                 tres cajas grises seguidas, sin decir para que servia ninguna. -->
+            <form class="biblio-form" id="biblio-form" hidden>
+                <div class="biblio-form-fila">
+                    <label>
+                        <span>Título</span>
+                        <input type="text" id="bf-titulo" required
+                               placeholder="Ruta del Qwen3.6" autocomplete="off">
+                    </label>
+                    <label class="bf-tipo">
+                        <span>Tipo</span>
+                        <select id="bf-tipo">
+                            <option value="link">link</option>
+                            <option value="ruta">ruta</option>
+                            <option value="codigo">código</option>
+                            <option value="nota">nota</option>
+                            <option value="api">api</option>
+                            <option value="guia">guía</option>
+                        </select>
+                    </label>
+                </div>
+                <label>
+                    <span>Contenido <em>la URL, la ruta o el fragmento</em></span>
+                    <textarea id="bf-contenido" rows="3" required
+                              placeholder="C:/DISCOPLUTON/models/Qwen3.6.gguf"></textarea>
+                </label>
+                <div class="biblio-form-fila">
+                    <label>
+                        <span>Etiquetas <em>separadas por comas</em></span>
+                        <input type="text" id="bf-etiquetas" placeholder="modelo, llamacpp"
+                               autocomplete="off">
+                    </label>
+                    <label>
+                        <span>Nota <em>opcional</em></span>
+                        <input type="text" id="bf-notas" placeholder="para qué lo quieres"
+                               autocomplete="off">
+                    </label>
+                </div>
+                <div class="biblio-form-pie">
+                    <span class="biblio-form-error" id="bf-error"></span>
+                    <button type="button" class="bf-cancelar" id="bf-cancelar">Cancelar</button>
+                    <button type="submit" class="bf-guardar" id="bf-guardar">Guardar</button>
+                </div>
+            </form>
+
             <div class="biblio-lista" id="biblio-lista"></div>
         </div>
     </div>

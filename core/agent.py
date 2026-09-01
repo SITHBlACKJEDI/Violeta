@@ -263,10 +263,15 @@ class VioletaAgent:
             # Parsear bloques [AGENTE] para handoff al agente
             clean_content, agent_instruction = self._parse_agent_blocks(clean_content)
             
+            # Estos cinco se leen SIEMPRE al construir la respuesta, así que se
+            # inicializan SIEMPRE. agent_model_used se quedó fuera de aquí al
+            # añadir los dos cerebros y dejó a Violeta muda: cualquier "hola"
+            # devolvía 500 con UnboundLocalError.
             agent_status = None
             agent_pending_step = None
             agent_history = None
             agent_final_answer = None
+            agent_model_used = None
             
             if agent_instruction:
                 # Lanzar run_agent_loop con la instruccion del bloque [AGENTE]
