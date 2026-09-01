@@ -1562,25 +1562,37 @@ async function callAgentStream(instruction, history, approvedStep, onEvento) {
     return terminal;
 }
 
-// ---- Escritura a ritmo humano ------------------------------------------
-// El modelo escupe a tirones: 40 caracteres de golpe, pausa, 12 más. Si lo
-// pintáramos tal cual se vería como una máquina. Aquí los fragmentos entran a
-// una cola y salen a velocidad constante, como escribe una persona rápida.
-// Velocidad de escritura, en caracteres por segundo. Empezó en 55 ("rápido
-// pero humano") y se quedó corta: 900 caracteres tardaban 14 segundos en
-// pintarse DESPUÉS de que el modelo ya los hubiera escrito. A 900 c/s los
-// mismos 900 caracteres salen en un segundo: se sigue viendo fluir, pero deja
-// de ser la animación lo que te hace esperar.
-// El límite no era el intervalo: era que el código antiguo escribía una
-// FRACCIÓN de la cola por tick. Ahora se calcula por tiempo transcurrido, así
-// que la velocidad ya no depende de cada cuánto salta el reloj.
-// (Se probó con requestAnimationFrame y se descartó: no corre con la ventana
-// oculta, así que la escritura se congelaba al cambiar de pestaña.)
-const CPS = 900;
-// Como mucho, cuatro fotogramas (~67ms) para vaciar lo que haya en cola. Es lo
-// que garantiza que la escritura nunca va por detrás del modelo.
-const FOTOGRAMAS_PARA_VACIAR = 4;
-const PASO_MS = 16;                 // ~60 pasos por segundo
+// ---- Escritura acompasada al modelo -------------------------------------
+// El modelo escupe a tirones: 40 caracteres de golpe, pausa, 12 mas. Pintarlo
+// tal cual se ve como una maquina, asi que los fragmentos entran a una cola.
+//
+// La velocidad NO es fija, y ese fue el error anterior. Puesta a 900 c/s, el
+// teclado vaciaba la cola al instante y se quedaba parado esperando al modelo:
+// cuanto mas rapido escribia, MAS se veian los huecos. Correr mas no arregla
+// una pausa causada por ir por delante.
+//
+// Ahora se acompasa: cada paso escribe la fraccion de cola que toca para
+// vaciarla en HORIZONTE_MS. Si el modelo va rapido, la cola crece y se escribe
+// rapido; si va lento, se escribe lento y siempre queda algo por delante. El
+// texto va medio segundo por detras de la generacion, y a cambio no se para.
+const HORIZONTE_MS = 450;   // el colchon que se mantiene por delante
+const CPS_MAX = 2000;       // techo: que ni el modelo mas rapido salga de golpe
+const CPS_MIN = 40;         // suelo: un goteo lento tampoco se queda congelado
+const PASO_MS = 16;         // ~60 pasos por segundo
+
+// Cuantos caracteres tocan, dado lo que hay en cola y el tiempo transcurrido.
+//
+// Va por TIEMPO y no por numero de pasos a proposito: el navegador estrangula
+// los temporizadores de las pestañas en segundo plano a uno por segundo, y
+// contando pasos la escritura se arrastraria. Contando tiempo, ese paso largo
+// escribe lo que le corresponde a un segundo y se pone al dia.
+function cuantosToca(cola, msTranscurridos) {
+    // Velocidad para vaciar la cola en HORIZONTE_MS: si el modelo acelera, la
+    // cola crece y esto acelera solo. Es lo que mantiene el paso.
+    const cps = Math.min(CPS_MAX, Math.max(CPS_MIN, cola / (HORIZONTE_MS / 1000)));
+    return Math.min(cola, Math.max(1, Math.round((cps * msTranscurridos) / 1000)));
+}
+
 let colaTexto = '', destinoTexto = null, tecleando = null;
 
 function empezarAEscribir() {
@@ -1593,31 +1605,20 @@ function empezarAEscribir() {
     cursor.textContent = '▌';
     destinoTexto.appendChild(cursor);
 
-    let anterior = performance.now(), deuda = 0;
+    let anterior = performance.now();
     tecleando = setInterval(function () {
-        if (!destinoTexto) return;
         const ahora = performance.now();
-        deuda += ((ahora - anterior) / 1000) * CPS;
+        const ms = ahora - anterior;
         anterior = ahora;
-        if (colaTexto.length) {
-            // Se escribe lo que toca por tiempo, o lo que haga falta para no
-            // acumular cola. Lo que sea más.
-            const cuantos = Math.min(colaTexto.length, Math.max(
-                Math.floor(deuda),
-                Math.ceil(colaTexto.length / FOTOGRAMAS_PARA_VACIAR)));
-            if (cuantos > 0) {
-                deuda = Math.max(0, deuda - cuantos);
-                destinoTexto.dataset.escrito += colaTexto.slice(0, cuantos);
-                colaTexto = colaTexto.slice(cuantos);
-                destinoTexto.firstChild
-                    ? destinoTexto.firstChild.textContent = destinoTexto.dataset.escrito
-                    : destinoTexto.insertBefore(
-                        document.createTextNode(destinoTexto.dataset.escrito), cursor);
-                cliOutput.scrollTop = cliOutput.scrollHeight;
-            }
-        } else {
-            deuda = Math.min(deuda, CPS * 0.1);   // sin cola no se acumula crédito
-        }
+        if (!destinoTexto || !colaTexto.length) return;
+        const cuantos = cuantosToca(colaTexto.length, ms);
+        destinoTexto.dataset.escrito += colaTexto.slice(0, cuantos);
+        colaTexto = colaTexto.slice(cuantos);
+        destinoTexto.firstChild
+            ? destinoTexto.firstChild.textContent = destinoTexto.dataset.escrito
+            : destinoTexto.insertBefore(
+                document.createTextNode(destinoTexto.dataset.escrito), cursor);
+        cliOutput.scrollTop = cliOutput.scrollHeight;
     }, PASO_MS);
 }
 
@@ -2180,8 +2181,6 @@ COMANDOS['/motor'] = {
 // ritmo constante, como escribe una persona rapida. Si la cola se acumula,
 // acelera: nunca vamos por detras del modelo.
 // ==========================================================================
-// Misma velocidad que el terminal: ver el comentario de CPS.
-const CPS_CHAT = CPS;
 let burbujaViva = null, colaChat = '', tecleoChat = null, textoChat = '';
 
 function abrirBurbuja() {
@@ -2193,26 +2192,17 @@ function abrirBurbuja() {
     burbujaViva = div.querySelector('.message-content');
     textoChat = '';
 
-    let anterior = performance.now(), deuda = 0;
+    let anterior = performance.now();
     tecleoChat = setInterval(function () {
-        if (!burbujaViva) return;
         const ahora = performance.now();
-        deuda += ((ahora - anterior) / 1000) * CPS_CHAT;
+        const ms = ahora - anterior;
         anterior = ahora;
-        if (colaChat.length) {
-            const cuantos = Math.min(colaChat.length, Math.max(
-                Math.floor(deuda),
-                Math.ceil(colaChat.length / FOTOGRAMAS_PARA_VACIAR)));
-            if (cuantos > 0) {
-                deuda = Math.max(0, deuda - cuantos);
-                textoChat += colaChat.slice(0, cuantos);
-                colaChat = colaChat.slice(cuantos);
-                burbujaViva.textContent = textoChat;
-                chatMessages.scrollTop = chatMessages.scrollHeight;
-            }
-        } else {
-            deuda = Math.min(deuda, CPS_CHAT * 0.1);
-        }
+        if (!burbujaViva || !colaChat.length) return;
+        const cuantos = cuantosToca(colaChat.length, ms);
+        textoChat += colaChat.slice(0, cuantos);
+        colaChat = colaChat.slice(cuantos);
+        burbujaViva.textContent = textoChat;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
     }, PASO_MS);
 }
 

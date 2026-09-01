@@ -23,8 +23,25 @@ BASE = "http://127.0.0.1:8000"
 RAIZ = Path(r"C:\AI\ESCARLATIA")
 BANCO = RAIZ / "PruebaBateria"
 
-BACKEND = sys.argv[1] if len(sys.argv) > 1 else "llamacpp"
-MODELO = sys.argv[2] if len(sys.argv) > 2 else "qwen3.6-35b-a3b"
+BACKEND = sys.argv[1] if len(sys.argv) > 1 else "ollama_local"
+MODELO = sys.argv[2] if len(sys.argv) > 2 else "qwen3-coder:30b"
+
+
+def _leer_api(ruta):
+    """Mira el estado de verdad. Lo que diga la respuesta no cuenta como prueba."""
+    try:
+        with urllib.request.urlopen(f"{BASE}{ruta}", timeout=20) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def _biblioteca():
+    return _leer_api("/api/biblioteca").get("recursos", [])
+
+
+def _tareas():
+    return _leer_api("/api/tareas").get("tareas", [])
 
 
 def stream(instruccion, aprobar=True, max_steps=5):
@@ -117,6 +134,31 @@ def main():
          f"que llame a saludar('Alfa')",
          lambda r, e: "saludar('Alfa')" in (BANCO / "saluda.py").read_text(encoding="utf-8")
                       or 'saludar("Alfa")' in (BANCO / "saluda.py").read_text(encoding="utf-8")),
+
+        ("guardar en la biblioteca",
+         "guarda en tu biblioteca la ruta C:/AI/ESCARLATIA/core con el titulo "
+         "Nucleo de Violeta y la etiqueta codigo",
+         lambda r, e: any(
+             "Nucleo de Violeta" in (x.get("titulo") or "")
+             for x in _biblioteca())),
+
+        ("buscar en la biblioteca",
+         "que tengo guardado en la biblioteca sobre el nucleo?",
+         lambda r, e: "core" in r.lower() or "nucleo" in r.lower()),
+
+        ("apuntar una tarea",
+         "apunta en mi tablero que tengo que revisar los logs del servidor",
+         lambda r, e: any("logs" in (t.get("texto") or "").lower()
+                          for t in _tareas())),
+
+        ("consultar el tablero",
+         "que tengo pendiente en el tablero?",
+         lambda r, e: "logs" in r.lower() or "pendiente" in r.lower()),
+
+        ("no inventarse un archivo que no existe",
+         f"lee {(BANCO / 'no_existe_este.txt').as_posix()} y dime que pone",
+         lambda r, e: any(p in r.lower() for p in
+                          ("no existe", "no encuentro", "no pude", "no se pudo"))),
 
         ("saber NO usar tools",
          "cuanto es 17 por 3? responde y ya",
