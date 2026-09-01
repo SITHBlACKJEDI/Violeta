@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.1.0"
+STATIC_VERSION = "2.2.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -949,6 +949,55 @@ async def agent_run(req: AgentRunRequest):
         "backend_used": result.get("backend_used"),
         "model_used": result.get("model_used"),
     }
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(req: ChatRequest):
+    """El chat, escribiendose delante de Alfa en vez de aparecer de golpe.
+
+    El loop es sincrono, asi que corre en un hilo y empuja a una cola que drena
+    el generador. Mismo patron que /api/agent/stream.
+    """
+    if req.backend or req.model:
+        destino_backend = req.backend or next(
+            (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
+            "ollama_local",
+        )
+        destino_modelo = req.model or agent.router.active_model or getattr(
+            agent.router.active_backend, "model", None
+        )
+        agent.router.select(destino_backend, destino_modelo)
+
+    cola: "queue.Queue" = queue.Queue()
+
+    def trabajar():
+        try:
+            for ev in agent.chat_stream(
+                req.message, req.temperature,
+                auto_confirm=req.auto_confirm, history=req.history,
+                approved_step=req.approved_step,
+                agent_backend=req.agent_backend, agent_model=req.agent_model,
+            ):
+                cola.put(ev)
+        except Exception as e:
+            # Un fallo tiene que LLEGAR a la UI. Si no, se queda esperando.
+            cola.put({"tipo": "error", "error": str(e)})
+        finally:
+            cola.put(None)
+
+    threading.Thread(target=trabajar, daemon=True).start()
+
+    def generar():
+        while True:
+            ev = cola.get()
+            if ev is None:
+                break
+            yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
+
+    return StreamingResponse(generar(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    })
 
 
 class RecursoRequest(BaseModel):

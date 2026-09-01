@@ -371,24 +371,23 @@ async function sendMessage() {
     avatarSet('pensando');
 
     try {
-        let resp = await fetch('/api/chat', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message,
-                backend: backendSelect.value,
-                model: modelSelect.value,
-                agent_backend: agentBackendSelect.value,
-                agent_model: agentModelSelect.value,
-                session_id: currentSession.id,
-            }),
+        // Se pide por streaming: el texto se escribe delante de Alfa en vez de
+        // aparecer entero cuando el modelo termina, que con 60-140s de espera
+        // era insoportable.
+        let data = await chatStream({
+            message,
+            backend: backendSelect.value,
+            model: modelSelect.value,
+            agent_backend: agentBackendSelect.value,
+            agent_model: agentModelSelect.value,
+            session_id: currentSession.id,
         });
         removeTypingIndicator();
-        if (!resp.ok) {
-            const err = await resp.json();
-            addMessage('assistant', `Error: ${err.detail || 'No se pudo obtener respuesta'}`);
+        if (!data || data.error) {
+            addMessage('assistant', `Error: ${data?.error || 'No se pudo obtener respuesta'}`);
             avatarSet('error', 3000);
         } else {
-            let data = await resp.json();
+            let yaEscrito = true;   // el texto ya salió por el stream
 
             // Si el agente pausa pidiendo confirmación, mostrar preview y pedir OK
             if (data.agent_status === 'needs_confirm' && data.agent_pending_step) {
@@ -404,21 +403,18 @@ async function sendMessage() {
                 if (confirmed) {
                     avatarSet('pensando');
                     addTypingIndicator();
-                    // Reenviar con approved_step y history
-                    resp = await fetch('/api/chat', {
-                        method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            message,
-                            backend: backendSelect.value,
-                            model: modelSelect.value,
-                            session_id: currentSession.id,
-                            auto_confirm: true,
-                            history: data.agent_history,
-                            approved_step: step,
-                        }),
+                    data = await chatStream({
+                        message,
+                        backend: backendSelect.value,
+                        model: modelSelect.value,
+                        agent_backend: agentBackendSelect.value,
+                        agent_model: agentModelSelect.value,
+                        session_id: currentSession.id,
+                        auto_confirm: true,
+                        history: data.agent_history,
+                        approved_step: step,
                     });
                     removeTypingIndicator();
-                    data = await resp.json();
                 } else {
                     addMessage('assistant', 'Acción cancelada.');
                     isProcessing = false;
@@ -429,17 +425,20 @@ async function sendMessage() {
                 }
             }
 
-            let displayContent = data.content;
-            // Si hubo acciones de memoria, mostrar una nota discreta
+            // Notas de memoria: se añaden al mensaje que ya se escribió en vivo.
+            let extra = '';
             if (data.memory_actions_count > 0) {
                 const actionWords = data.memory_actions
                     .map(a => a.replace('[memoria] ', ''))
                     .filter(Boolean);
-                if (actionWords.length > 0) {
-                    displayContent += `\n\n💾 ${actionWords.join(' · ')}`;
-                }
+                if (actionWords.length > 0) extra = `\n\n💾 ${actionWords.join(' · ')}`;
             }
-            addMessage('assistant', displayContent);
+            if (yaEscrito && burbujaViva) {
+                // El texto ya salió letra a letra: solo se remata.
+                cerrarBurbuja(extra);
+            } else {
+                addMessage('assistant', (data.content || '') + extra);
+            }
             // Mostrar qué backend/modelo respondió
             const modelInfo = data.active_model
                 ? ` <span class="model-badge">${data.active_backend}/${data.active_model.split(':')[0]}</span>`
@@ -2132,3 +2131,89 @@ COMANDOS['/motor'] = {
         await arrancarMotor(pedido);
     },
 };
+
+// ==========================================================================
+// ESCRITURA EN VIVO EN EL CHAT
+// El modelo escupe a tirones: 40 caracteres de golpe, pausa, 12 mas. Pintarlo
+// tal cual se ve como una maquina. Los fragmentos entran a una cola y salen a
+// ritmo constante, como escribe una persona rapida. Si la cola se acumula,
+// acelera: nunca vamos por detras del modelo.
+// ==========================================================================
+const CPS_CHAT = 65;
+let burbujaViva = null, colaChat = '', tecleoChat = null, textoChat = '';
+
+function abrirBurbuja() {
+    if (burbujaViva) return;
+    const div = document.createElement('div');
+    div.className = 'message assistant';
+    div.innerHTML = '<div class="message-content"></div>';
+    chatMessages.appendChild(div);
+    burbujaViva = div.querySelector('.message-content');
+    textoChat = '';
+
+    tecleoChat = setInterval(function () {
+        if (!colaChat.length) return;
+        const porTick = Math.max(1, Math.ceil(colaChat.length / 16));
+        textoChat += colaChat.slice(0, porTick);
+        colaChat = colaChat.slice(porTick);
+        burbujaViva.textContent = textoChat;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }, 1000 / CPS_CHAT);
+}
+
+function cerrarBurbuja(extra) {
+    if (!burbujaViva) return;
+    clearInterval(tecleoChat);
+    tecleoChat = null;
+    // Lo que quede en la cola se vuelca: jamas perder texto por la animacion.
+    burbujaViva.textContent = textoChat + colaChat + (extra || '');
+    colaChat = '';
+    const el = burbujaViva;
+    burbujaViva = null;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    return el;
+}
+
+// Consume /api/chat/stream y devuelve el resultado final.
+async function chatStream(cuerpo) {
+    const resp = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cuerpo),
+    });
+    if (!resp.ok || !resp.body) return { error: 'el servidor respondio ' + resp.status };
+
+    const lector = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buffer = '', final = null, primerTexto = true;
+
+    while (true) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        buffer += dec.decode(value, { stream: true });
+        let corte;
+        while ((corte = buffer.indexOf('\n\n')) !== -1) {
+            const bruto = buffer.slice(0, corte);
+            buffer = buffer.slice(corte + 2);
+            const linea = bruto.split('\n').find(function (l) { return l.startsWith('data: '); });
+            if (!linea) continue;
+            let ev;
+            try { ev = JSON.parse(linea.slice(6)); } catch { continue; }
+
+            if (ev.tipo === 'texto') {
+                if (primerTexto) {
+                    removeTypingIndicator();
+                    abrirBurbuja();
+                    avatarSet('hablando');
+                    primerTexto = false;
+                }
+                colaChat += ev.fragmento;
+            } else if (ev.tipo === 'fin') {
+                final = ev;
+            } else if (ev.tipo === 'error') {
+                final = { error: ev.error };
+            }
+        }
+    }
+    return final || { error: 'el servidor corto el stream sin decir como acabo' };
+}

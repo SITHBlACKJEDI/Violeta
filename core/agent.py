@@ -219,10 +219,76 @@ class VioletaAgent:
         return "[memoria] acción no procesada"
 
     # === CHAT PRINCIPAL ===
-    def chat(self, user_message: str, temperature: float = 0.7, 
+    # Los bloques invisibles que Violeta emite al final de sus respuestas.
+    # En cuanto asoma uno, el stream deja de enseñar texto: lo que va detrás se
+    # procesa, no se lee. Se cortan por el prefijo completo y no por el simple
+    # "[", porque "[1, 2, 3]" es texto legítimo y no se puede comer.
+    MARCAS_INVISIBLES = ("[MEMORY:", "[AGENTE]")
+
+    def chat_stream(self, user_message: str, temperature: float = 0.7,
+                    auto_confirm: bool = False, history: list = None,
+                    approved_step: dict = None, agent_backend: str = None,
+                    agent_model: str = None):
+        """Igual que chat(), pero soltando el texto según el modelo lo genera.
+
+        Va emitiendo {"tipo": "texto", "fragmento": ...} y termina con
+        {"tipo": "fin", ...} que lleva el resultado completo, ya con la memoria
+        procesada y el handoff al agente resuelto.
+        """
+        if not self.current_session:
+            self.start_session()
+
+        backend = getattr(self.router, "active_backend", None)
+        if not hasattr(backend, "generate_stream"):
+            # Backend que no sabe transmitir: una sola entrega. Mejor eso que
+            # media respuesta.
+            r = self.chat(user_message, temperature, auto_confirm, history,
+                          approved_step, agent_backend, agent_model)
+            if r.get("content"):
+                yield {"tipo": "texto", "fragmento": r["content"]}
+            yield {"tipo": "fin", **r}
+            return
+
+        system = self._build_context()
+        completo, visible_hasta = "", 0
+        cortado = False
+
+        for trozo in backend.generate_stream(user_message, system, temperature):
+            completo += trozo
+            if cortado:
+                continue
+            # ¿Ha asomado una marca invisible? A partir de ahí no se enseña más.
+            corte = min((completo.find(m) for m in self.MARCAS_INVISIBLES
+                         if completo.find(m) != -1), default=-1)
+            if corte != -1:
+                cortado = True
+                if corte > visible_hasta:
+                    yield {"tipo": "texto", "fragmento": completo[visible_hasta:corte]}
+                    visible_hasta = corte
+                continue
+            # Retenemos la cola por si es el principio de una marca a medias.
+            seguro = len(completo) - max(len(m) for m in self.MARCAS_INVISIBLES)
+            if seguro > visible_hasta:
+                yield {"tipo": "texto", "fragmento": completo[visible_hasta:seguro]}
+                visible_hasta = seguro
+
+        # El resto del proceso es idéntico al de chat(): memoria, handoff, sesión.
+        resultado = self.chat(user_message, temperature, auto_confirm, history,
+                              approved_step, agent_backend, agent_model,
+                              texto_ya_generado=completo)
+
+        # Lo que quedó en el buffer y sí era visible (no era una marca).
+        limpio = resultado.get("content", "")
+        ya_enviado = completo[:visible_hasta]
+        if limpio.startswith(ya_enviado) and len(limpio) > len(ya_enviado):
+            yield {"tipo": "texto", "fragmento": limpio[len(ya_enviado):]}
+
+        yield {"tipo": "fin", **resultado}
+
+    def chat(self, user_message: str, temperature: float = 0.7,
              auto_confirm: bool = False, history: list = None,
              approved_step: dict = None, agent_backend: str = None,
-             agent_model: str = None) -> dict:
+             agent_model: str = None, texto_ya_generado: str = None) -> dict:
         if not self.current_session:
             self.start_session()
 
@@ -242,7 +308,13 @@ class VioletaAgent:
 
         # Construir contexto completo (personalidad base+evolutiva + memoria + tools)
         system = self._build_context()
-        result = self.router.generate(user_message, system, temperature)
+        if texto_ya_generado is not None:
+            # Viene de chat_stream: el texto ya se pidió al modelo trozo a trozo.
+            result = {"success": True, "content": texto_ya_generado,
+                      "model_used": getattr(self.router, "active_model", None),
+                      "backend_used": "stream"}
+        else:
+            result = self.router.generate(user_message, system, temperature)
 
         if result.get("success"):
             raw_content = result["content"]
