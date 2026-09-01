@@ -434,8 +434,9 @@ async function sendMessage() {
                 if (actionWords.length > 0) extra = `\n\n💾 ${actionWords.join(' · ')}`;
             }
             if (yaEscrito && burbujaViva) {
-                // El texto ya salió letra a letra: solo se remata.
-                cerrarBurbuja(extra);
+                // El texto ya salió letra a letra: solo se remata, con la
+                // versión limpia que devuelve el servidor.
+                cerrarBurbuja(extra, data.content);
             } else {
                 addMessage('assistant', (data.content || '') + extra);
             }
@@ -2161,12 +2162,16 @@ function abrirBurbuja() {
     }, 1000 / CPS_CHAT);
 }
 
-function cerrarBurbuja(extra) {
+function cerrarBurbuja(extra, limpio) {
     if (!burbujaViva) return;
     clearInterval(tecleoChat);
     tecleoChat = null;
     // Lo que quede en la cola se vuelca: jamas perder texto por la animacion.
-    burbujaViva.textContent = textoChat + colaChat + (extra || '');
+    // Si el servidor manda el texto ya limpio (sin razonamiento, sin bucle),
+    // ese manda: en vivo no se puede saber que un parrafo era pensamiento
+    // hasta que llega el cierre, asi que al terminar se corrige.
+    const enVivo = textoChat + colaChat;
+    burbujaViva.textContent = (limpio || enVivo) + (extra || '');
     colaChat = '';
     const el = burbujaViva;
     burbujaViva = null;

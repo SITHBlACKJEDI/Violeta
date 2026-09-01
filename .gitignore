@@ -10,7 +10,8 @@ build/
 .venv
 venv/
 *.log
-data/sessions/*.json
+# Las sesiones enteras, no solo los .json: son conversaciones de Alfa
+data/sessions/
 data/memory.json
 # El tablero de Alfa: contenido personal, no va al repo
 data/tareas.json

@@ -10,6 +10,43 @@ from .prompts import build_system_prompt
 from .agent_mode import run_agent_loop, load_agent_state
 
 
+# Cuantas veces puede repetirse el arranque de una respuesta antes de dar por
+# hecho que el modelo se ha atascado. Dos puede ser casualidad; tres no.
+HUELLA = 120
+REPETICIONES_MAX = 3
+
+
+def limpiar_pensamiento(texto: str) -> str:
+    """Quita el razonamiento del modelo del texto que ve Alfa.
+
+    Ollama separa el pensamiento en su propio campo, pero no siempre: cuando el
+    modelo abre el bloque de forma rara, el razonamiento se derrama en la
+    respuesta y a Alfa le aparece un `</think>` suelto en mitad del chat.
+
+    Regla aprendida midiendo: un cierre SUELTO no dice nada sobre que lado es
+    la respuesta —el modelo unas veces responde antes de razonar y otras
+    despues—, asi que solo se borra la marca. Adivinar costo una regresion en
+    la que la respuesta se escribia y desaparecia al terminar. Enseñar de mas
+    es feo; comerse la respuesta es que Violeta no funciona.
+
+    Lo que si se corta es el aparte que el modelo se etiqueta solo
+    (`*[Pensando en voz alta]*`): siempre va detras de haber respondido.
+    """
+    if not texto:
+        return texto
+    limpio = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
+    # Un <think> que nunca cierra: lo de despues es pensamiento, se corta.
+    abierto = limpio.find("<think>")
+    if abierto != -1:
+        limpio = limpio[:abierto]
+    # Un cierre suelto: fuera la marca, el texto se queda.
+    limpio = limpio.replace("</think>", "")
+    aparte = limpio.find("*[Pensando en voz alta]*")
+    if aparte > 0:
+        limpio = limpio[:aparte]
+    return limpio.strip()
+
+
 class VioletaAgent:
     def __init__(self):
         self.memory = Memory()
@@ -250,27 +287,57 @@ class VioletaAgent:
             return
 
         system = self._build_context()
-        completo, visible_hasta = "", 0
-        cortado = False
 
-        for trozo in backend.generate_stream(user_message, system, temperature):
-            completo += trozo
-            if cortado:
-                continue
-            # ¿Ha asomado una marca invisible? A partir de ahí no se enseña más.
-            corte = min((completo.find(m) for m in self.MARCAS_INVISIBLES
-                         if completo.find(m) != -1), default=-1)
-            if corte != -1:
-                cortado = True
-                if corte > visible_hasta:
-                    yield {"tipo": "texto", "fragmento": completo[visible_hasta:corte]}
-                    visible_hasta = corte
-                continue
-            # Retenemos la cola por si es el principio de una marca a medias.
-            seguro = len(completo) - max(len(m) for m in self.MARCAS_INVISIBLES)
-            if seguro > visible_hasta:
-                yield {"tipo": "texto", "fragmento": completo[visible_hasta:seguro]}
-                visible_hasta = seguro
+        def generar():
+            """Una generación entera, soltando lo visible según llega.
+
+            Devuelve (texto crudo, cuántos caracteres se han enseñado ya).
+            """
+            completo, visible_hasta = "", 0
+            cortado = False
+            for trozo in backend.generate_stream(user_message, system, temperature):
+                completo += trozo
+                # Guardia de bucle. El 2026-09-01 Violeta escribió la misma
+                # respuesta diez veces y seguía: el modelo se atascó y aquí no
+                # había nada que lo parase. Si el arranque de la respuesta
+                # reaparece tres veces, no es que tenga mucho que decir: es que
+                # se ha quedado pegada.
+                if (len(completo) > HUELLA * 2
+                        and completo.count(completo[:HUELLA]) >= REPETICIONES_MAX):
+                    # Se queda UNA copia limpia: la primera, que es la buena.
+                    completo = completo[:completo.find(completo[:HUELLA], HUELLA)]
+                    break
+                if cortado:
+                    continue
+                # ¿Ha asomado una marca invisible? A partir de ahí no se enseña.
+                corte = min((completo.find(m) for m in self.MARCAS_INVISIBLES
+                             if completo.find(m) != -1), default=-1)
+                if corte != -1:
+                    cortado = True
+                    if corte > visible_hasta:
+                        yield {"tipo": "texto", "fragmento": completo[visible_hasta:corte]}
+                        visible_hasta = corte
+                    continue
+                # Retenemos la cola por si es el principio de una marca a medias.
+                seguro = len(completo) - max(len(m) for m in self.MARCAS_INVISIBLES)
+                if seguro > visible_hasta:
+                    yield {"tipo": "texto", "fragmento": completo[visible_hasta:seguro]}
+                    visible_hasta = seguro
+            return completo, visible_hasta
+
+        completo, visible_hasta = yield from generar()
+
+        # Se fue a razonar y no volvió. Medido: le pasa a omnicoder-9b en 1 de
+        # cada 3-6 peticiones, con historial o sin él —Ollama se guarda el
+        # razonamiento en otro campo y nos devuelve la respuesta vacía—. Una
+        # burbuja en blanco, para Alfa, es lo mismo que si no funcionara.
+        if not completo.strip():
+            completo, visible_hasta = yield from generar()
+        if not completo.strip():
+            completo = ("Me quedé dándole vueltas y no llegué a responder. "
+                        "Dímelo otra vez y voy directa.")
+            yield {"tipo": "texto", "fragmento": completo}
+            visible_hasta = len(completo)
 
         # El resto del proceso es idéntico al de chat(): memoria, handoff, sesión.
         resultado = self.chat(user_message, temperature, auto_confirm, history,
@@ -317,7 +384,10 @@ class VioletaAgent:
             result = self.router.generate(user_message, system, temperature)
 
         if result.get("success"):
-            raw_content = result["content"]
+            # Antes que nada, fuera el razonamiento: ni se enseña ni se guarda
+            # en la sesión, porque de la sesión sale el historial que se le
+            # vuelve a meter al modelo, y ahí es donde empieza a rumiar.
+            raw_content = limpiar_pensamiento(result["content"])
             # Parsear bloques [MEMORY:*] ejecutándolos en backend
             clean_content, actions = self._parse_memory_blocks(raw_content)
             memory_notes = []

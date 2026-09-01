@@ -20,6 +20,26 @@ def delta_ollama(linea: bytes):
         return None
 
 
+# Techo de tokens por respuesta. NO es un ajuste de calidad: es un freno.
+# Medido el 2026-09-01 contra el modelo real: sin techo, una vuelta se comio
+# 1500 tokens y devolvio CERO caracteres —todo se fue en un bloque de
+# razonamiento que nunca cerraba— y la interfaz se quedo colgada escribiendo.
+# Una respuesta normal de Violeta gasta unos 500 tokens: esto deja 3x de aire.
+# Truncar una respuesta larguisima es malo; colgarse para siempre es peor.
+TECHO_TOKENS = 1536
+
+# El historial se le inyecta al modelo como transcripcion literal
+# "Usuario: ... / Violeta: ...". Si sigue la transcripcion en vez de parar,
+# se corta ahi: ese texto nunca es suyo. Anclado a principio de linea para no
+# cortar una respuesta que mencione "Violeta:" de pasada.
+CORTES = ["\nUsuario:", "\nVioleta:"]
+
+
+def opciones(temperature: float) -> dict:
+    """Las opciones de generacion, con freno, en un solo sitio."""
+    return {"temperature": temperature, "num_predict": TECHO_TOKENS, "stop": CORTES}
+
+
 class OllamaBackend:
     def __init__(
         self,
@@ -45,7 +65,7 @@ class OllamaBackend:
             resp = requests.post(
                 f"{self.base_url}/api/generate",
                 json={"model": self.model, "prompt": prompt, "system": system,
-                      "stream": True, "options": {"temperature": temperature}},
+                      "stream": True, "options": opciones(temperature)},
                 timeout=300, stream=True,
             )
             resp.raise_for_status()
@@ -66,7 +86,7 @@ class OllamaBackend:
             "prompt": prompt,
             "system": system,
             "stream": False,
-            "options": {"temperature": temperature},
+            "options": opciones(temperature),
         }
 
         try:
