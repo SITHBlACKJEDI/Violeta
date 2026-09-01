@@ -25,6 +25,10 @@ let isProcessing = false;
 let renamingSessionId = null;
 let deletingSessionId = null;
 let memoryTab = 'all';
+// Repinta la pildora de modelos de la barra. La define el bloque cerebros()
+// mas abajo; declarada aqui para no depender del orden de ejecucion.
+let refrescarCerebros = () => {};
+
 let memoryData = {};
 let agentMemoryData = {};
 
@@ -66,11 +70,19 @@ const MEMORY_CATEGORIES = {
 async function init() {
     const needsName = await checkUserSetup();
     if (needsName) showNameModal();
-    await fetchBackendModels();
+    // La barra, PRIMERO. /api/model-selections es instantaneo; en cambio
+    // /api/backends/models le pregunta a Ollama cloud y a un llama.cpp que
+    // suele estar apagado, y tarda cinco segundos. La pildora iba detras de
+    // eso: durante cinco segundos ponia "— · —" y parecia que no habia ningun
+    // modelo elegido. El desplegable se pinta con lo guardado aunque la lista
+    // completa no haya llegado.
+    await loadModelSelections();
     await loadSessions();
     await loadMemory();
     await loadPersonality();
     await loadGreeting();
+    // Y ahora lo lento, que solo añade opciones a listas que ya son correctas.
+    await fetchBackendModels();
     await syncBackendAndModel();
     await loadModelSelections();
     checkHealth();
@@ -83,15 +95,12 @@ async function loadModelSelections() {
         const resp = await fetch('/api/model-selections');
         const data = await resp.json();
         if (data.chat_backend) backendSelect.value = data.chat_backend;
-        if (data.chat_model) {
-            updateModelOptions();
-            modelSelect.value = data.chat_model;
-        }
+        if (data.chat_model) updateModelOptions(data.chat_model);
         if (data.agent_backend) agentBackendSelect.value = data.agent_backend;
-        if (data.agent_model) {
-            updateAgentModelOptions();
-            agentModelSelect.value = data.agent_model;
-        }
+        if (data.agent_model) updateAgentModelOptions(data.agent_model);
+        // La pildora de arriba se pintaba ANTES de esto y no se volvia a
+        // pintar: por eso salia vacia hasta que abrias el selector.
+        refrescarCerebros();
     } catch (e) {
         // Primera vez, usar valores por defecto
     }
@@ -520,28 +529,30 @@ function chatConfirm(message) {
 }
 
 // --- BACKEND/MODEL ---
-function updateModelOptions() {
-    const backend = backendSelect.value;
-    const models = BACKEND_MODELS[backend] || [];
-    modelSelect.innerHTML = '';
+// Rellena un desplegable de modelos. `elegido` es el que hay guardado: si el
+// motor esta apagado no aparece en la lista que devuelve el servidor, y sin
+// esto el desplegable sale VACIO —que es lo que le pasaba a Alfa con el modelo
+// del agente cuando llama.cpp no estaba levantado—.
+function pintarModelos(select, backend, elegido) {
+    const models = (BACKEND_MODELS[backend] || []).slice();
+    if (elegido && !models.includes(elegido)) models.unshift(elegido);
+    select.innerHTML = '';
     models.forEach(m => {
         const opt = document.createElement('option');
         opt.value = m;
-        opt.textContent = m.split(':')[0].replace(/-cloud$/, '');
-        modelSelect.appendChild(opt);
+        opt.textContent = m.split('/').pop().split(':')[0].replace(/-cloud$/, '');
+        select.appendChild(opt);
     });
+    if (elegido) select.value = elegido;
 }
 
-function updateAgentModelOptions() {
-    const backend = agentBackendSelect.value;
-    const models = BACKEND_MODELS[backend] || [];
-    agentModelSelect.innerHTML = '';
-    models.forEach(m => {
-        const opt = document.createElement('option');
-        opt.value = m;
-        opt.textContent = m.split(':')[0].replace(/-cloud$/, '');
-        agentModelSelect.appendChild(opt);
-    });
+function updateModelOptions(elegido) {
+    pintarModelos(modelSelect, backendSelect.value, elegido || modelSelect.value);
+}
+
+function updateAgentModelOptions(elegido) {
+    pintarModelos(agentModelSelect, agentBackendSelect.value,
+                  elegido || agentModelSelect.value);
 }
 
 backendSelect.addEventListener('change', async () => {
@@ -1932,6 +1943,7 @@ setInterval(checkHealth, 30000);
     const refrescar = () => {
         resumen.textContent = `${corto(modelSelect?.value)} · ${corto(agentModelSelect?.value)}`;
     };
+    refrescarCerebros = refrescar;   // para poder repintarla cuando cambien
 
     const abrir = (si) => {
         panel.hidden = !si;

@@ -23,13 +23,15 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.6.1"
+STATIC_VERSION = "2.7.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
 agent = VioletaAgent()
 
-agent.router.register("ollama_local", OllamaBackend(model="carstenuhlig/omnicoder-9b:latest", cloud=False))
+# Mismo modelo que el de get_model_selections: si aqui se registra uno y
+# alli se guarda otro, la barra y el router dicen cosas distintas.
+agent.router.register("ollama_local", OllamaBackend(model="qwen3-coder:30b", cloud=False))
 agent.router.register("ollama_cloud", OllamaBackend(model="deepseek-v4-flash:cloud", cloud=True))
 agent.router.register("llamacpp", LlamacppBackend(base_url="http://localhost:8080"))
 agent.router.select("ollama_local", "carstenuhlig/omnicoder-9b:latest")
@@ -369,8 +371,14 @@ async def get_model_selections():
             return json.loads(MODEL_SELECTIONS_FILE.read_text(encoding="utf-8"))
         except Exception:
             pass
-    # qwen3.5:9b, con el pensamiento apagado. Dos mediciones distintas el
-    # 2026-09-01 contra el prompt real de Violeta:
+    # qwen3-coder:30b. Tercera medicion del 2026-09-01, y la que decidio:
+    # qwen3.5 saca 7/7 pero razona en INGLES sin etiquetar cuando la sesion ya
+    # lleva historial, y eso no hay limpiador que lo cace —a Alfa le salia "The
+    # user is asking..." en mitad del chat—. qwen3-coder es NO RAZONANTE por
+    # diseño: la fuga es imposible, no improbable. Mismo 7/7, y sobre la sesion
+    # contaminada contesto "17 por 23 es 391." en 17 caracteres.
+    #
+    # Mediciones anteriores, que llevan a el:
     #
     # Que no se rompa (5 saludos)      atascos  repite  1a letra
     #   omnicoder-9b                     2/5      2/5     20.0s
@@ -393,7 +401,7 @@ async def get_model_selections():
     # modelo del AGENTE.
     return {
         "chat_backend": "ollama_local",
-        "chat_model": "qwen3.5:9b",
+        "chat_model": "qwen3-coder:30b",
         "agent_backend": "llamacpp",
         "agent_model": "qwen3.6-35b-a3b",
     }

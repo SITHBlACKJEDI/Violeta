@@ -15,6 +15,10 @@ from .agent_mode import run_agent_loop, load_agent_state
 HUELLA = 120
 REPETICIONES_MAX = 3
 
+# Cuanto de cada turno pasado se le recuerda al modelo. Suficiente para
+# saber de que ibais; poco para que una respuesta mala se vuelva un patron.
+TOPE_TURNO = 400
+
 
 def limpiar_pensamiento(texto: str) -> str:
     """Quita el razonamiento del modelo del texto que ve Alfa.
@@ -35,12 +39,11 @@ def limpiar_pensamiento(texto: str) -> str:
     if not texto:
         return texto
     limpio = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
-    # Un <think> que nunca cierra: lo de despues es pensamiento, se corta.
-    abierto = limpio.find("<think>")
-    if abierto != -1:
-        limpio = limpio[:abierto]
-    # Un cierre suelto: fuera la marca, el texto se queda.
-    limpio = limpio.replace("</think>", "")
+    # Marca suelta, de apertura o de cierre: fuera la marca, el texto se queda.
+    # La primera version cortaba por el <think> huerfano, y el 2026-09-01 le
+    # dejo a Alfa "Como cientifica, me" y nada mas: el modelo abrio el bloque a
+    # media frase y la respuesta se fue con el.
+    limpio = limpio.replace("<think>", "").replace("</think>", "")
     aparte = limpio.find("*[Pensando en voz alta]*")
     if aparte > 0:
         limpio = limpio[:aparte]
@@ -601,8 +604,14 @@ class VioletaAgent:
         conversation_text = ""
         if self.current_session and self.current_session.get("messages"):
             recent = self.current_session["messages"][-10:]
+            # Cada turno se recorta. El historial se le reinyecta al modelo como
+            # ejemplo de cómo habla, así que una respuesta mala se convierte en
+            # una lección: el 2026-09-01 un razonamiento en inglés que se coló
+            # una vez se quedó en la sesión y el modelo lo repitió turno tras
+            # turno. Recortado, un turno malo no puede dominar el contexto.
             conversation_text = "\n".join(
-                f"{'Usuario' if m['role'] == 'user' else 'Violeta'}: {m['content']}"
+                f"{'Usuario' if m['role'] == 'user' else 'Violeta'}: "
+                f"{m['content'][:TOPE_TURNO]}"
                 for m in recent
             )
 

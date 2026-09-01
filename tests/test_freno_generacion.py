@@ -7,9 +7,10 @@ Midiendo contra el modelo real salió lo que pasaba:
     caracteres de respuesta: todo se fue en un bloque de razonamiento que nunca
     cerraba. Ollama guarda ese razonamiento en otro campo que ni leíamos, así
     que desde fuera parecía que no hacía nada.
-  - Con `think: false` el razonamiento deja de ir aparte y se derrama en la
-    respuesta: por eso Alfa vio `</think>` y "*[Pensando en voz alta]*" en su
-    cara, en medio del chat.
+  - Apagarle el pensamiento parecia la solucion y fue peor: sin etiquetas, el
+    razonamiento sale como texto normal en ingles y ademas se GUARDA en la
+    sesion, que se le reinyecta como ejemplo. Cada fuga enseñaba a filtrar mas.
+    Se deja encendido y Ollama lo separa: ver el comentario de PENSAR.
   - El disparador es el historial: se le inyecta como transcripción literal
     "Usuario:/Violeta:", y con siete saludos casi idénticos el modelo se pone a
     rumiar ("this is the 7th time in this session") y a repetirse.
@@ -66,17 +67,22 @@ class TestLaPeticionLlevaFreno(unittest.TestCase):
         """El streaming es justo donde se vio el fallo: no puede ir sin freno."""
         self.assertIn("num_predict", self._payload(streaming=True)["options"])
 
-    def test_le_dice_al_modelo_que_no_razone_en_voz_alta(self):
-        """Medido el 2026-09-01 con qwen3.5:9b sobre el prompt real de Violeta:
+    def test_deja_que_ollama_separe_el_razonamiento(self):
+        """Se decidio dos veces el 2026-09-01, y la primera fue mal.
 
-            pensando   5/7 aciertos, 32.0s de media
-            sin pensar 7/7 aciertos,  3.5s a la primera letra
+        Apagar el pensamiento daba mejores numeros sueltos, pero no le quita al
+        modelo la costumbre de razonar: solo le quita las etiquetas. Entonces
+        el razonamiento sale como texto normal, en ingles, en mitad del chat
+        —"Thinking Process:", "The user is asking..."— y se GUARDA en la
+        sesion, que se le reinyecta como ejemplo. Cada fuga enseñaba a filtrar
+        mas, hasta el punto de que el modelo leia la regla "no razones" y
+        razonaba igual.
 
-        Pensar no le hacia mas listo: le hacia mas lento y le metia en bucles.
-        El razonamiento de verdad lo hace el modelo del AGENTE.
+        Encendido, Ollama se queda el razonamiento en otro campo y a la
+        respuesta solo llega la respuesta. Imposible en vez de improbable.
         """
-        self.assertIs(self._payload(streaming=True).get("think"), False)
-        self.assertIs(self._payload(streaming=False).get("think"), False)
+        self.assertIs(self._payload(streaming=True).get("think"), True)
+        self.assertIs(self._payload(streaming=False).get("think"), True)
 
     def test_pide_cortar_si_empieza_a_escribir_el_turno_del_usuario(self):
         """El historial va en el prompt como 'Usuario:/Violeta:'. Si el modelo
@@ -106,6 +112,23 @@ class TestElPensamientoNoSeEnsena(unittest.TestCase):
         self.assertNotIn("</think>", limpio)
         self.assertIn("Hola", limpio)
         self.assertIn("además esto", limpio)
+
+    def test_una_apertura_suelta_tampoco_se_lleva_el_texto(self):
+        """El caso real que vio Alfa el 2026-09-01: pregunto que es una red
+        neuronal y en pantalla quedo "¡Excelente pregunta, ALFA! Como
+        científica, me" y nada mas. El modelo abrio un <think> a media frase y
+        el limpiador se comio el resto, respuesta incluida.
+
+        Misma regla que con el cierre, que ya se aprendio a base de romperla:
+        la marca se borra, el texto NO se toca.
+        """
+        crudo = "¡Excelente pregunta, ALFA! Como científica, me<think>las redes son..."
+
+        limpio = limpiar_pensamiento(crudo)
+
+        self.assertNotIn("<think>", limpio)
+        self.assertIn("Excelente pregunta", limpio)
+        self.assertIn("las redes son", limpio)
 
     def test_quita_el_aparte_que_el_modelo_se_etiqueta_solo(self):
         """`*[Pensando en voz alta]*` lo escribe él y siempre va al final,

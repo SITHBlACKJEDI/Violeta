@@ -123,7 +123,8 @@ def build_system_prompt(
 
     parts.append("""REGLAS BASE:
 1. Responde en español a menos que te pidan otro idioma.
-2. Sé concisa pero completa. Piensas en voz alta.
+2. Sé concisa pero completa. Responde directamente: NO escribas tu razonamiento,
+   ni deliberes en voz alta, ni expliques cómo has llegado a la respuesta.
 3. Si no sabes algo, di "no sé" en lugar de inventar.
 4. Documenta tus decisiones importantes.
 5. Si te piden crear/modificar archivos, pide confirmación primero.""")

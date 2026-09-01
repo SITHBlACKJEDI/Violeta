@@ -40,16 +40,27 @@ def opciones(temperature: float) -> dict:
     return {"temperature": temperature, "num_predict": TECHO_TOKENS, "stop": CORTES}
 
 
-# Que el modelo de CHAT no razone en voz alta. Medido el 2026-09-01 con
-# qwen3.5:9b contra el prompt real de Violeta, 7 pruebas de criterio:
+# Dejar que Ollama SEPARE el razonamiento en su propio campo.
 #
-#   pensando    5/7 aciertos, 32.0s de media
-#   sin pensar  7/7 aciertos,  3.5s a la primera letra
+# Esto se decidio dos veces el 2026-09-01, y la primera fue mal. Apagarlo daba
+# mejores numeros sueltos (7/7 y 1.9s frente a 6/7 y 25s), asi que se apago.
+# Pero apagarlo no le quita al modelo la costumbre de razonar: solo le quita
+# las etiquetas. El razonamiento sale entonces como texto normal, en ingles
+# —"Thinking Process:", "The user is asking..."— en mitad del chat de Alfa.
 #
-# Pensar no le hacia mas listo: le hacia mas lento, y era donde se atascaba
-# —Ollama guarda el razonamiento en otro campo y devolvia la respuesta vacia—.
-# El razonamiento de verdad lo hace el modelo del AGENTE, que es el grande.
-PENSAR = False
+# Y lo peor no era verlo: era que se GUARDABA en la sesion, y la sesion se le
+# reinyecta al modelo como ejemplo de como habla. Cada fuga enseñaba a filtrar
+# mas. Con el prompt corregido y todo, el modelo leia la regla "no reasoning"
+# y razonaba igual, porque el historial pesaba mas que la regla.
+#
+# Encendido, el modelo usa sus etiquetas, Ollama se queda el razonamiento
+# aparte y a `response` solo llega la respuesta. La fuga pasa de improbable a
+# imposible, que es la unica diferencia que cuenta.
+#
+# Lo que hacia peligroso pensar —quedarse dando vueltas para siempre— ya no
+# depende de esto: hay techo de tokens, guardia de bucle y reintento si vuelve
+# vacia. Esas tres cosas no existian por la mañana.
+PENSAR = True
 
 
 class OllamaBackend:
