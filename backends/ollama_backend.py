@@ -62,6 +62,36 @@ def opciones(temperature: float) -> dict:
 # vacia. Esas tres cosas no existian por la mañana.
 PENSAR = True
 
+# Modelos que han rechazado "think". Los no razonantes (qwen3-coder, por
+# ejemplo) devuelven 400, y ahi no hay nada que separar: no razonan. Se apunta
+# el primero que falla y no se les vuelve a preguntar.
+_SIN_PENSAR = set()
+
+
+# Cuanto se queda el modelo cargado sin usarse. Ollama descarga a los 5 minutos
+# por defecto, y volver a cargar 18 GB con reparto a CPU cuesta 27 segundos:
+# medido el 2026-09-01, frente a 1,2s con el modelo ya caliente. Veinte minutos
+# cubren una sesion de trabajo sin que Alfa pague esa espera cada rato.
+# Si hace falta memoria para otra cosa, Ollama lo descarga igual.
+MANTENER_CARGADO = "20m"
+
+
+def _cuerpo(modelo: str, prompt: str, system: str, temperature: float,
+            stream: bool) -> dict:
+    cuerpo = {"model": modelo, "prompt": prompt, "system": system,
+              "stream": stream, "keep_alive": MANTENER_CARGADO,
+              "options": opciones(temperature)}
+    if PENSAR and modelo not in _SIN_PENSAR:
+        cuerpo["think"] = True
+    return cuerpo
+
+
+def _rechaza_pensar(resp) -> bool:
+    try:
+        return resp.status_code == 400 and "think" in (resp.text or "").lower()
+    except Exception:
+        return False
+
 
 class OllamaBackend:
     def __init__(
@@ -84,14 +114,16 @@ class OllamaBackend:
         modelo escupe a tirones; que se vea como alguien escribiendo es cosa
         de la UI, no de aquí.
         """
+        url = f"{self.base_url}/api/generate"
         try:
-            resp = requests.post(
-                f"{self.base_url}/api/generate",
-                json={"model": self.model, "prompt": prompt, "system": system,
-                      "stream": True, "think": PENSAR,
-                      "options": opciones(temperature)},
-                timeout=300, stream=True,
-            )
+            cuerpo = _cuerpo(self.model, prompt, system, temperature, stream=True)
+            resp = requests.post(url, json=cuerpo, timeout=300, stream=True)
+            # Un parametro que este modelo no entiende no puede dejar mudo el
+            # chat: se apunta y se repite la peticion sin el.
+            if _rechaza_pensar(resp):
+                _SIN_PENSAR.add(self.model)
+                cuerpo.pop("think", None)
+                resp = requests.post(url, json=cuerpo, timeout=300, stream=True)
             resp.raise_for_status()
             for linea in resp.iter_lines():
                 trozo = delta_ollama(linea)
@@ -105,20 +137,12 @@ class OllamaBackend:
         grammar: str = None,
     ) -> dict:
         url = f"{self.base_url}/api/generate"
-        payload = {
-            "model": self.model,
-            "prompt": prompt,
-            "system": system,
-            "stream": False,
-            "think": PENSAR,
-            "options": opciones(temperature),
-        }
+        payload = _cuerpo(self.model, prompt, system, temperature, stream=False)
 
         try:
             resp = requests.post(url, json=payload, timeout=120)
-            # Hay modelos que no entienden "think". Que uno de esos deje a
-            # Violeta muda seria absurdo: se reintenta sin el parametro.
-            if resp.status_code == 400 and "think" in resp.text.lower():
+            if _rechaza_pensar(resp):
+                _SIN_PENSAR.add(self.model)
                 payload.pop("think", None)
                 resp = requests.post(url, json=payload, timeout=120)
             resp.raise_for_status()

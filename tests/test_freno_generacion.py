@@ -84,6 +84,48 @@ class TestLaPeticionLlevaFreno(unittest.TestCase):
         self.assertIs(self._payload(streaming=True).get("think"), True)
         self.assertIs(self._payload(streaming=False).get("think"), True)
 
+    def test_si_el_modelo_no_entiende_think_lo_reintenta_sin_el(self):
+        """El 2026-09-01 esto dejo a Violeta muda: se activo el pensamiento y
+        el modelo de chat elegido —qwen3-coder, que NO razona— devolvio 400 a
+        cada mensaje. El reintento existia solo en la ruta sin streaming, y el
+        chat va por streaming.
+
+        Un parametro que no todos los modelos entienden no puede tumbar el
+        chat: si lo rechazan, se manda la peticion sin el.
+        """
+        intentos = []
+
+        class Respuesta:
+            def __init__(self, code):
+                self.status_code = code
+                self.text = "does not support thinking"
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise Exception(f"{self.status_code} Client Error")
+
+            def json(self):
+                return {"response": "hola"}
+
+            def iter_lines(self):
+                return iter([b'{"response":"hola"}'])
+
+        def falso_post(url, json=None, **kw):
+            intentos.append(json or {})
+            return Respuesta(400 if "think" in (json or {}) else 200)
+
+        b = OllamaBackend(model="modelo-que-no-piensa")
+        with patch("backends.ollama_backend.requests.post", falso_post):
+            salida = "".join(b.generate_stream("hola", "sistema"))
+
+        self.assertEqual(salida, "hola", f"no reintento: {salida!r}")
+        self.assertNotIn("think", intentos[-1])
+
+    def test_pide_que_el_modelo_se_quede_cargado(self):
+        """Volver a cargar el modelo de chat cuesta 27s; con el caliente, 1,2s.
+        Sin esto, Alfa paga esa espera cada vez que se distrae cinco minutos."""
+        self.assertIn("keep_alive", self._payload(streaming=True))
+
     def test_pide_cortar_si_empieza_a_escribir_el_turno_del_usuario(self):
         """El historial va en el prompt como 'Usuario:/Violeta:'. Si el modelo
         sigue la transcripción, se corta ahí: ese texto nunca es suyo."""
