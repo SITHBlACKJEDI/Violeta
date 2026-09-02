@@ -263,6 +263,21 @@ AGENT_TOOLS = [
         "requires_confirm": True,
     },
     {
+        "name": "python_run",
+        "description": ("Escribe codigo Python y lo ejecuta. Para lo que "
+                        "ninguna herramienta sabe hacer: calcular, contar, "
+                        "ordenar, cruzar dos listas, convertir un formato, "
+                        "leer un CSV. Antes de decir 'no puedo', mira si se "
+                        "resuelve con cinco lineas de codigo.\n"
+                        "La ULTIMA linea, si es una expresion, te devuelve su "
+                        "valor sin necesidad de print: escribe "
+                        "'sum(d)/len(d)' y ya. Si falla, te vuelve la traza "
+                        "entera para que corrijas y lo intentes otra vez."),
+        "args": {"codigo": "el codigo Python, tal cual",
+                 "limite": "segundos opcional (30 por defecto)"},
+        "requires_confirm": True,
+    },
+    {
         "name": "mcp_servidores",
         "description": ("Que servidores MCP tienes enchufados y que "
                         "herramientas te dan. Usala si te preguntan de que "
@@ -637,6 +652,10 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             if not is_path_allowed(shell_cwd):
                 return {"success": False, "error": f"cwd fuera del sandbox: {shell_cwd}"}
             r = run_command(cmd, shell_cwd, int(args.get("timeout", 30)), confirm=True)
+        elif action == "python_run":
+            from .codigo import ejecutar as _py_ejecutar
+            r = _py_ejecutar(args.get("codigo") or args.get("code") or "",
+                             cwd=cwd, limite=int(args.get("limite", 30)))
         elif action == "mcp_servidores":
             from .mcp import estado as _mcp_estado
             r = {"success": True, **_mcp_estado()}
@@ -709,6 +728,9 @@ def step_to_human(step: dict) -> str:
         return f"📚 Guardar en la biblioteca: {args.get('titulo', '?')}"
     if action == "shell_run":
         return f"💻 Shell: {args.get('command', '?')}"
+    if action == "python_run":
+        primera = (args.get("codigo") or args.get("code") or "").strip().split(chr(10))[0]
+        return f"🐍 Ejecutar Python: {primera[:70]}"
     if action == "mcp_servidores":
         return "🔌 Ver que tiene enchufado por MCP"
     if action.startswith("mcp_"):
@@ -831,6 +853,15 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
     if action == "biblio_guardar":
         rec = r.get("recurso", {})
         return f"Guardado en la biblioteca: {rec.get('titulo','?')} [{rec.get('tipo','?')}]"
+    if action == "python_run":
+        trozos = []
+        if r.get("salida"):
+            trozos.append(r["salida"])
+        if r.get("valor") is not None:
+            trozos.append(f"= {r['valor']}")
+        if r.get("aviso"):
+            trozos.append(f"(aviso) {r['aviso']}")
+        return chr(10).join(trozos) if trozos else "El codigo corrio sin dar salida."
     if action == "mcp_servidores":
         srv = r.get("servidores", [])
         if not srv:
@@ -963,12 +994,25 @@ def run_agent_loop(
                 pass
         return exec_result
 
+    def _huella(accion, args) -> tuple:
+        return (accion, json.dumps(args or {}, sort_keys=True))
+
+    final_answer = None
+
+    # Los pasos ya dados, para no repetirlos. Y arranca CON LO QUE YA SE HIZO,
+    # no vacío: cada confirmación corta el bucle y lo vuelve a llamar, y si en
+    # la vuelta nueva se olvida lo anterior, el modelo propone otra vez lo
+    # mismo y nadie se lo impide. El 2026-09-02, a "dime la media de estos
+    # números", ejecutó `python_run` con el MISMO código dos veces: 112 s para
+    # algo de un paso. Cada repetición es una vuelta entera al modelo.
+    hechos = {_huella(h.get("action"), h.get("args"))
+              for h in (history or []) if h.get("action")}
+
     # El usuario aprobó un step en la pausa anterior: ejecutarlo antes de seguir.
     if approved_step:
         _run_step(approved_step, len(history), force=True)
-
-    final_answer = None
-    hechos = set()   # pasos ya hechos, para no repetirlos
+        hechos.add(_huella(approved_step.get("action"),
+                           approved_step.get("args")))
     parse_retries = 0
     max_parse_retries = 2
     
@@ -1157,7 +1201,7 @@ def run_agent_loop(
         # No repetir el mismo paso con los mismos argumentos. En el registro
         # del 2026-09-01 busco lo mismo tres veces seguidas: a la segunda ya se
         # sabe que el resultado sera el mismo, y lo que falta es contestar.
-        huella = (step.get("action"), json.dumps(step.get("args") or {}, sort_keys=True))
+        huella = _huella(step.get("action"), step.get("args"))
         if huella in hechos:
             history.append({
                 "human": step_to_human(step),
@@ -1209,12 +1253,24 @@ def run_agent_loop(
                 resultados += f"\n[Paso {i_h}] {h['human']}\nResultado: {h['result']}\n"
 
             if history:
+                # El "no cuentes lo que estas haciendo" no es de adorno. El
+                # 2026-09-02, a una peticion de estadisticas, Alfa recibio de
+                # respuesta final: "El usuario quiere calcular la media... Debo
+                # presentar estos resultados al usuario en español, sin añadir
+                # informacion extra." Eso es el monologo interno del modelo
+                # servido como respuesta. La rama de abajo —cuando no hizo
+                # falta ninguna herramienta— ya lo prohibia; esta, que es la
+                # que corre casi siempre, no.
                 prompt_cierre = (
                     f"El usuario te pidió: {instruction}\n"
                     f"Ejecutaste estos pasos y obtuviste estos resultados:\n{resultados}\n"
-                    f"Ahora responde al usuario en español, contándole lo que "
-                    f"encontraste. No inventes nada: usa SOLO lo que aparece arriba. "
-                    f"Si leíste un archivo, muestra lo relevante de su contenido."
+                    f"Ahora respóndele en español. No inventes nada: usa SOLO "
+                    f"lo que aparece arriba. Si leíste un archivo, muestra lo "
+                    f"relevante de su contenido.\n"
+                    f"Háblale a ÉL, de tú. Dale el resultado y ya: nada de "
+                    f"'el usuario quiere', 'debo presentar', 'ya se han "
+                    f"ejecutado los cálculos'. Eso es lo que estás pensando, "
+                    f"no lo que te ha preguntado."
                 )
             else:
                 # No hizo falta ninguna herramienta: se contesta la pregunta,
@@ -1346,6 +1402,11 @@ def result_to_human(action: str, result: dict) -> str:
         if len(out) > 200:
             out = out[:200] + "…"
         return f"exit {r.get('exit_code', '?')} · {out or '(sin salida)'}"
+    if action == "python_run":
+        if r.get("valor") is not None:
+            return f"= {str(r['valor'])[:100]}"
+        salida = (r.get("salida") or "").replace(chr(10), " ")
+        return salida[:100] if salida else "sin salida"
     if action == "mcp_servidores":
         return (f"{r.get('activos', 0)} servidores MCP, "
                 f"{r.get('herramientas_totales', 0)} herramientas")

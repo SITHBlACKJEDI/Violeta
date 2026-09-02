@@ -45,7 +45,7 @@ prueba no dependa de que hoy haya red.
 
 ---
 
-## 2 · `python_run` — que escriba y ejecute su propio código ⬜
+## 2 · `python_run` — que escriba y ejecute su propio código ✅
 
 En su descripción pone **autoprogramable**, y hoy es la única cosa de su
 descripción que no es verdad. Puede escribir un `.py` y puede lanzarlo con
@@ -55,17 +55,24 @@ CSV, sacar una cuenta.
 Un agente que solo llama a herramientas hechas está limitado a lo que alguien
 previó. Uno que escribe código resuelve lo que nadie previó.
 
-- [ ] Ejecuta Python en un proceso aparte, con límite de tiempo
-- [ ] Devuelve stdout, stderr y el valor de la última expresión
-- [ ] Corre en el sandbox y pide permiso, como todo lo que puede romper algo
-- [ ] Los errores vuelven al modelo para que corrija y reintente
+- [x] Ejecuta Python en un proceso aparte, con límite de tiempo
+- [x] Devuelve stdout, stderr y el valor de la última expresión
+- [x] Corre en el sandbox y pide permiso, como todo lo que puede romper algo
+- [x] Los errores vuelven al modelo para que corrija y reintente
 
-**Se tacha cuando:** le pido algo que ninguna herramienta suya sabe hacer y lo
-resuelve escribiendo código.
+- [x] La traza apunta a SU código, no a mi andamio
+- [x] UTF-8 en el proceso hijo: `ñandú` volvía roto
+
+**HECHO.** *"de los números 47, 12, 89, 3, 56 dime la media y la desviación
+estándar"* → escribe Python, lo ejecuta, y contesta 41.4 y 34.82. Ninguna
+herramienta suya sabía hacer eso.
+
+En proceso aparte y nunca con `exec()`: con `exec()` un `while True` cuelga el
+servidor entero y no hay forma de matarlo sin matar a Violeta. 21 tests.
 
 ---
 
-## 3 · El bucle — que no tarde el triple por pedir permiso ⬜
+## 3 · El bucle — que no tarde el triple por pedir permiso 🔶
 
 Medido: una tarea de ~15 s tarda 48 s u 85 s si hay confirmaciones, porque
 **cada pausa reinicia el bucle entero** y el modelo vuelve a leer todo el
@@ -73,12 +80,19 @@ historial desde el principio.
 
 Pedir permiso es innegociable. Pagarlo tres veces no.
 
-- [ ] Al reanudar, no rehacer el trabajo ya hecho
+- [x] Al reanudar, no rehacer el trabajo ya hecho
 - [ ] Poder aprobar varios pasos de una vez
-- [ ] Medir antes y después, con números
+- [x] Medir antes y después, con números
 
-**Se tacha cuando:** la misma tarea con confirmaciones tarda parecido a la
-misma tarea sin ellas.
+**MEDIO HECHO, y la causa era peor de lo que pensaba.** No era solo lentitud:
+`hechos` —el conjunto de pasos ya dados— arrancaba VACÍO en cada vuelta. Como
+cada confirmación corta el bucle y lo vuelve a llamar, al reanudar se le
+olvidaba todo y el modelo proponía otra vez lo mismo, sin que nada se lo
+impidiera. Y el paso recién aprobado se ejecutaba sin quedar marcado.
+
+Medido con la misma pregunta: **112 s y dos ejecuciones → 43 s y una.**
+
+Falta aprobar varios pasos de una vez.
 
 ---
 

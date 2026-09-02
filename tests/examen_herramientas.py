@@ -267,6 +267,29 @@ def ex_web_fuentes():
     yield "no pide permiso", lambda: p("web_fuentes", {}, permitir=False)["success"]
 
 
+def ex_python_run():
+    yield "calcula", lambda: p("python_run", {"codigo": "sum([1,2,3])"})["result"]["valor"] == "6"
+    yield "sin codigo", lambda: falla(p("python_run", {"codigo": "  "}))
+    yield "un error devuelve la traza util", lambda: (
+        "ZeroDivisionError" in p("python_run", {"codigo": "1/0"})["error"]
+        and "_run.py" not in p("python_run", {"codigo": "1/0"})["error"])
+    yield "un bucle infinito muere", lambda: falla(
+        p("python_run", {"codigo": "while True: pass", "limite": 3}))
+    yield "sin permiso NO ejecuta", lambda: falla(
+        p("python_run", {"codigo": "1"}, permitir=False))
+
+
+def ex_mcp():
+    yield "dice que tiene enchufado", lambda: "servidores" in p("mcp_servidores", {})["result"]
+    yield "cuenta los activos", lambda: isinstance(
+        p("mcp_servidores", {})["result"]["activos"], int)
+    yield "no pide permiso para mirar", lambda: p("mcp_servidores", {}, permitir=False)["success"]
+    yield "una herramienta MCP que no existe", lambda: falla(
+        p("mcp_nada_de_nada", {}))
+    yield "el error nombra las que si hay", lambda: "python_run" in p(
+        "mcp_nada_de_nada", {}).get("error", "")
+
+
 def ex_hablar():
     def dice(accion, args):
         r = execute_step({"action": accion, "args": args}, str(BANCO), auto_confirm=True)
@@ -289,6 +312,7 @@ EXAMENES = [
     ("web_buscar", ex_web_buscar), ("web_leer", ex_web_leer),
     ("web_cambio", ex_web_cambio), ("web tiempo/not.", ex_web_datos),
     ("web_fuentes", ex_web_fuentes),
+    ("python_run", ex_python_run), ("mcp", ex_mcp),
     ("hablar", ex_hablar),
 ]
 
