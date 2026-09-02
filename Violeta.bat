@@ -35,7 +35,14 @@ if not errorlevel 1 (
 )
 
 echo   [..] Arrancando Violeta...
-start "" /b pythonw run.py 2>nul || start "" /b python run.py
+REM CON python Y VENTANA MINIMIZADA, no con pythonw.
+REM
+REM Usaba pythonw para que no saliera ventana negra, y pythonw no tiene
+REM consola: uvicorn escribe sus logs a stdout, se encontraba con None, y el
+REM proceso moria en silencio. Este .bat se quedaba treinta segundos esperando
+REM a algo que ya estaba muerto (2026-09-01). Minimizada tampoco molesta, y de
+REM paso ahi se ve el error si algo se rompe.
+start "Violeta" /min python run.py
 
 REM Esperar a que responda, hasta 30 segundos.
 set /a intentos=0
