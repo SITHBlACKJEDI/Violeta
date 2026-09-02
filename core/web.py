@@ -251,10 +251,40 @@ def tiempo(lugar: str) -> dict:
 
 # --- Buscar ---------------------------------------------------------------
 
+def _buscar_tavily(consulta: str, maximo: int, clave: str) -> dict:
+    """Tavily. Es el mejor para esto: 1000 al mes gratis, SIN tarjeta, y
+    devuelve ademas una respuesta ya redactada con sus fuentes, que le ahorra
+    una vuelta al modelo."""
+    r = requests.post(
+        "https://api.tavily.com/search",
+        headers={"Authorization": f"Bearer {clave}",
+                 "Content-Type": "application/json"},
+        json={"query": consulta, "max_results": maximo,
+              "search_depth": "basic", "include_answer": True,
+              "topic": "general"},
+        timeout=ESPERA)
+    datos = r.json()
+    resultados = [{
+        "titulo": _limpiar_resumen(x.get("title")),
+        "url": x.get("url", ""),
+        "resumen": _limpiar_resumen(x.get("content")),
+    } for x in (datos.get("results") or [])[:maximo]]
+    return {"success": True, "fuente": "tavily", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados),
+            "respuesta": _limpiar_resumen(datos.get("answer"))}
+
+
 def _buscar_brave(consulta: str, maximo: int, clave: str) -> dict:
+    """Brave. OJO: quito el plan gratuito en febrero de 2026; hoy pide tarjeta
+    y cobra por uso. Se mantiene por si Alfa la tiene, no como recomendacion."""
+    cfg = _config()
     r = requests.get(
         "https://api.search.brave.com/res/v1/web/search",
-        params={"q": consulta, "count": maximo},
+        params={"q": consulta, "count": min(maximo, 20),
+                # Sin esto los resultados salen en ingles y de fuera.
+                "country": cfg.get("pais", "CO"),
+                "search_lang": cfg.get("idioma", "es"),
+                "safesearch": "moderate"},
         headers={"X-Subscription-Token": clave, "Accept": "application/json"},
         timeout=ESPERA)
     datos = r.json()
@@ -267,7 +297,26 @@ def _buscar_brave(consulta: str, maximo: int, clave: str) -> dict:
             "resultados": resultados, "total": len(resultados)}
 
 
+def _buscar_searxng(consulta: str, maximo: int, base: str) -> dict:
+    """Una instancia propia de SearXNG. Sin cuota, sin clave y sin tarjeta: la
+    opcion de coste cero para siempre, a cambio de hospedarla el."""
+    r = requests.get(f"{base.rstrip('/')}/search",
+                     params={"q": consulta, "format": "json",
+                             "language": _config().get("idioma", "es")},
+                     headers={"User-Agent": AGENTE}, timeout=ESPERA)
+    datos = r.json()
+    resultados = [{
+        "titulo": _limpiar_resumen(x.get("title")),
+        "url": x.get("url", ""),
+        "resumen": _limpiar_resumen(x.get("content")),
+    } for x in (datos.get("results") or [])[:maximo]]
+    return {"success": True, "fuente": "searxng", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados)}
+
+
 def _buscar_wikipedia(consulta: str, maximo: int, idioma: str = "es") -> dict:
+    """La ultima red: siempre esta, no pide clave y no cuesta nada. Cubre lo
+    enciclopedico, que es una buena parte de lo que se pregunta."""
     r = requests.get(
         f"https://{idioma}.wikipedia.org/w/api.php",
         params={"action": "query", "list": "search", "srsearch": consulta,
@@ -282,26 +331,66 @@ def _buscar_wikipedia(consulta: str, maximo: int, idioma: str = "es") -> dict:
     } for x in datos.get("query", {}).get("search", [])[:maximo]]
     return {"success": True, "fuente": "wikipedia", "consulta": consulta,
             "resultados": resultados, "total": len(resultados),
-            # Sin clave de buscador solo hay enciclopedia. Si no se dice, el
-            # modelo resume lo que sea que haya salido como si respondiera:
-            # a "precio del dolar hoy" contesto sobre un personaje de telenovela
-            # llamado Violeta. Peor que no contestar.
-            # El aviso tiene que decir las DOS cosas. La primera version solo
-            # decia lo que Wikipedia no cubre, y el modelo acabo contestando
-            # "no puedo hacer busquedas en la web" despues de haber buscado
-            # cuatro veces. Negar una capacidad que si tiene es tan malo como
-            # inventarse una que no.
-            "aviso": ("SI puedes buscar, y esta busqueda salio de Wikipedia. Lo que "
-                      "Wikipedia NO tiene son datos de hoy: precios, cotizaciones, "
-                      "noticias, nada que cambie a diario. Si lo que te preguntaron "
-                      "es de esos, di que para eso hace falta configurar un buscador "
-                      "en data/web.json, pero NO digas que no sabes buscar. Y si los "
-                      "resultados no vienen a cuento, dilo en vez de resumirlos.")}
+            # Sin buscador configurado solo hay enciclopedia. Si no se dice, el
+            # modelo resume lo que sea que haya salido como si respondiera: a
+            # "precio del dolar hoy" contesto sobre un personaje de telenovela.
+            # Y tiene que decir las DOS cosas: la primera version solo decia lo
+            # que Wikipedia no cubre, y acabo negando que supiera buscar
+            # despues de haber buscado cuatro veces.
+            "aviso": ("SI puedes buscar, y esto salio de Wikipedia. Lo que Wikipedia "
+                      "NO tiene son datos de hoy: precios, cotizaciones, noticias. "
+                      "Para cotizaciones usa web_cambio y para el tiempo web_tiempo, "
+                      "que si los tienen. Si los resultados no vienen a cuento, dilo "
+                      "en vez de resumirlos.")}
+
+
+def _proveedores() -> list:
+    """Los que estan configurados, en orden. Wikipedia siempre al final.
+
+    El orden no es un gusto: es lo que cuesta cada uno. Primero lo que Alfa
+    tiene contratado o montado, y de ultima red Wikipedia, que no falla nunca y
+    no cuesta nada.
+    """
+    cfg = _config()
+    lista = []
+    if (cfg.get("tavily_api_key") or "").strip():
+        lista.append(("tavily", lambda c, m: _buscar_tavily(c, m, cfg["tavily_api_key"].strip())))
+    if (cfg.get("brave_api_key") or "").strip():
+        lista.append(("brave", lambda c, m: _buscar_brave(c, m, cfg["brave_api_key"].strip())))
+    if (cfg.get("searxng_url") or "").strip():
+        lista.append(("searxng", lambda c, m: _buscar_searxng(c, m, cfg["searxng_url"].strip())))
+    lista.append(("wikipedia", lambda c, m: _buscar_wikipedia(c, m)))
+    return lista
+
+
+# Como se configura cada uno. Va aqui y no en un README para que Violeta pueda
+# decirselo a Alfa cuando le pregunte por que no encuentra algo.
+COMO_CONFIGURAR = {
+    "tavily": ("1000 busquedas al mes, gratis y SIN tarjeta. La mejor opcion hoy. "
+               "Saca la clave en tavily.com y ponla en data/web.json como "
+               '{"tavily_api_key": "tvly-..."}'),
+    "brave": ("Quito el plan gratuito en febrero de 2026: hoy pide tarjeta y cobra "
+              "por uso. Si la tienes: {\"brave_api_key\": \"...\"}"),
+    "searxng": ("Coste cero para siempre, pero la hospedas tu (docker en WSL2). "
+                'Luego: {"searxng_url": "http://localhost:8888"}'),
+    "wikipedia": "",
+}
+
+
+def buscadores() -> list:
+    """Que buscadores hay, cual esta activo y como se pone el que falta."""
+    activos = {nombre for nombre, _ in _proveedores()}
+    return [{"nombre": n, "activo": n in activos, "como": COMO_CONFIGURAR.get(n, "")}
+            for n in ("tavily", "brave", "searxng", "wikipedia")]
 
 
 def buscar(consulta: str, maximo: int = 5) -> dict:
-    """Busca fuera. Con clave de buscador usa el buscador; sin ella,
-    Wikipedia, que es lo único que funciona de verdad sin clave."""
+    """Busca fuera, con el primer proveedor que responda.
+
+    Se prueban en orden y el primero que devuelva algo gana. No es paranoia:
+    el 2026-09-02 Brave elimino su plan gratuito de un mes para otro. El precio
+    de buscar cambia cada pocos meses, asi que Violeta no se ata a nadie.
+    """
     consulta = (consulta or "").strip()
     if not consulta:
         return {"success": False, "error": "Hace falta algo que buscar."}
@@ -314,23 +403,20 @@ def buscar(consulta: str, maximo: int = 5) -> dict:
     if guardado:
         return {**guardado, "de_cache": True}
 
-    clave = _clave_buscador()
-    if clave:
+    fallos = []
+    for nombre, buscarlo in _proveedores():
         try:
-            r = _buscar_brave(consulta, maximo, clave)
-            if r.get("resultados"):
-                _cache_guardar(marca, r)
-                return r
-        except Exception:
-            pass    # Se cae a Wikipedia, que es mejor que no contestar
-    try:
-        r = _buscar_wikipedia(consulta, maximo)
+            r = buscarlo(consulta, maximo)
+        except Exception as e:
+            fallos.append(f"{nombre}: {e}")
+            continue
         if r.get("resultados"):
             _cache_guardar(marca, r)
-        return r
-    except Exception as e:
-        return {"success": False, "consulta": consulta,
-                "error": f"No pude buscar: {e}"}
+            return r
+        fallos.append(f"{nombre}: sin resultados")
+
+    return {"success": False, "consulta": consulta,
+            "error": "No pude buscar. " + "; ".join(fallos[:3])}
 
 
 # --- Leer -----------------------------------------------------------------

@@ -150,11 +150,25 @@ Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
       consultas al mes gratis) en `data/web.json` como
       `{"brave_api_key": "..."}`. En cuanto esté, se usa esa y Wikipedia pasa a
       ser el respaldo.
-- [ ] **Conseguir la clave de Brave.** Es lo que más valor añade ahora mismo, y
-      son cinco minutos: `brave.com/search/api` → plan gratuito (2000/mes) →
-      copiar la clave a `data/web.json` como `{"brave_api_key": "AQUI"}`.
-      Sin ella, "¿a cuánto está el dólar hoy?" no tiene respuesta posible: en
-      Wikipedia no está, y Violeta solo puede decir que no está.
+- [x] **Buscadores enchufables.** Se probó a atar Violeta a Brave y salió mal:
+      **Brave eliminó su plan gratuito en febrero de 2026** y hoy pide tarjeta
+      y cobra por uso. El precio de buscar cambia cada pocos meses, así que no
+      se ata a nadie: se configura el que haya y Wikipedia queda de última red.
+
+      Estado medido a 2026-09-02 (esto caduca, comprobar antes de decidir):
+
+      | proveedor | gratis | tarjeta | cuota |
+      |---|---|---|---|
+      | **Tavily** | sí | **no** | 1000/mes, renovable. **La mejor opción** |
+      | Serper | sí | no | 2500 de una vez |
+      | Brave | no | sí | $5 crédito ≈1000, luego $5/1000 |
+      | Google CSE | 100/día | — | cerrado a nuevos clientes, muere en 2027 |
+      | **SearXNG propio** | sí | no | **ilimitado**, lo hospedas tú |
+      | Wikipedia | sí | no | siempre, sin datos de hoy |
+
+- [ ] **Poner Tavily.** `tavily.com` → clave → y entonces:
+      `python configurar_buscador.py tavily tvly-TUCLAVE`
+      Se guarda y se **prueba en el acto**; si la clave no sirve, no se guarda.
 - [x] **Datos de hoy sin buscador.** `web_cambio` y `web_tiempo`: fuentes
       autorizadas, gratis, sin clave y sin gastar cuota. "¿A cuánto está el
       dólar?" pasa de 14 pasos y una respuesta absurda a **1 paso y el número
