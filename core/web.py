@@ -204,11 +204,124 @@ def _cache_guardar(clave: str, valor: dict) -> None:
 # sale exacto, no gasta cuota, y no depende de que el modelo interprete bien
 # un resumen de busqueda.
 
+# Lo que NO es una divisa pero se pregunta igual. El 2026-09-02 Alfa pidio
+# el XAU/USD y se llevo catorce pasos de tanteo y un "no puedo": la fuente de
+# divisas no tiene metales, asi que hay que ir a otra parte.
+METALES = {"XAU": "oro", "XAG": "plata", "XPT": "platino", "XPD": "paladio",
+           "ORO": "oro", "PLATA": "plata", "GOLD": "oro", "SILVER": "plata"}
+_A_METAL = {"oro": "XAU", "plata": "XAG", "platino": "XPT", "paladio": "XPD"}
+
+# Y las de siempre en cripto, que se preguntan como se pregunta el dolar.
+CRIPTO = {"BTC": "BTC-USD", "BITCOIN": "BTC-USD", "ETH": "ETH-USD",
+          "ETHEREUM": "ETH-USD", "SOL": "SOL-USD", "XRP": "XRP-USD",
+          "ADA": "ADA-USD", "DOGE": "DOGE-USD"}
+
+_FUT_METAL = {"XAU": "GC=F", "XAG": "SI=F", "XPT": "PL=F", "XPD": "PA=F"}
+
+
+def _yahoo(ticker: str) -> dict:
+    """Un precio de Yahoo Finance. Gratis, sin clave, sin registro."""
+    r = requests.get(
+        f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}",
+        params={"interval": "1d", "range": "1d"},
+        headers={"User-Agent": AGENTE}, timeout=ESPERA)
+    m = (r.json().get("chart", {}).get("result") or [{}])[0].get("meta") or {}
+    precio = m.get("regularMarketPrice")
+    if not precio:
+        raise ValueError(f"Yahoo no da precio para {ticker}")
+    return {"precio": float(precio), "moneda": m.get("currency", "USD"),
+            "nombre": m.get("shortName") or ticker}
+
+
+def _en_usd(simbolo: str) -> dict:
+    """Cuanto vale una onza de metal, o una unidad de cripto, en dolares.
+
+    Dos fuentes porque son datos que Alfa va a mirar de verdad: gold-api da el
+    SPOT, que es lo que significa "XAUUSD"; Yahoo da el futuro mas cercano,
+    que no es lo mismo pero se parece y sirve cuando la primera se cae. Lo que
+    sale dice de donde sale, para que un futuro no pase por spot.
+    """
+    if simbolo in _FUT_METAL:
+        try:
+            r = requests.get(f"https://api.gold-api.com/price/{simbolo}",
+                             headers={"User-Agent": AGENTE}, timeout=ESPERA)
+            d = r.json()
+            if d.get("price"):
+                return {"precio": float(d["price"]), "moneda": "USD",
+                        "nombre": f"{METALES[simbolo]} (spot, onza troy)",
+                        "fecha": d.get("updatedAt", ""), "fuente": "gold-api.com"}
+        except Exception:
+            pass
+        y = _yahoo(_FUT_METAL[simbolo])
+        return {"precio": y["precio"], "moneda": y["moneda"],
+                "nombre": f"{METALES[simbolo]} ({y['nombre']}, futuro)",
+                "fecha": "", "fuente": "Yahoo Finance"}
+    y = _yahoo(CRIPTO[simbolo])
+    return {"precio": y["precio"], "moneda": y["moneda"],
+            "nombre": y["nombre"], "fecha": "", "fuente": "Yahoo Finance"}
+
+
+def _normalizar(m: str) -> str:
+    """'oro' y 'gold' son XAU. 'bitcoin' es BTC. Alfa escribe como habla."""
+    m = (m or "").strip().upper()
+    if m in METALES:
+        return _A_METAL[METALES[m]]
+    if m in CRIPTO:
+        return m if m in _FUT_METAL else next(
+            k for k, v in CRIPTO.items() if v == CRIPTO[m] and len(k) <= 4)
+    return m
+
+
 def cambio(de: str, a: str, cantidad: float = 1) -> dict:
-    """Tipo de cambio real. Gratis y sin clave (open.er-api.com)."""
-    de, a = (de or "").strip().upper(), (a or "").strip().upper()
+    """Cuanto vale una cosa en otra: divisas, metales y cripto.
+
+    Divisas por open.er-api.com; oro, plata y cripto por otra fuente, porque
+    la de divisas no los tiene y hasta hoy eso acababa en un "no puedo".
+    """
+    de, a = _normalizar(de), _normalizar(a)
+    # "XAUUSD" es como se escribe un par en los mercados, y es como lo escribio
+    # Alfa. Si llega de una pieza, se parte por la mitad en vez de rechazarlo.
+    if not a and len(de) == 6 and de.isalpha():
+        de, a = de[:3], de[3:]
+    elif not de and len(a) == 6 and a.isalpha():
+        de, a = a[:3], a[3:]
     if not de or not a:
-        return {"success": False, "error": "Hacen falta las dos monedas."}
+        return {"success": False,
+                "error": ("Hacen falta las dos: 'de' y 'a'. Ej: de='USD', "
+                          "a='COP'. Para el oro: de='XAU', a='USD'.")}
+    try:
+        cantidad = float(cantidad or 1)
+    except Exception:
+        cantidad = 1
+
+    # Metal o cripto en cualquiera de los dos lados: pasa por su fuente y,
+    # si hace falta, se convierte con el cambio de divisas.
+    especial_de = de in _FUT_METAL or de in CRIPTO
+    especial_a = a in _FUT_METAL or a in CRIPTO
+    if especial_de and especial_a:
+        return {"success": False,
+                "error": f"No convierto {de} a {a} directamente. Pasa por USD."}
+    if especial_de or especial_a:
+        simbolo = de if especial_de else a
+        try:
+            d = _en_usd(simbolo)
+        except Exception as e:
+            return {"success": False,
+                    "error": f"No pude consultar el precio de {simbolo}: {e}"}
+        otra = a if especial_de else de
+        precio = d["precio"]          # simbolo -> USD
+        if otra != d["moneda"]:
+            puente = cambio(d["moneda"], otra)
+            if not puente.get("success"):
+                return puente
+            precio *= puente["valor"]
+        if especial_a:                # al reves: cuanto de simbolo compra 1 otra
+            precio = 1 / precio
+        return {"success": True, "de": de, "a": a, "cantidad": cantidad,
+                "valor": precio, "total": precio * cantidad,
+                "que": d["nombre"], "fecha": d.get("fecha", ""),
+                "fuente": d["fuente"]}
+
     try:
         r = requests.get(f"https://open.er-api.com/v6/latest/{de}",
                          headers={"User-Agent": AGENTE}, timeout=ESPERA)
@@ -217,14 +330,16 @@ def cambio(de: str, a: str, cantidad: float = 1) -> dict:
         return {"success": False, "error": f"No pude consultar el cambio: {e}"}
 
     tasas = datos.get("rates") or {}
+    # Culpar a la moneda equivocada manda al modelo a dar vueltas. Cuando la
+    # fuente no acepta el punto de PARTIDA, se dice eso y no "no conozco USD".
+    if not tasas:
+        return {"success": False,
+                "error": (f"No manejo '{de}' como moneda de partida "
+                          f"({datos.get('error-type', 'no reconocida')}).")}
     if a not in tasas:
         return {"success": False,
-                "error": f"No conozco la moneda '{a}'. {de} si la tengo."}
+                "error": f"No conozco '{a}' como moneda de destino."}
     tasa = float(tasas[a])
-    try:
-        cantidad = float(cantidad or 1)
-    except Exception:
-        cantidad = 1
     return {"success": True, "de": de, "a": a, "cantidad": cantidad,
             "valor": tasa, "total": tasa * cantidad,
             # La fecha importa: sin ella un dato de ayer parece de hoy.
@@ -244,7 +359,13 @@ def tiempo(lugar: str) -> dict:
         texto = (r.text or "").strip()
     except Exception as e:
         return {"success": False, "error": f"No pude consultar el tiempo: {e}"}
-    if not texto or "Unknown location" in texto or len(texto) > 200:
+    # wttr.in contesta 200 con el error DENTRO del cuerpo: "location not
+    # found: location not found". Buscar solo "Unknown location" dejaba pasar
+    # eso como si fuera el parte del tiempo.
+    bajo = texto.lower()
+    if (not texto or len(texto) > 200
+            or "not found" in bajo or "unknown location" in bajo
+            or "error" in bajo[:20]):
         return {"success": False, "error": f"No encuentro el sitio '{lugar}'."}
     return {"success": True, "lugar": lugar, "resumen": texto, "fuente": "wttr.in"}
 

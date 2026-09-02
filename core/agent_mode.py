@@ -202,10 +202,15 @@ AGENT_TOOLS = [
     },
     {
         "name": "web_cambio",
-        "description": ("Cuanto vale una moneda en otra, HOY y exacto. Usala para "
-                        "'a cuanto esta el dolar', euros a pesos, etc. Esto no se "
-                        "busca: se consulta, y sale el numero de verdad."),
-        "args": {"de": "USD", "a": "COP", "cantidad": "numero opcional"},
+        "description": ("Cuanto vale una cosa en otra, HOY y exacto: divisas, "
+                        "ORO y PLATA, y cripto. 'a cuanto esta el dolar' -> "
+                        "de=USD a=COP. 'el XAUUSD' o 'el precio del oro' -> "
+                        "de=XAU a=USD. Bitcoin -> de=BTC a=USD. Tambien XAG "
+                        "plata, XPT platino, XPD paladio, ETH, SOL, XRP, DOGE. "
+                        "Esto NO se busca: se consulta, y sale el numero de "
+                        "verdad. No la llames sin 'de' y 'a'."),
+        "args": {"de": "USD | XAU | BTC ...", "a": "COP | USD ...",
+                 "cantidad": "numero opcional"},
         "requires_confirm": False,
     },
     {
@@ -574,7 +579,10 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             r = {"success": True, "fuentes": _web_fuentes()}
         elif action == "web_cambio":
             from .web import cambio as _web_cambio
-            r = _web_cambio(args.get("de", "USD"), args.get("a", "COP"),
+            # Sin defectos. El 2026-09-02 el modelo llamo a esto sin
+            # argumentos y salio "1 USD = 3212.46 COP" con un tick verde:
+            # una respuesta segura a una pregunta que nadie habia hecho.
+            r = _web_cambio(args.get("de", ""), args.get("a", ""),
                             args.get("cantidad", 1))
         elif action == "web_noticias":
             from .web import noticias as _web_noticias
@@ -732,9 +740,11 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
             f"{x['titulo']}\n{x['url']}\n{x['resumen'][:200]}" for x in res)
         return cabecera + "\n" + cuerpo
     if action == "web_cambio":
-        return (f"{r.get('cantidad')} {r.get('de')} = {r.get('total'):.2f} "
+        que = f" [{r.get('que')}]" if r.get("que") else ""
+        cuando = f" Dato de {r.get('fecha')}." if r.get("fecha") else ""
+        return (f"{r.get('cantidad')} {r.get('de')}{que} = {r.get('total'):.2f} "
                 f"{r.get('a')} (1 {r.get('de')} = {r.get('valor'):.4f} "
-                f"{r.get('a')}). Dato de {r.get('fecha')}, fuente {r.get('fuente')}.")
+                f"{r.get('a')}).{cuando} Fuente {r.get('fuente')}.")
     if action == "web_noticias":
         ns = r.get("noticias", [])
         if not ns:
