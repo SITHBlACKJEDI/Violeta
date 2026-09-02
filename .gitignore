@@ -19,6 +19,8 @@ data/tareas.json
 data/bitacora.json
 # Lleva la clave del buscador
 data/web.json
+# Log del servidor: se reescribe en cada arranque
+data/servidor.log
 # Que modelo tiene elegido Alfa: estado suyo, no codigo
 data/model_selections.json
 data/sessions_index.json

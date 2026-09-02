@@ -1,32 +1,46 @@
 """Arranque de Violeta.
 
-Lo de `sys.stdout` no es paranoia: el lanzador usaba `pythonw` para que no
-saliera ventana negra, y `pythonw` no tiene consola. Uvicorn escribe sus logs a
-stdout, se encontraba con `None`, y el proceso MORIA EN SILENCIO. El .bat se
-quedaba en "Arrancando Violeta..." esperando treinta segundos a algo que ya
-estaba muerto (2026-09-01).
+Lo de `sys.stdout` no es paranoia. El lanzador usaba `pythonw` para que no
+saliera ventana negra, y `pythonw` no tiene consola: uvicorn escribe sus logs a
+stdout, se encontraba con `None`, y el proceso MORÍA EN SILENCIO. El .bat se
+quedaba treinta segundos esperando a algo que ya estaba muerto (2026-09-01).
 
-Ahora el .bat usa `python` con la ventana minimizada, pero esto se queda: si
-algun dia alguien lo lanza sin consola, arranca igual y calla los logs en vez
-de caerse.
+Arreglado eso, `pythonw` funciona y Alfa no tiene ninguna ventana en la barra.
+Pero sin ventana tampoco hay donde ver un error, que es justo lo que hizo falta
+para diagnosticar este fallo. Así que sin consola el log va a un ARCHIVO:
+invisible cuando funciona, y con rastro cuando no.
 """
+import logging
 import sys
+from pathlib import Path
 
 import uvicorn
 
-# Sin consola no hay donde escribir. Se apaga el log antes que morir por el.
+RAIZ = Path(__file__).parent
+REGISTRO = RAIZ / "data" / "servidor.log"
+
+# Sin consola no hay donde escribir. Se apaga el log de pantalla, pero NO se
+# tira: se guarda, porque un fallo sin rastro es el que cuesta dos horas.
 SIN_CONSOLA = sys.stdout is None or sys.stderr is None
 
 if SIN_CONSOLA:
     import io
     sys.stdout = sys.stdout or io.StringIO()
     sys.stderr = sys.stderr or io.StringIO()
+    REGISTRO.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        filename=str(REGISTRO), filemode="w", level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
 
 if __name__ == "__main__":
     uvicorn.run(
         "server:app",
         host="127.0.0.1",
         port=8000,
-        log_level="critical" if SIN_CONSOLA else "info",
-        access_log=not SIN_CONSOLA,
+        # Sin consola: nada a pantalla, todo al archivo por logging.
+        log_config=None if SIN_CONSOLA else uvicorn.config.LOGGING_CONFIG,
+        log_level="info",
+        # El "GET /api/health 200 OK" de cada segundo no le dice nada a nadie.
+        access_log=False,
     )

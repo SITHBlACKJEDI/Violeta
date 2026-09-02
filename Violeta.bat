@@ -35,14 +35,16 @@ if not errorlevel 1 (
 )
 
 echo   [..] Arrancando Violeta...
-REM CON python Y VENTANA MINIMIZADA, no con pythonw.
+REM SIN VENTANA cuando funciona, CON ventana cuando falla.
 REM
-REM Usaba pythonw para que no saliera ventana negra, y pythonw no tiene
-REM consola: uvicorn escribe sus logs a stdout, se encontraba con None, y el
-REM proceso moria en silencio. Este .bat se quedaba treinta segundos esperando
-REM a algo que ya estaba muerto (2026-09-01). Minimizada tampoco molesta, y de
-REM paso ahi se ve el error si algo se rompe.
-start "Violeta" /min python run.py
+REM pythonw no tiene consola, y uvicorn escribia sus logs a un stdout que era
+REM None: el proceso moria en silencio y este .bat esperaba treinta segundos a
+REM algo ya muerto (2026-09-01). Arreglado en run.py, pythonw funciona y no
+REM deja ventana en la barra.
+REM
+REM Si no responde, se reintenta con python VISIBLE: sin ventana no hay donde
+REM ver el error, y fue justo lo que hizo falta para diagnosticar esto.
+start "" /b pythonw run.py
 
 REM Esperar a que responda, hasta 30 segundos.
 set /a intentos=0
@@ -63,8 +65,19 @@ exit /b 0
 
 :fallo
 echo.
-echo   [X] Violeta no arranco en 30 segundos.
-echo       Para ver el error, ejecuta a mano:  python run.py
+echo   [ ] No respondio en 30 segundos. Lo abro con ventana para ver el error.
+echo.
+start "Violeta (error)" python run.py
+timeout /t 8 /nobreak >nul
+curl -s -o nul --max-time 3 http://127.0.0.1:8000/api/health
+if not errorlevel 1 (
+    echo   [OK] Ahora si. Abriendo...
+    start "" http://127.0.0.1:8000
+    exit /b 0
+)
+echo.
+echo   [X] Violeta no arranca. El error esta en la ventana "Violeta (error)"
+echo       y tambien en:  data\servidor.log
 echo.
 pause
 exit /b 1
