@@ -2266,3 +2266,17 @@ async function chatStream(cuerpo) {
     }
     return final || { error: 'el servidor corto el stream sin decir como acabo' };
 }
+
+// El formulario de "ensenarle un dato" se pliega. Antes eran dos cajas sueltas
+// al final del panel con "Clave" y "Valor" y sin decir de que iban.
+(function plegarMemoria() {
+    const boton = document.getElementById('memory-abrir');
+    const caja = document.getElementById('memory-add');
+    if (!boton || !caja) return;
+    boton.addEventListener('click', function () {
+        const abierto = caja.hidden;
+        caja.hidden = !abierto;
+        boton.setAttribute('aria-expanded', String(abierto));
+        if (abierto) document.getElementById('memory-key')?.focus();
+    });
+})();

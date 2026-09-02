@@ -25,8 +25,38 @@
                 </button>
             </div>
 
-            <div class="sessions-list" id="sessions-list">
-                <!-- Sessions populated by JS -->
+            <!-- IZQUIERDA = A DONDE VAS. El historial ocupaba el panel entero
+                 y las herramientas estaban tiradas en el lado derecho, entre el
+                 banco de trabajo y la memoria, sin pertenecer a nada. Ahora las
+                 conversaciones son UNA seccion con su scroll, y las
+                 herramientas otra. Aqui van cayendo las que vengan. -->
+            <div class="nav-seccion nav-conversaciones">
+                <div class="section-header">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <span>CONVERSACIONES</span>
+                </div>
+                <div class="sessions-list" id="sessions-list">
+                    <!-- Sessions populated by JS -->
+                </div>
+            </div>
+
+            <div class="nav-seccion nav-herramientas">
+                <div class="section-header">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 6l-4.5 4.5a3.5 3.5 0 1 0 5 5L19 11"/><path d="M4 20l5-5"/></svg>
+                    <span>HERRAMIENTAS</span>
+                </div>
+                <div class="herramientas-lista">
+                    <button class="btn-herramienta" id="btn-biblioteca">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
+                        Biblioteca
+                        <span class="btn-herramienta__n" id="biblio-cuenta">0</span>
+                    </button>
+                    <button class="btn-herramienta" id="btn-tablero">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
+                        Tablero
+                        <span class="btn-herramienta__n" id="tab-cuenta">0</span>
+                    </button>
+                </div>
             </div>
 
             <div class="sidebar-footer">
@@ -178,18 +208,10 @@
                 </div>
             </div>
 
-            <button class="btn-biblioteca" id="btn-biblioteca">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
-                Biblioteca
-                <span class="btn-biblioteca__n" id="biblio-cuenta">0</span>
-            </button>
-
-            <button class="btn-biblioteca btn-tablero" id="btn-tablero">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
-                Tablero
-                <span class="btn-biblioteca__n" id="tab-cuenta">0</span>
-            </button>
-
+            <!-- DERECHA = COMO ESTA ELLA: quien es (avatar), que esta tocando
+                 (banco) y que sabe (memoria). Los botones de Biblioteca y
+                 Tablero se fueron a la izquierda, que es donde estan las cosas
+                 a las que vas. -->
             <div class="memory-section">
                 <div class="section-header">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6v6l4 2"/></svg>
@@ -198,11 +220,27 @@
                 <div class="memory-list" id="memory-list">
                     <div class="memory-empty">Sin memoria registrada aun.</div>
                 </div>
-                <div class="memory-add">
-                    <input type="text" id="memory-key" class="memory-input" placeholder="Clave">
-                    <input type="text" id="memory-value" class="memory-input" placeholder="Valor">
-                    <button class="btn-add-memory" id="btn-add-memory" title="Agregar">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                <!-- Estas dos cajas decian solo "Clave" y "Valor", sueltas al
+                     final del panel y sin pertenecer a nada: Alfa no sabia que
+                     eran. Sirven para meterle un dato a mano a la memoria, y
+                     ahora lo dicen y estan plegadas hasta que se piden. -->
+                <button class="memory-abrir" id="memory-abrir" aria-expanded="false">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                    Enseñarle un dato
+                </button>
+                <div class="memory-add" id="memory-add" hidden>
+                    <label class="memory-etiqueta">
+                        <span>Qué es <em>una palabra: cumpleaños, ciudad…</em></span>
+                        <input type="text" id="memory-key" class="memory-input"
+                               placeholder="cumpleaños" autocomplete="off">
+                    </label>
+                    <label class="memory-etiqueta">
+                        <span>Qué vale</span>
+                        <input type="text" id="memory-value" class="memory-input"
+                               placeholder="3 de marzo" autocomplete="off">
+                    </label>
+                    <button class="btn-add-memory" id="btn-add-memory">
+                        Guardarlo en su memoria
                     </button>
                 </div>
             </div>
