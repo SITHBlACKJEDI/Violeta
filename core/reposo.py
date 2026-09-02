@@ -159,3 +159,31 @@ def despertar() -> dict:
 
 AVISO = ("Estoy en reposo: he soltado los modelos para dejarte libre la RAM y "
          "la GPU. Dale al botón de reposo cuando quieras que vuelva.")
+
+
+# --- El candado, en un solo sitio -----------------------------------------
+# Esto empezó como tres guardias en tres endpoints, y puse uno en
+# /api/agent/run creyendo que era /api/agent/stream: el modo agente cargó
+# 7,1 GB con Violeta dormida, en mitad del experimento de Alfa. Lo baje al
+# backend de Ollama... y hoy resulta que el backend por defecto del agente es
+# llama.cpp, que no lo tenía. Dos veces el mismo error.
+#
+# Asi que el candado vive AQUI y los backends lo heredan. Un backend nuevo que
+# no lo herede lo caza `test_reposo.py`, que recorre todos los que existan.
+
+class RespetaReposo:
+    """Mixin: dormida, este backend no llama a nadie.
+
+    Se hereda ANTES que el resto (`class X(RespetaReposo, ...)`) para que sus
+    comprobaciones vayan primero.
+    """
+
+    def _en_reposo(self) -> bool:
+        try:
+            return dormida()
+        except Exception:
+            return False   # ante la duda, despierta: es lo util
+
+    def _aviso_reposo(self) -> dict:
+        return {"success": False, "error": AVISO, "reposo": True,
+                "content": AVISO}

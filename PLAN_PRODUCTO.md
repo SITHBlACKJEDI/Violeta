@@ -14,7 +14,7 @@ he apoyado en un dato lo digo; donde estoy apostando, también.
 
 ```
 github.com/SITHBlACKJEDI/Escarlatia   ·   visibility: PUBLIC
-data/memory.backup-20260828-012308.json  →  "Oscar Eduardo Espinosa Gonzalez"
+data/memory.backup-20260828-012308.json  →  tu nombre legal completo
 data/biblioteca.json                     →  8 commits con tus datos
 ```
 

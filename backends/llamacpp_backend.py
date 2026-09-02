@@ -57,7 +57,10 @@ def generate_openai_tools(agent_tools: list) -> list:
     return openai_tools
 
 
-class LlamacppBackend:
+from core.reposo import RespetaReposo
+
+
+class LlamacppBackend(RespetaReposo):
     """Backend para llama.cpp server con /v1/chat/completions (OpenAI-compatible).
 
     Si el servidor no expone /v1/chat/completions, hace fallback a /completion.
@@ -83,6 +86,10 @@ class LlamacppBackend:
 
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7):
         """Va soltando el texto según el modelo lo genera (SSE estilo OpenAI)."""
+        if self._en_reposo():
+            from core.reposo import AVISO
+            yield AVISO
+            return
         mensajes = ([{"role": "system", "content": system}] if system else []) + \
                    [{"role": "user", "content": prompt}]
         try:
@@ -102,6 +109,8 @@ class LlamacppBackend:
 
     def generate(self, prompt: str, system: str = "", temperature: float = 0.7,
                  grammar: str = None) -> dict:
+        if self._en_reposo():
+            return self._aviso_reposo()
         if self._supports_chat_endpoint():
             return self._generate_chat(prompt, system, temperature, grammar)
         return self._generate_completion(prompt, system, temperature)

@@ -123,7 +123,10 @@ def explicar_fallo(e: Exception, modelo: str) -> str:
     return f"Ollama falló: {e}"
 
 
-class OllamaBackend:
+from core.reposo import RespetaReposo
+
+
+class OllamaBackend(RespetaReposo):
     def __init__(
         self,
         model: str = "qwen3.5:latest",
@@ -136,21 +139,6 @@ class OllamaBackend:
             self.base_url = "https://api.ollama.com"
         else:
             self.base_url = base_url.rstrip("/")
-
-    def _en_reposo(self) -> bool:
-        """El cierre de verdad, y va aquí a propósito.
-
-        Guardar endpoint por endpoint es jugar al topo: puse el guardia en
-        `/api/agent/run` creyendo que era `/api/agent/stream`, y el modo agente
-        cargó 7,1 GB con Violeta dormida en mitad del experimento de Alfa. Por
-        aquí pasa TODO lo que pide un modelo, así que lo que se cierre aquí no
-        se abre por descuido en otro sitio.
-        """
-        try:
-            from core.reposo import dormida
-            return dormida()
-        except Exception:
-            return False
 
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7):
         """Va soltando el texto según el modelo lo genera.
@@ -186,9 +174,7 @@ class OllamaBackend:
         grammar: str = None,
     ) -> dict:
         if self._en_reposo():
-            from core.reposo import AVISO
-            return {"success": False, "error": AVISO, "reposo": True,
-                    "content": AVISO}
+            return self._aviso_reposo()
         url = f"{self.base_url}/api/generate"
         payload = _cuerpo(self.model, prompt, system, temperature, stream=False)
 
