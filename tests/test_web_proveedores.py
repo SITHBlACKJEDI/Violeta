@@ -155,11 +155,12 @@ class TestQueBuscadoresHay(BaseProveedores):
     abrir un JSON a mano."""
 
     def test_dice_cual_esta_activo(self):
+        """Se comprueba que APAREZCA activo, no en qué puesto de la lista:
+        marginalia y wikipedia están siempre y la posición no significa nada."""
         with self.con_config({"tavily_api_key": "tvly-x"}):
-            estado = web.buscadores()
+            activos = [b["nombre"] for b in web.buscadores() if b["activo"]]
 
-        activo = [b for b in estado if b["activo"]]
-        self.assertEqual(activo[0]["nombre"], "tavily")
+        self.assertIn("tavily", activos)
 
     def test_wikipedia_siempre_aparece_activa(self):
         with self.con_config({}):

@@ -166,7 +166,23 @@ Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
       | **SearXNG propio** | sí | no | **ilimitado**, lo hospedas tú |
       | Wikipedia | sí | no | siempre, sin datos de hoy |
 
-- [ ] **Poner Tavily.** `tavily.com` → clave → y entonces:
+- [x] **Búsqueda sin pagar ni registrarse.** Alfa estuvo enfermo y no le entró
+      dinero: la regla pasa a ser *si no se puede gratis, no se puede*. Medido
+      el 2026-09-02 sin cuenta y sin clave de nada:
+
+      | fuente | qué da |
+      |---|---|
+      | **Marginalia** | buscador web independiente, 10 resultados. Bueno para lo técnico |
+      | **Google News RSS** | titulares de hoy |
+      | Wikipedia ES→EN | enciclopedia, y prueba inglés si en español no hay |
+      | open.er-api.com | cotizaciones exactas |
+      | wttr.in | el tiempo |
+
+      Cero cuentas, cero claves, cero tarjetas. Y **Brave queda descartado**:
+      quitó su plan gratuito en febrero de 2026.
+
+- [ ] **Tavily, si algún día apetece.** Gratis y sin tarjeta, pero pide crear
+      cuenta. Da mejores resultados generales y además redacta la respuesta. `tavily.com` → clave → y entonces:
       `python configurar_buscador.py tavily tvly-TUCLAVE`
       Se guarda y se **prueba en el acto**; si la clave no sirve, no se guarda.
 - [x] **Datos de hoy sin buscador.** `web_cambio` y `web_tiempo`: fuentes

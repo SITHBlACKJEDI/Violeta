@@ -344,6 +344,71 @@ def _buscar_wikipedia(consulta: str, maximo: int, idioma: str = "es") -> dict:
                       "en vez de resumirlos.")}
 
 
+def _buscar_marginalia(consulta: str, maximo: int) -> dict:
+    """Marginalia: buscador web independiente, con indice propio, clave publica
+    y sin cuenta. Lo mantiene una persona de su bolsillo, asi que la cache de
+    arriba no es solo por ahorro: es por respeto a quien lo paga.
+
+    Va bien para lo tecnico y academico —foros, apuntes, tesis, documentacion—
+    y no para actualidad ni cosas comerciales. Para noticias esta `noticias()`.
+    """
+    from urllib.parse import quote
+    r = requests.get(f"https://api.marginalia.nu/public/search/{quote(consulta)}",
+                     headers={"User-Agent": AGENTE}, timeout=ESPERA + 10)
+    datos = r.json()
+    resultados = [{
+        "titulo": _limpiar_resumen(x.get("title")),
+        "url": x.get("url", ""),
+        "resumen": _limpiar_resumen(x.get("description")),
+    } for x in (datos.get("results") or [])[:maximo]]
+    return {"success": True, "fuente": "marginalia", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados)}
+
+
+def noticias(tema: str = "", maximo: int = 8) -> dict:
+    """Titulares de hoy, por RSS. Gratis, sin cuenta y al dia.
+
+    Ni Marginalia ni Wikipedia sirven para actualidad: una indexa contenido no
+    comercial y la otra es una enciclopedia. Esto si.
+    """
+    import xml.etree.ElementTree as ET
+    tema = (tema or "").strip()
+    try:
+        if tema:
+            r = requests.get("https://news.google.com/rss/search",
+                             params={"q": tema, "hl": "es-419", "gl": "CO", "ceid": "CO:es-419"},
+                             headers={"User-Agent": AGENTE}, timeout=ESPERA)
+        else:
+            r = requests.get("https://news.google.com/rss",
+                             params={"hl": "es-419", "gl": "CO", "ceid": "CO:es-419"},
+                             headers={"User-Agent": AGENTE}, timeout=ESPERA)
+        raiz = ET.fromstring(r.text)
+    except Exception as e:
+        return {"success": False, "tema": tema,
+                "error": f"No pude leer las noticias: {e}"}
+
+    items = []
+    for item in raiz.iter("item"):
+        titulo = (item.findtext("title") or "").strip()
+        if not titulo:
+            continue
+        items.append({
+            "titulo": titulo,
+            "url": (item.findtext("link") or "").strip(),
+            # Sin fecha, una noticia de hace un año parece de hoy.
+            "fecha": (item.findtext("pubDate") or "").strip(),
+            "resumen": _limpiar_resumen(item.findtext("description"))[:200],
+        })
+        if len(items) >= max(1, min(int(maximo or 8), 20)):
+            break
+
+    if not items:
+        return {"success": False, "tema": tema,
+                "error": "No encontre noticias de eso."}
+    return {"success": True, "tema": tema, "noticias": items,
+            "total": len(items), "fuente": "Google News (RSS)"}
+
+
 def _proveedores() -> list:
     """Los que estan configurados, en orden. Wikipedia siempre al final.
 
@@ -359,8 +424,20 @@ def _proveedores() -> list:
         lista.append(("brave", lambda c, m: _buscar_brave(c, m, cfg["brave_api_key"].strip())))
     if (cfg.get("searxng_url") or "").strip():
         lista.append(("searxng", lambda c, m: _buscar_searxng(c, m, cfg["searxng_url"].strip())))
-    lista.append(("wikipedia", lambda c, m: _buscar_wikipedia(c, m)))
+    # Marginalia no pide nada: ni clave, ni cuenta, ni tarjeta. Asi que va
+    # SIEMPRE, y antes de Wikipedia porque es buscador web de verdad.
+    lista.append(("marginalia", _buscar_marginalia))
+    lista.append(("wikipedia", _buscar_wikipedia_dos_idiomas))
     return lista
+
+
+def _buscar_wikipedia_dos_idiomas(consulta: str, maximo: int) -> dict:
+    """Espanol y, si ahi no hay nada, ingles. Lo tecnico casi siempre tiene
+    mucho mas en ingles, y rendirse en el primer idioma es rendirse pronto."""
+    r = _buscar_wikipedia(consulta, maximo, "es")
+    if r.get("resultados"):
+        return r
+    return _buscar_wikipedia(consulta, maximo, "en")
 
 
 # Como se configura cada uno. Va aqui y no en un README para que Violeta pueda
@@ -374,6 +451,7 @@ COMO_CONFIGURAR = {
     "searxng": ("Coste cero para siempre, pero la hospedas tu (docker en WSL2). "
                 'Luego: {"searxng_url": "http://localhost:8888"}'),
     "wikipedia": "",
+    "marginalia": "",
 }
 
 
@@ -381,7 +459,7 @@ def buscadores() -> list:
     """Que buscadores hay, cual esta activo y como se pone el que falta."""
     activos = {nombre for nombre, _ in _proveedores()}
     return [{"nombre": n, "activo": n in activos, "como": COMO_CONFIGURAR.get(n, "")}
-            for n in ("tavily", "brave", "searxng", "wikipedia")]
+            for n in ("marginalia", "wikipedia", "tavily", "searxng", "brave")]
 
 
 def buscar(consulta: str, maximo: int = 5) -> dict:

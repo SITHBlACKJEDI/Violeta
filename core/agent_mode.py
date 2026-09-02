@@ -93,7 +93,9 @@ def append_history_entry(instruction: str, cwd: str, steps: int = 0, plan: str =
 HABLAR = {"responder", "respuesta", "informar", "decir", "contestar",
           # En ingles tambien: el modelo piensa en ingles por dentro y
           # sale con `respond` aunque el contrato este en español.
-          "respond", "answer", "reply", "say", "inform", "message"}
+          "respond", "answer", "reply", "say", "inform", "message",
+          # Preguntarle algo a Alfa tambien es terminar hablando.
+          "preguntar", "ask"}
 
 # === DEFINICIÓN DE HERRAMIENTAS (declaradas al modelo) ===
 AGENT_TOOLS = [
@@ -179,6 +181,14 @@ AGENT_TOOLS = [
         "requires_confirm": False,
     },
     {
+        "name": "web_noticias",
+        "description": ("Titulares de hoy sobre un tema, o los generales si no se "
+                        "dice tema. Para actualidad usa esto: buscar no sirve, "
+                        "porque el buscador no indexa noticias de hoy."),
+        "args": {"tema": "string opcional", "maximo": "int opcional"},
+        "requires_confirm": False,
+    },
+    {
         "name": "web_tiempo",
         "description": "Que tiempo hace en un sitio, ahora mismo.",
         "args": {"lugar": "Bogota, Madrid, Medellin..."},
@@ -235,19 +245,65 @@ def desenvolver_respuesta(texto: str) -> str:
     vacia.
     """
     limpio = (texto or "").strip()
-    if not (limpio.startswith("{") and limpio.endswith("}")):
-        return texto
+
+    # Quitar la valla de markdown si la trae. El 2026-09-02 a "qué noticias hay
+    # hoy" le llegó a Alfa un ```json {"thinking": ...} entero en pantalla.
+    if limpio.startswith("```"):
+        sin_valla = re.sub(r"^```[a-zA-Z]*\s*", "", limpio)
+        sin_valla = re.sub(r"\s*```$", "", sin_valla).strip()
+        if sin_valla.startswith("{"):
+            limpio = sin_valla
+
+    if not limpio.startswith("{"):
+        return texto      # no es el contrato: es una respuesta normal
+
+    # OJO: NO se exige que termine en "}". El techo de tokens corta el JSON a
+    # mitad de palabra, y exigirlo hacía que el caso más frecuente —contrato
+    # truncado— se devolviera crudo a la cara de Alfa.
     try:
         obj = json.loads(limpio)
     except Exception:
+        obj = None
+
+    if isinstance(obj, dict):
+        # `mensaje` va dentro de un paso `responder`, que es como el modelo
+        # dice las cosas cuando ya ha decidido contestar.
+        for paso in (obj.get("steps") or []):
+            if isinstance(paso, dict) and paso.get("action") in HABLAR:
+                dicho = paso.get("args") or {}
+                for campo in ("mensaje", "message", "texto", "respuesta"):
+                    valor = str(dicho.get(campo) or "").strip()
+                    if valor:
+                        return valor
+        for campo in ("respuesta", "plan", "thinking"):
+            valor = str(obj.get(campo) or "").strip()
+            if valor:
+                return valor
         return texto
-    if not isinstance(obj, dict):
-        return texto
-    for campo in ("respuesta", "plan", "thinking"):
-        valor = str(obj.get(campo) or "").strip()
-        if valor:
-            return valor
-    return texto
+
+    # JSON roto: se saca a mano lo que se pueda. Un contrato a medias sigue
+    # teniendo dentro lo que hay que decir.
+    return _sacar_campo(limpio, ("mensaje", "respuesta", "plan", "thinking")) or texto
+
+
+def _sacar_campo(texto: str, campos) -> str:
+    """Saca el valor de un campo aunque el JSON este ROTO.
+
+    El 2026-09-02 el remate devolvio el contrato entero y el techo de tokens lo
+    corto a mitad de palabra: no parseaba, y a Alfa le llego en pantalla
+    `{"thinking": "El usuario quiere conocer las noticias..."`. Un JSON a
+    medias sigue teniendo dentro lo que hay que decir.
+    """
+    for campo in campos:
+        m = re.search(r'"' + campo + r'"\s*:\s*"((?:[^"\\]|\\.)*)"', texto)
+        if m:
+            try:
+                valor = json.loads(f'"{m.group(1)}"')
+            except Exception:
+                valor = m.group(1)
+            if valor.strip():
+                return valor.strip()
+    return ""
 
 
 def build_agent_system(tools_block: str, memory_context: str = "",
@@ -446,6 +502,9 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             from .web import cambio as _web_cambio
             r = _web_cambio(args.get("de", "USD"), args.get("a", "COP"),
                             args.get("cantidad", 1))
+        elif action == "web_noticias":
+            from .web import noticias as _web_noticias
+            r = _web_noticias(args.get("tema", ""), args.get("maximo", 8))
         elif action == "web_tiempo":
             from .web import tiempo as _web_tiempo
             r = _web_tiempo(args.get("lugar", ""))
@@ -511,6 +570,8 @@ def step_to_human(step: dict) -> str:
         return f"Buscar fuera: {args.get('consulta', '?')}"
     if action == "web_cambio":
         return f"Consultar {args.get('de', '?')} a {args.get('a', '?')}"
+    if action == "web_noticias":
+        return f"Ver noticias de {args.get('tema') or 'hoy'}"
     if action == "web_tiempo":
         return f"Consultar el tiempo en {args.get('lugar', '?')}"
     if action == "web_leer":
@@ -581,6 +642,14 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         return (f"{r.get('cantidad')} {r.get('de')} = {r.get('total'):.2f} "
                 f"{r.get('a')} (1 {r.get('de')} = {r.get('valor'):.4f} "
                 f"{r.get('a')}). Dato de {r.get('fecha')}, fuente {r.get('fuente')}.")
+    if action == "web_noticias":
+        ns = r.get("noticias", [])
+        if not ns:
+            return "(sin noticias)"
+        # Solo titular y fecha: ocho URLs completas se comian el techo de
+        # tokens del remate y la respuesta salia cortada a mitad.
+        return "\n".join(
+            f"- {x['titulo']} ({x.get('fecha', '')[:16]})" for x in ns[:5])
     if action == "web_tiempo":
         return f"{r.get('resumen', '')} (fuente {r.get('fuente', '')})"
     if action == "web_leer":
@@ -1085,6 +1154,8 @@ def result_to_human(action: str, result: dict) -> str:
         return f"{r.get('total', 0)} resultado(s) de {r.get('fuente', '?')}"
     if action == "web_cambio":
         return f"1 {r.get('de')} = {r.get('valor', 0):.2f} {r.get('a')}"
+    if action == "web_noticias":
+        return f"{r.get('total', 0)} titular(es)"
     if action == "web_tiempo":
         return r.get("resumen", "")
     if action == "web_leer":

@@ -109,19 +109,28 @@ class TestLaCacheNoGastaCuotaDosVeces(unittest.TestCase):
         self.addCleanup(p.stop)
         self.addCleanup(shutil.rmtree, self.dir, True)
 
+    RESPUESTA = {"results": [{"title": "Red neuronal", "url": "https://x/y",
+                              "description": "un modelo"}]}
+
     def buscar_dos_veces(self, consulta="red neuronal"):
-        respuesta = {"query": {"search": [{"title": "Red neuronal", "snippet": "un modelo"}]}}
-        with patch.object(web, "_clave_buscador", return_value=""), \
-             patch("core.web.requests.get",
-                   return_value=RespuestaFalsa(json_data=respuesta)) as get:
+        """Devuelve (primera, segunda, llamadas SOLO de la segunda vuelta).
+
+        Se cuenta la segunda por separado y no el total: hay varios proveedores
+        en cadena, así que el número absoluto de la primera vuelta depende de
+        cuántos se prueben. Lo que importa es que la segunda no gaste ninguna.
+        """
+        with patch("core.web.requests.get",
+                   return_value=RespuestaFalsa(json_data=self.RESPUESTA)) as get:
             primera = web.buscar(consulta)
+            tras_primera = get.call_count
             segunda = web.buscar(consulta)
-        return primera, segunda, get.call_count
+            de_la_segunda = get.call_count - tras_primera
+        return primera, segunda, de_la_segunda
 
     def test_la_segunda_vez_no_sale_a_la_red(self):
-        primera, segunda, llamadas = self.buscar_dos_veces()
+        primera, segunda, de_la_segunda = self.buscar_dos_veces()
 
-        self.assertEqual(llamadas, 1, "gasto dos consultas por la misma pregunta")
+        self.assertEqual(de_la_segunda, 0, "gastó una consulta por lo mismo")
         self.assertEqual(primera["resultados"], segunda["resultados"])
 
     def test_se_nota_que_viene_de_la_cache(self):
@@ -131,26 +140,26 @@ class TestLaCacheNoGastaCuotaDosVeces(unittest.TestCase):
         self.assertTrue(segunda.get("de_cache"))
 
     def test_una_consulta_distinta_si_sale(self):
-        respuesta = {"query": {"search": [{"title": "X", "snippet": "y"}]}}
-        with patch.object(web, "_clave_buscador", return_value=""), \
-             patch("core.web.requests.get",
-                   return_value=RespuestaFalsa(json_data=respuesta)) as get:
+        with patch("core.web.requests.get",
+                   return_value=RespuestaFalsa(json_data=self.RESPUESTA)) as get:
             web.buscar("una cosa")
+            tras_una = get.call_count
             web.buscar("otra cosa distinta")
 
-        self.assertEqual(get.call_count, 2)
+        self.assertGreater(get.call_count, tras_una,
+                           "no salió a buscar una consulta nueva")
 
     def test_lo_viejo_se_vuelve_a_buscar(self):
         """Una búsqueda de hace una semana ya no vale como respuesta de hoy."""
-        respuesta = {"query": {"search": [{"title": "X", "snippet": "y"}]}}
-        with patch.object(web, "_clave_buscador", return_value=""), \
-             patch("core.web.requests.get",
-                   return_value=RespuestaFalsa(json_data=respuesta)) as get:
+        with patch("core.web.requests.get",
+                   return_value=RespuestaFalsa(json_data=self.RESPUESTA)) as get:
             web.buscar("algo")
+            tras_primera = get.call_count
             with patch.object(web, "CACHE_HORAS", -1):    # todo caducado
                 web.buscar("algo")
 
-        self.assertEqual(get.call_count, 2)
+        self.assertGreater(get.call_count, tras_primera,
+                           "sirvió una búsqueda caducada como respuesta de hoy")
 
 
 if __name__ == "__main__":

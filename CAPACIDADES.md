@@ -120,7 +120,12 @@ Cada una se mide en tres cosas que se rompen por separado:
       páginas que hablan del dólar; esto da el número
 - [x] **El tiempo** — `web_tiempo`, gratis
 - [x] **No gastar cuota dos veces** — caché de 6 horas por consulta
-- [ ] **Búsqueda general** — necesita clave de buscador
+- [x] **Búsqueda general** — `web_buscar` con Marginalia: buscador web
+      independiente, sin cuenta, sin clave y sin tarjeta. Bueno para lo técnico
+      y académico
+- [x] **Noticias de hoy** — `web_noticias` por RSS, gratis y al día
+- [ ] Mejor búsqueda comercial/general: haría falta un proveedor con cuenta
+      (Tavily es gratis y sin tarjeta, pero pide crear cuenta)
 
 ### Presencia — la diferencia entre una herramienta y alguien
 

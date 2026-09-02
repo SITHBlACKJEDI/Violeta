@@ -143,6 +143,44 @@ class TestNoEnseñaElContratoEnCrudo(unittest.TestCase):
         self.assertNotIn("thinking", texto)
         self.assertIn("ESCARLATIA", texto)
 
+
+    def test_si_el_json_viene_en_un_bloque_de_codigo_tambien_se_desenvuelve(self):
+        """El caso del 2026-09-02: a "que noticias hay hoy" le llego en pantalla
+        ```json { "thinking": "El usuario quiere conocer las noticias..." }```
+
+        El desenvolvedor solo miraba si el texto EMPEZABA por llave, y con la
+        valla de markdown delante no la veia."""
+        texto = self._respuesta(
+            '```json\n{"thinking":"pienso","respuesta":"Hay tres noticias hoy."}\n```')
+
+        self.assertEqual(texto, "Hay tres noticias hoy.")
+
+    def test_una_valla_con_texto_normal_dentro_no_se_toca(self):
+        """Un bloque de codigo de verdad es contenido, no un contrato."""
+        texto = self._respuesta('```python\nprint("hola")\n```')
+
+        self.assertIn("print", texto)
+
+
+    def test_saca_el_mensaje_de_un_json_a_medias(self):
+        """El caso del 2026-09-02: el remate devolvio el contrato entero y el
+        techo de tokens lo corto a mitad de palabra, asi que no parseaba y a
+        Alfa le llego el JSON crudo en pantalla. De un JSON roto tambien se
+        puede sacar el mensaje."""
+        texto = self._respuesta(
+            '```json\n{\n "thinking": "pienso cosas",\n "plan": "contestar",\n'
+            ' "steps": [{"action": "responder", "args": {"mensaje": "Hay tres '
+            'noticias hoy en Colombia."}, "reason": "cont')
+
+        self.assertIn("tres noticias", texto)
+        self.assertNotIn("thinking", texto)
+
+    def test_de_un_json_roto_sin_mensaje_se_usa_el_plan(self):
+        texto = self._respuesta(
+            '{"thinking": "pienso", "plan": "Te cuento lo que encontre", "steps": [{"act')
+
+        self.assertIn("Te cuento", texto)
+
     def test_una_respuesta_normal_no_se_toca(self):
         texto = self._respuesta("Trabajo en C:/AI/ESCARLATIA, tu proyecto.")
 
