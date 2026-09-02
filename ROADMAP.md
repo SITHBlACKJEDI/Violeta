@@ -220,3 +220,55 @@ Medido el 01/09 en la máquina de Alfa (32 GB RAM, 8 GB VRAM):
 - Que **no razone**: el razonamiento se filtra al chat y se guarda en la sesión.
 - Que aguante 12 pasos sin perder el hilo.
 - Que diga "no pude" cuando no pudo.
+
+---
+
+## 6. ¿Web o escritorio? La decisión, y cuándo tomarla
+
+**Hoy: seguir en web. Y no es por inercia — es que el coste de cambiar no sube.**
+
+Violeta ya está montada como la montan Electron y Tauri por dentro: un servidor
+local en Python y una interfaz de HTML/CSS/JS. Pasarla a escritorio no es
+reescribirla, es **envolverla**. Medido el 2026-09-01: de sus 5843 líneas de
+frontend, la única API del navegador que usa es `navigator.clipboard`.
+
+Así que la trampa que preocupa a Alfa —"programar de más en web y arrepentirme"—
+no existe aquí, mientras se cumpla **una regla**:
+
+> No meter nada que dependa de estar en un navegador: extensiones, varias
+> pestañas, APIs exclusivas de Chrome. Si eso se respeta, la puerta sigue
+> costando una tarde.
+
+### Lo que el escritorio SÍ da
+- Ventana propia, sin barra de direcciones ni pestañas
+- **Bandeja del sistema y atajo global**: llamarla desde cualquier sitio
+- **Notificaciones**: imprescindible cuando haya rutinas (Fase 5)
+- Diálogos de archivo nativos, arrastrar y soltar
+- **Un ejecutable** que se le pueda pasar a alguien
+
+### Lo que NO da
+- **Ni un gramo de poder agéntico.** La fuerza está en el backend de Python,
+  que ya tiene acceso completo al sistema: archivos, terminal, red, modelos.
+  El navegador nunca ha sido la limitación. Envolverla no añade capacidades.
+
+### El disparador
+No es una fecha, son señales. Cuando pase **cualquiera** de estas, toca:
+
+1. Querer un atajo global o icono en la bandeja para llamarla sin buscar pestaña
+2. Necesitar notificaciones porque ya hay rutinas corriendo solas (**Fase 5**)
+3. Querer enseñársela a alguien
+
+La Fase 5 es el momento natural, y no está lejos.
+
+### Con qué, cuando toque
+| | peso | esfuerzo | para qué |
+|---|---|---|---|
+| **PyWebView** | ~5 MB | una tarde | El primer paso. Es Python, que ya está |
+| **Tauri** | ~10 MB | 2-3 días | Cuando haya que repartir un `.exe` |
+| Electron | 150 MB+ | 2-3 días | No |
+
+### Y una advertencia sobre "enseñársela a los compañeros"
+Lo que separa esto de un juguete no es la ventana: es que **instalarlo no duela**.
+Hoy hace falta Python, Ollama y 19 GB de modelo. Ese es el muro de verdad, y es
+un problema de empaquetado que existe igual en web y en escritorio. Conviene
+pensarlo aparte, y más tarde.
