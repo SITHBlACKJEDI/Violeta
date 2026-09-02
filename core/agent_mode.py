@@ -101,8 +101,11 @@ HABLAR = {"responder", "respuesta", "informar", "decir", "contestar",
 AGENT_TOOLS = [
     {
         "name": "fs_list",
-        "description": "Lista el contenido de un directorio. Devuelve archivos y subdirectorios.",
-        "args": {"path": "string (requerido, debe estar dentro del sandbox)"},
+        "description": ("Lista un directorio. El resultado ya viene CONTADO: "
+                        "no cuentes tu, usa el numero que te da. Y cada nombre "
+                        "va entre comillas porque una carpeta puede llevar "
+                        "espacios: \"APPS STUDIOS CURSO\" es UNA, no tres."),
+        "args": {"path": "ruta ABSOLUTA, ej: C:/AI (dentro del sandbox)"},
         "requires_confirm": False,
     },
     {
@@ -127,14 +130,20 @@ AGENT_TOOLS = [
     },
     {
         "name": "fs_mkdir",
-        "description": "Crea un directorio (con parents por defecto).",
-        "args": {"path": "string"},
+        "description": ("Crea un directorio. La ruta tiene que ser ABSOLUTA: si "
+                        "pones solo el nombre acaba colgando del directorio de "
+                        "trabajo, que casi nunca es donde Alfa queria. Si te "
+                        "dice 'crea una carpeta ahi', 'ahi' es la ruta que "
+                        "acabas de listar, no tu cwd."),
+        "args": {"path": "ruta ABSOLUTA, ej: C:/AI/MiCarpeta"},
         "requires_confirm": True,
     },
     {
         "name": "fs_write",
-        "description": "Crea o sobrescribe un archivo con contenido nuevo.",
-        "args": {"path": "string", "content": "string"},
+        "description": ("Crea o sobrescribe un archivo. Ruta ABSOLUTA: con una "
+                        "relativa el archivo acaba en el directorio de trabajo "
+                        "y no donde Alfa lo pidio."),
+        "args": {"path": "ruta ABSOLUTA", "content": "string"},
         "requires_confirm": True,
     },
     {
@@ -673,11 +682,21 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
     r = result.get("result", {})
     if action == "fs_list":
         entries = r.get("entries", [])
+        # La cuenta va en la PRIMERA linea. Enterrada al final el modelo
+        # se la salta y se pone a contar el, que es donde fallaba. Y la
+        # ruta absoluta tambien: sin ella, un "crea una carpeta AHI"
+        # despues de listar es una adivinanza.
+        cabecera = (f"En {r.get('path', '?')} hay {r.get('dirs', 0)} carpeta(s) "
+                    f"y {r.get('files', 0)} archivo(s).")
         if not entries:
-            return "(directorio vacío)"
-        # Solo nombres + tipos
-        items = [f"{'DIR' if e['type']=='dir' else 'FILE'} {e['name']}" for e in entries[:50]]
-        return "\n".join(items) + (f"\n... ({r.get('count', len(entries))} total)" if r.get('count', len(entries)) > 50 else "")
+            return cabecera + " Esta vacio."
+        # Una por linea y entre comillas: "APPS STUDIOS CURSO" es UNA
+        # carpeta, y sin comillas el modelo la partio en tres.
+        items = [f"{'[dir] ' if e['type'] == 'dir' else '[arc] '}\"{e['name']}\""
+                 for e in entries[:60]]
+        cola = f"\n... y {len(entries) - 60} mas" if len(entries) > 60 else ""
+        return cabecera + "\n" + "\n".join(items) + cola
+
     if action == "fs_read":
         if r.get("binary"):
             return f"[binario, {r.get('size', 0)} bytes]"

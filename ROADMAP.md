@@ -92,6 +92,28 @@ Resultado del 2026-09-02: **10/10 funciona · 10/10 limpio · 20s de media.**
 
 ---
 
+## 2.c Las herramientas, una por una
+
+```bash
+python tests/bateria_herramientas.py
+```
+
+Llama a `execute_step` directamente: **sin modelo**, determinista, segundos.
+Separa dos cosas que se confunden todo el rato:
+
+| | qué mide | con qué |
+|---|---|---|
+| ¿la herramienta FUNCIONA? | `bateria_herramientas.py` | sin modelo, segundos |
+| ¿el modelo la USA bien? | `bateria_agente.py` | con modelo, minutos |
+
+Esa separación no es burocracia. El 2026-09-02 Alfa vio *"crear carpetas no
+funciona"*: la herramienta funcionaba perfectamente y el fallo era del modelo
+llamándola con una ruta relativa. Mezcladas, ese diagnóstico cuesta una hora.
+
+Resultado del 2026-09-02: **23/24** (24 pruebas sobre 20 herramientas).
+
+---
+
 ## 3. Checklist: qué hay que REVISAR de lo que ya existe
 
 Estado a 01/09/2026. `[x]` = verificado hoy ejecutándolo. `[ ]` = sin verificar

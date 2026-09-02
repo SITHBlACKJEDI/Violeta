@@ -126,5 +126,47 @@ class TestNoRepiteElMismoPaso(unittest.TestCase):
                               if h.get("action") == "fs_list"]), 2)
 
 
+class TestContarNoEsTrabajoDelModelo(unittest.TestCase):
+    """El 2026-09-02 Alfa le pidió contar las carpetas de C:\AI.
+
+    La herramienta devolvió 14 entradas. Ella contestó "15 carpetas", enumeró
+    16, partió "APPS STUDIOS CURSO" en tres carpetas distintas, y remató con
+    "(Nota: Se enumeran 16 carpetas en total)".
+
+    Contar una lista es aritmética, y la aritmética la hace el código. Si el
+    resultado trae el número hecho, no hay nada que contar mal.
+    """
+
+    def test_el_listado_trae_los_numeros_hechos(self):
+        r = execute_step({"action": "fs_list", "args": {"path": "core"}},
+                         str(Path(__file__).parent.parent), auto_confirm=True)
+
+        res = r["result"]
+        self.assertIn("dirs", res, "no dice cuántas carpetas hay")
+        self.assertIn("files", res, "no dice cuántos archivos hay")
+        self.assertEqual(res["dirs"] + res["files"], res["count"])
+
+    def test_al_modelo_le_llega_la_cuenta_en_la_primera_linea(self):
+        """Si el número está enterrado al final, se lo salta."""
+        from core.agent_mode import result_for_model
+        r = execute_step({"action": "fs_list", "args": {"path": "core"}},
+                         str(Path(__file__).parent.parent), auto_confirm=True)
+
+        primera = result_for_model("fs_list", r).split("\n")[0]
+
+        self.assertIn("carpeta", primera.lower())
+        self.assertTrue(any(c.isdigit() for c in primera), primera)
+
+    def test_dice_la_ruta_absoluta_que_listo(self):
+        """"Crea una carpeta AHÍ" acabó creándola en otro sitio. Si el listado
+        dice de qué ruta habla, "ahí" deja de ser una adivinanza."""
+        from core.agent_mode import result_for_model
+        raiz = Path(__file__).parent.parent
+        r = execute_step({"action": "fs_list", "args": {"path": "core"}},
+                         str(raiz), auto_confirm=True)
+
+        self.assertIn("core", result_for_model("fs_list", r).split("\n")[0])
+
+
 if __name__ == "__main__":
     unittest.main()

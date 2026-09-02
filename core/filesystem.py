@@ -95,7 +95,13 @@ def list_dir(path_str: str, show_hidden: bool = False) -> dict:
                 "size": size,
                 "path": str(child),
             })
-        return {"success": True, "path": str(p), "entries": entries, "count": len(entries)}
+        # Las cuentas van HECHAS. El 2026-09-02 Alfa pidió contar las carpetas
+        # de C:\AI: la herramienta devolvió 14 entradas y el modelo contestó
+        # "15", enumeró 16 y partió "APPS STUDIOS CURSO" en tres. Contar una
+        # lista es aritmética, y la aritmética la hace el código.
+        dirs = sum(1 for e in entries if e["type"] == "dir")
+        return {"success": True, "path": str(p), "entries": entries,
+                "count": len(entries), "dirs": dirs, "files": len(entries) - dirs}
     except PermissionError:
         return {"success": False, "error": f"Sin permisos para leer: {p}"}
     except Exception as e:
