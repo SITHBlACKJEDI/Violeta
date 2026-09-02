@@ -5,7 +5,7 @@ que le dice a Violeta QUÉ PUEDE HACER. Un solo sitio, sin hardcodeo.
 """
 from __future__ import annotations
 
-from .agent_mode import AGENT_TOOLS
+from .agent_mode import herramientas_todas
 from .filesystem import ALLOWED_ROOTS
 
 
@@ -20,8 +20,9 @@ def build_capabilities_block(cwd: str = "C:/AI/ESCARLATIA") -> str:
     # agente por separado, en build_tools_block. Meterlos aquí era duplicar
     # medio contrato en el prompt que se procesa ANTES de escribir la primera
     # letra, y eso son segundos de espera en cada mensaje.
-    con_permiso = [t["name"] for t in AGENT_TOOLS if t["requires_confirm"]]
-    libres = [t["name"] for t in AGENT_TOOLS if not t["requires_confirm"]]
+    todas = herramientas_todas()
+    con_permiso = [t["name"] for t in todas if t["requires_confirm"]]
+    libres = [t["name"] for t in todas if not t["requires_confirm"]]
     raices = ", ".join(str(r) for r in ALLOWED_ROOTS)
 
     return "\n".join([

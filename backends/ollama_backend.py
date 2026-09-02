@@ -93,6 +93,36 @@ def _rechaza_pensar(resp) -> bool:
         return False
 
 
+def explicar_fallo(e: Exception, modelo: str) -> str:
+    """Traducir el fallo a algo que le sirva a Alfa.
+
+    El 2026-09-02 le salió en mitad de una conversación:
+
+        [error de conexión con Ollama: HTTPConnectionPool(host='localhost',
+        port=11434): Read timed out. (read timeout=300)]
+
+    Y no era un error de conexión: era que había otra petición ocupando el
+    modelo —una prueba del agente, en aquel caso— y la suya esperó cinco
+    minutos su turno. Con 8 GB de VRAM y un modelo de 30B, las peticiones
+    van de una en una: la segunda espera a que acabe la primera.
+
+    Un volcado de la librería HTTP no le dice ninguna de las dos cosas.
+    """
+    nombre = type(e).__name__
+    if "Timeout" in nombre or "timed out" in str(e).lower():
+        return (f"Me quedé sin tiempo esperando a {modelo}. Suele ser una de "
+                f"dos: hay otra petición ocupando el modelo y esta esperaba "
+                f"turno —van de una en una—, o el modelo se estaba cargando "
+                f"en memoria por primera vez. Vuelve a intentarlo.")
+    if "Connection" in nombre:
+        return ("No encuentro a Ollama en localhost:11434. Comprueba que está "
+                "arrancado: `ollama serve`.")
+    if "404" in str(e):
+        return (f"Ollama no tiene el modelo '{modelo}'. Mira cuáles hay con "
+                f"`ollama list`.")
+    return f"Ollama falló: {e}"
+
+
 class OllamaBackend:
     def __init__(
         self,
@@ -130,7 +160,7 @@ class OllamaBackend:
                 if trozo:
                     yield trozo
         except Exception as e:
-            yield f"\n[error de conexión con Ollama: {e}]"
+            yield chr(10) + chr(10) + explicar_fallo(e, self.model)
 
     def generate(
         self, prompt: str, system: str = "", temperature: float = 0.7,
@@ -172,7 +202,7 @@ class OllamaBackend:
         except Exception as e:
             return {
                 "success": False,
-                "error": str(e),
+                "error": explicar_fallo(e, self.model),
                 "backend_used": f"ollama_cloud" if self.cloud else "ollama_local",
             }
 

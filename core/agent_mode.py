@@ -262,7 +262,33 @@ AGENT_TOOLS = [
         "args": {"command": "string (ej: 'git status', 'python script.py', 'pip list')", "cwd": "string opcional"},
         "requires_confirm": True,
     },
+    {
+        "name": "mcp_servidores",
+        "description": ("Que servidores MCP tienes enchufados y que "
+                        "herramientas te dan. Usala si te preguntan de que "
+                        "eres capaz, o si buscas una herramienta y no la "
+                        "encuentras entre las tuyas."),
+        "args": {},
+        "requires_confirm": False,
+    },
 ]
+
+
+def herramientas_todas() -> list[dict]:
+    """Las suyas más las que le prestan los servidores MCP.
+
+    Las de arriba son fijas y las escribí yo. Las de MCP dependen de lo que
+    haya enchufado en data/mcp.json y de si esos servidores están vivos, así
+    que la lista se arma cada vez y no puede ser una constante.
+
+    Si MCP falla entero, se devuelven las suyas: quedarse sin las prestadas es
+    una lástima, quedarse sin las propias es quedarse sin Violeta.
+    """
+    try:
+        from .mcp import herramientas as _mcp_herramientas
+        return AGENT_TOOLS + _mcp_herramientas()
+    except Exception:
+        return list(AGENT_TOOLS)
 
 
 def desenvolver_respuesta(texto: str) -> str:
@@ -398,7 +424,7 @@ def build_tools_block(cwd: str, native_tools: bool = False) -> str:
     fallaban exactamente así.
     """
     lines = ["HERRAMIENTAS DISPONIBLES (modo agente):"]
-    for t in AGENT_TOOLS:
+    for t in herramientas_todas():
         sig = ", ".join(f"{k}: {v}" for k, v in t["args"].items())
         confirm = " ⚠️ REQUIERE CONFIRMACIÓN" if t["requires_confirm"] else ""
         lines.append(f"  - {t['name']}({sig}){confirm}")
@@ -512,11 +538,12 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
         return {"success": True, "action": action, "hablar": True,
                 "result": {"success": True, "mensaje": str(texto).strip()}}
 
-    tool_def = next((t for t in AGENT_TOOLS if t["name"] == action), None)
+    disponibles = herramientas_todas()
+    tool_def = next((t for t in disponibles if t["name"] == action), None)
     if not tool_def:
         # Decir solo "desconocida" la deja adivinando, y adivino cinco nombres
         # distintos seguidos. Se le dicen los que hay.
-        nombres = ", ".join(t["name"] for t in AGENT_TOOLS)
+        nombres = ", ".join(t["name"] for t in disponibles)
         return {"success": False,
                 "error": (f"No existe la herramienta '{action}'. Las que hay son: "
                           f"{nombres}. Para contestarle a Alfa usa 'responder'.")}
@@ -610,6 +637,14 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             if not is_path_allowed(shell_cwd):
                 return {"success": False, "error": f"cwd fuera del sandbox: {shell_cwd}"}
             r = run_command(cmd, shell_cwd, int(args.get("timeout", 30)), confirm=True)
+        elif action == "mcp_servidores":
+            from .mcp import estado as _mcp_estado
+            r = {"success": True, **_mcp_estado()}
+        elif action.startswith("mcp_"):
+            # Prestada por un servidor MCP. Va la última de la cadena: primero
+            # se agotan las suyas, y `mcp_servidores` ya se atendió arriba.
+            from .mcp import ejecutar as _mcp_ejecutar
+            r = _mcp_ejecutar(action, args)
         else:
             return {"success": False, "error": f"Acción no implementada: {action}"}
 
@@ -674,6 +709,16 @@ def step_to_human(step: dict) -> str:
         return f"📚 Guardar en la biblioteca: {args.get('titulo', '?')}"
     if action == "shell_run":
         return f"💻 Shell: {args.get('command', '?')}"
+    if action == "mcp_servidores":
+        return "🔌 Ver que tiene enchufado por MCP"
+    if action.startswith("mcp_"):
+        # `mcp_github_crear_issue` -> "github · crear_issue". Ver el nombre
+        # crudo con el prefijo no le dice a Alfa de donde sale la herramienta.
+        resto = action[4:].split("_", 1)
+        donde = resto[0]
+        que = resto[1] if len(resto) > 1 else action
+        args_cortos = ", ".join(f"{k}={str(v)[:24]}" for k, v in list(args.items())[:3])
+        return f"🔌 {donde} · {que}({args_cortos})"
     return f"⚙️ {action}({args})"
 
 
@@ -786,6 +831,26 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
     if action == "biblio_guardar":
         rec = r.get("recurso", {})
         return f"Guardado en la biblioteca: {rec.get('titulo','?')} [{rec.get('tipo','?')}]"
+    if action == "mcp_servidores":
+        srv = r.get("servidores", [])
+        if not srv:
+            return ("No hay ningun servidor MCP enchufado. Se declaran en "
+                    "data/mcp.json.")
+        lineas = [f"{r.get('activos', 0)} de {r.get('declarados', 0)} servidores "
+                  f"MCP activos, {r.get('herramientas_totales', 0)} herramientas "
+                  f"prestadas:"]
+        for x in srv:
+            if x["vivo"]:
+                lineas.append(f"  {x['servidor']}: {x['cuantas']} — "
+                              + ", ".join(x["herramientas"][:12]))
+            else:
+                lineas.append(f"  {x['servidor']}: CAIDO ({x['error'][:80]})")
+        return chr(10).join(lineas)
+    if action.startswith("mcp_"):
+        t = (r.get("texto") or "").strip()
+        if not t:
+            return "La herramienta no devolvio nada."
+        return t if len(t) < max_chars else t[:max_chars] + "..."
     if action == "shell_run":
         out = (r.get("stdout") or "").strip()
         err = (r.get("stderr") or "").strip()
@@ -914,7 +979,7 @@ def run_agent_loop(
             use_native_tools = True
             from .agent_grammar import generate_agent_grammar
             from backends.llamacpp_backend import generate_openai_tools
-            openai_tools = generate_openai_tools(AGENT_TOOLS)
+            openai_tools = generate_openai_tools(herramientas_todas())
     except Exception:
         pass
 
@@ -1281,4 +1346,10 @@ def result_to_human(action: str, result: dict) -> str:
         if len(out) > 200:
             out = out[:200] + "…"
         return f"exit {r.get('exit_code', '?')} · {out or '(sin salida)'}"
+    if action == "mcp_servidores":
+        return (f"{r.get('activos', 0)} servidores MCP, "
+                f"{r.get('herramientas_totales', 0)} herramientas")
+    if action.startswith("mcp_"):
+        t = (r.get("texto") or "").strip().replace(chr(10), " ")
+        return t[:120] if t else "sin salida"
     return "ok"

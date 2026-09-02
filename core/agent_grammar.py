@@ -31,8 +31,8 @@ def generate_agent_grammar(tool_names: list = None) -> str:
         tool_names: List of valid tool names. If None, imports from agent_mode.
     """
     if tool_names is None:
-        from .agent_mode import AGENT_TOOLS
-        tool_names = [t["name"] for t in AGENT_TOOLS]
+        from .agent_mode import herramientas_todas
+        tool_names = [t["name"] for t in herramientas_todas()]
 
     # Build the action alternation: "fs_list" | "fs_read" | ...
     action_alts = " | ".join(f'"{_escape_gbnf_string(name)}"' for name in tool_names)
@@ -58,8 +58,8 @@ ws ::= [ \\t\\n\\r]*"""
 
 def get_tool_names() -> list:
     """Return the list of valid tool names from AGENT_TOOLS."""
-    from .agent_mode import AGENT_TOOLS
-    return [t["name"] for t in AGENT_TOOLS]
+    from .agent_mode import herramientas_todas
+    return [t["name"] for t in herramientas_todas()]
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from core.shell import run_command
 from core.agent_mode import (
     load_agent_state, save_agent_state, append_history_entry,
     build_tools_block, execute_step,
-    step_to_human, result_to_human, AGENT_TOOLS,
+    step_to_human, result_to_human, AGENT_TOOLS, herramientas_todas,
 )
 from core.agent_parser import parse_agent_response
 from backends.ollama_backend import OllamaBackend
@@ -788,7 +788,7 @@ async def agent_get_state():
     return {
         "cwd": state.get("cwd", "C:/AI/ESCARLATIA"),
         "history": state.get("history", [])[-20:],
-        "tools": [t["name"] for t in AGENT_TOOLS],
+        "tools": [t["name"] for t in herramientas_todas()],
     }
 
 
@@ -875,7 +875,8 @@ async def agent_plan(req: AgentPlanRequest):
     # Si el plan tiene steps, pedir confirmación para los destructivos
     requires_confirm = []
     for i, step in enumerate(plan.get("steps", [])):
-        tool_def = next((t for t in AGENT_TOOLS if t["name"] == step.get("action")), None)
+        tool_def = next((t for t in herramientas_todas()
+                         if t["name"] == step.get("action")), None)
         if tool_def and tool_def["requires_confirm"]:
             requires_confirm.append(i)
 

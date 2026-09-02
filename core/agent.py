@@ -562,12 +562,21 @@ class VioletaAgent:
         else:
             lineas.append(f"Hola {user}, soy Violeta. Llevamos {sesiones} sesiones juntos.")
 
-        if recent:
-            ultimo = recent[-1]
-            fecha = (ultimo.get("timestamp") or "")[:10]
+        # El resumen de una sesion sale de su primer mensaje, y el primer
+        # mensaje suele ser "hola". "La ultima vez: Tema: hola, estas activa?"
+        # es citarle de vuelta su propio saludo: no le recuerda nada de lo que
+        # hicieron. Se busca hacia atras la primera sesion con tema de verdad.
+        SALUDOS = ("hola", "buenas", "hey", "estas ahi", "estás ahí",
+                   "estas activa", "estás activa", "que tal", "qué tal",
+                   "prueba", "test", "sigues ahi", "sigues ahí")
+        for ultimo in reversed(recent):
             resumen = (ultimo.get("summary") or "").strip().rstrip(".")
-            if resumen:
-                lineas.append(f"La última vez ({fecha}): {resumen[:120]}.")
+            tema = resumen.split("Tema:", 1)[-1].split(".")[0].strip().lower()
+            if not resumen or (tema and tema.startswith(SALUDOS)):
+                continue
+            fecha = (ultimo.get("timestamp") or "")[:10]
+            lineas.append(f"La última vez ({fecha}): {resumen[:120]}.")
+            break
 
         if projects:
             activos = [p for p in projects if p.get("status") == "activo"]
@@ -577,9 +586,15 @@ class VioletaAgent:
 
         # Las lineas de auditoria interna NO son notas para Alfa. "Acciones de
         # memoria: [memoria] guardado en preference" no le dice nada a nadie.
+        # Y "Sesion finalizada: Tema: hola, estas activa?. 59 mensajes" tampoco:
+        # es ella contandole su propia contabilidad, y encima citandole de
+        # vuelta lo que el escribio. Una nota reciente tiene que ser algo que
+        # le sirva, no un recibo.
+        RECIBOS = ("sesión finalizada", "sesion finalizada", "acciones de memoria")
         notas = [d for d in daily
-                 if d.get("category") != "memory_ops"
-                 and "[memoria]" not in (d.get("entry") or "")]
+                 if d.get("category") not in ("memory_ops", "session_end")
+                 and "[memoria]" not in (d.get("entry") or "")
+                 and not (d.get("entry") or "").lower().lstrip().startswith(RECIBOS)]
         if notas:
             entrada = (notas[-1].get("entry") or "").strip().rstrip(".")
             if entrada:
