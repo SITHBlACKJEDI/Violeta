@@ -433,9 +433,16 @@ class VioletaAgent:
                 except Exception:
                     cwd = "C:/AI/ESCARLATIA"
                 
-                # Guardar el backend/modelo de chat actual
+                # Guardar el backend/modelo de chat actual.
+                # OJO con la tercera linea: router.select() no solo apunta a un
+                # backend, le CAMBIA el .model a la instancia. Y chat y agente
+                # comparten instancia cuando los dos son ollama_local. Sin
+                # guardar esto, despues de una tarea del agente TODOS los
+                # mensajes de chat salian del modelo del agente, con la barra
+                # diciendo otra cosa. Ni se veia ni se avisaba.
                 saved_backend = self.router.active_backend
                 saved_model = self.router.active_model
+                saved_backend_model = getattr(saved_backend, "model", None)
                 
                 # Cambiar al backend/modelo de agente si se especifico
                 if agent_backend and agent_model:
@@ -452,9 +459,11 @@ class VioletaAgent:
                         approved_step=approved_step,
                     )
                 finally:
-                    # Restaurar el backend/modelo de chat
+                    # Restaurar el backend/modelo de chat, el .model incluido.
                     self.router.active_backend = saved_backend
                     self.router.active_model = saved_model
+                    if saved_backend_model is not None:
+                        saved_backend.model = saved_backend_model
                 
                 # Por defecto ERROR, no "done". Esta línea decía "done", y el
                 # 2026-09-01 convirtió "el motor del agente está apagado" en
