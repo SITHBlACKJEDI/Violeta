@@ -16,7 +16,12 @@ SANDBOX_TMP_PARENT = Path(__file__).parent.parent / "data" / ".test_tmp"
 SANDBOX_TMP_PARENT.mkdir(parents=True, exist_ok=True)
 
 
-DONE = '{"thinking":"tarea completa","plan":"done","steps":[]}'
+# El contrato gano el campo `respuesta` el 2026-09-01: `thinking` es la cabeza
+# del modelo y no se enseña; `respuesta` es lo que lee Alfa. Un DONE que rellena
+# `respuesta` no necesita una segunda llamada; uno que no, si.
+DONE = ('{"thinking":"tarea completa","plan":"done",'
+        '"respuesta":"Ya esta, no hacia falta ninguna herramienta.","steps":[]}')
+DONE_SIN_RESPUESTA = '{"thinking":"tarea completa","plan":"done","steps":[]}'
 
 
 class FakeRouterCierre:
@@ -86,7 +91,11 @@ class TestCierreConversacional(unittest.TestCase):
                        "La respuesta final debe mencionar 'uvicorn' del archivo real")
 
     def test_cierre_sin_pasos_no_llama_extra(self):
-        """Un loop sin pasos ejecutados NO debe hacer la llamada de cierre."""
+        """Sin pasos y CON respuesta en el contrato: una sola llamada.
+
+        La segunda llamada cuesta 10-20s con el modelo de agente. Si el modelo
+        rellena `respuesta`, no hay nada que redactar.
+        """
         # Solo devuelve "done" (sin steps)
         respuestas = [DONE]
         router = FakeRouterCierre(respuestas)
@@ -103,7 +112,23 @@ class TestCierreConversacional(unittest.TestCase):
         self.assertEqual(result["status"], "done")
         # Solo debe haber 1 llamada al modelo (la del plan), no 2
         self.assertEqual(len(router.prompts), 1,
-                         "No debe hacer llamada de cierre si no ejecutó pasos")
+                         "No debe hacer llamada de cierre si ya hay respuesta")
+        self.assertIn("no hacia falta", result["final_answer"])
+
+    def test_si_el_modelo_no_rellena_respuesta_se_redacta(self):
+        """Sin pasos y SIN respuesta: hay que preguntarle otra vez.
+
+        Antes se devolvia `thinking` tal cual, y a Alfa le llego "El usuario
+        quiere una respuesta rapida a una operacion matematica..." donde
+        esperaba un 51. Vale mas una llamada extra que enseñarle la cabeza.
+        """
+        router = FakeRouterCierre([DONE_SIN_RESPUESTA, "51."])
+
+        result = agent_mode.run_agent_loop(
+            "cuanto es 17 por 3?", router, self.cwd, max_steps=3, auto_confirm=True)
+
+        self.assertEqual(len(router.prompts), 2)
+        self.assertNotIn("tarea completa", result["final_answer"])
 
 
 if __name__ == '__main__':

@@ -263,6 +263,8 @@ def _validate_schema(obj: Any) -> Tuple[Optional[Dict[str, Any]], Optional[str]]
     #thinking y plan son opcionales pero deben ser strings si existen
     thinking = str(obj.get("thinking", ""))[:2000]
     plan = str(obj.get("plan", ""))[:2000]
+    # Lo que el modelo quiere DECIRLE al usuario, separado de lo que piensa.
+    respuesta = str(obj.get("respuesta", ""))[:4000]
     
     # steps debe existir y ser lista
     steps = obj.get("steps")
@@ -295,6 +297,7 @@ def _validate_schema(obj: Any) -> Tuple[Optional[Dict[str, Any]], Optional[str]]
     return {
         "thinking": thinking,
         "plan": plan,
+        "respuesta": respuesta,
         "steps": steps,
         "raw": False,
     }, None

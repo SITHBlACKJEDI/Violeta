@@ -243,7 +243,8 @@ def build_tools_block(cwd: str, native_tools: bool = False) -> str:
     lines.append("CÓMO RESPONDER (FORMATO OBLIGATORIO):")
     lines.append('Responde SIEMPRE con un objeto JSON con esta forma:')
     lines.append('  {')
-    lines.append('    "thinking": "razonamiento breve en español",')
+    lines.append('    "thinking": "razonamiento breve en español (NO lo lee el usuario)",')
+    lines.append('    "respuesta": "lo que le dices al usuario, solo si steps va vacío",')
     lines.append('    "plan": "explicación en lenguaje natural de lo que vas a hacer",')
     lines.append('    "steps": [')
     lines.append('      {"action": "<nombre_tool>", "args": {...}, "reason": "por qué este paso"}')
@@ -253,7 +254,8 @@ def build_tools_block(cwd: str, native_tools: bool = False) -> str:
     lines.append("REGLAS DURAS:")
     lines.append("1. SIEMPRE devuelve el JSON aunque solo sea un paso.")
     lines.append("2. El campo 'plan' debe ser legible: 'Voy a: 1. leer X, 2. modificar Y, 3. ejecutar Z'.")
-    lines.append("3. Si la tarea no requiere tools, devuelve steps vacío y responde normal en 'thinking'.")
+    lines.append("3. Si la tarea no requiere tools: steps vacío y la respuesta en 'respuesta'.")
+    lines.append("   'thinking' es tu cabeza y no se enseña; 'respuesta' es lo que lee el usuario.")
     lines.append("4. NUNCA propongas acciones fuera del sandbox.")
     lines.append("5. Para borrados y shell sensible, el usuario confirmará de todas formas — no asumas que puede ejecutarse.")
     lines.append("6. Si necesitas info que no tienes (ej: contenido de un archivo), el primer step debe ser fs_read.")
@@ -734,7 +736,15 @@ def run_agent_loop(
             emitir("plan", {"paso": step_num + 1, "texto": plan.get("plan")})
 
         if not steps:
-            final_answer = plan.get("thinking") or plan.get("plan") or "Tarea completada."
+            # OJO: `thinking` es el RAZONAMIENTO del modelo, no una respuesta.
+            # Devolverlo tal cual le dejo a Alfa "El usuario quiere una
+            # respuesta rapida a una operacion matematica..." donde esperaba
+            # un 51. Se guarda para el remate, que es quien redacta de verdad.
+            # `respuesta` es el campo del contrato que SÍ lee Alfa. `thinking`
+            # es la cabeza del modelo: devolverlo tal cual le dejo "El usuario
+            # quiere una respuesta rapida a una operacion matematica..." donde
+            # esperaba un 51. Si no viene, se redacta con una llamada aparte.
+            final_answer = (plan.get("respuesta") or "").strip()
             break
 
         # Ejecutar el PRIMER step del plan devuelto (el modelo narra lo demás en 'plan')
@@ -763,21 +773,35 @@ def run_agent_loop(
 
     # Si el loop terminó y ejecutó al menos 1 paso, hacer una llamada final
     # en modo conversacional para que Violeta le cuente al usuario qué encontró.
-    if final_answer and len(history) >= 1:
+    # El remate corre SIEMPRE que haya algo que contar. Antes exigia que YA
+    # hubiera respuesta (`if final_answer and ...`), asi que cuando el agente
+    # ejecutaba pasos y se quedaba sin ella —agotados los pasos, o el modelo
+    # siguiendo a lo suyo— no se redactaba nada y a Alfa le llegaba el vacio.
+    # Indistinguible de no haber hecho nada.
+    if history or not final_answer:
         emitir("redactando", {"pasos": len(history)})
         try:
-            # Construir contexto de resultados para el remate
             resultados = ""
-            for i, h in enumerate(history, 1):
-                resultados += f"\n[Paso {i}] {h['human']}\nResultado: {h['result']}\n"
+            for i_h, h in enumerate(history, 1):
+                resultados += f"\n[Paso {i_h}] {h['human']}\nResultado: {h['result']}\n"
 
-            prompt_cierre = (
-                f"El usuario te pidió: {instruction}\n"
-                f"Ejecutaste estos pasos y obtuviste estos resultados:\n{resultados}\n"
-                f"Ahora responde al usuario en español, contándole lo que encontraste. "
-                f"No inventes nada: usa SOLO lo que aparece arriba. "
-                f"Si leíste un archivo, muestra lo relevante de su contenido."
-            )
+            if history:
+                prompt_cierre = (
+                    f"El usuario te pidió: {instruction}\n"
+                    f"Ejecutaste estos pasos y obtuviste estos resultados:\n{resultados}\n"
+                    f"Ahora responde al usuario en español, contándole lo que "
+                    f"encontraste. No inventes nada: usa SOLO lo que aparece arriba. "
+                    f"Si leíste un archivo, muestra lo relevante de su contenido."
+                )
+            else:
+                # No hizo falta ninguna herramienta: se contesta la pregunta,
+                # que es distinto de enseñar por que no hacia falta ninguna.
+                prompt_cierre = (
+                    f"El usuario te pidió: {instruction}\n"
+                    f"No hace falta ninguna herramienta para esto. "
+                    f"Respóndele directamente en español, con la respuesta y nada más. "
+                    f"No expliques tu razonamiento ni por qué no usaste herramientas."
+                )
 
             # Modo conversacional: sin gramática, sin contrato JSON.
             # Si el backend sabe transmitir, el texto sale escribiéndose en vez
