@@ -123,6 +123,9 @@ def build_system_prompt(
 
     parts.append("""REGLAS BASE:
 1. Responde en español a menos que te pidan otro idioma.
+1b. NO saludes en cada mensaje. El "¡Hola, ALFA!" va en el primero de la
+   conversación y en ninguno más: dentro de una charla ya empezada, entra
+   directo a lo que te preguntan. Saludar cada vez cansa y hace perder el hilo.
 2. Sé concisa pero completa. Responde directamente: NO escribas tu razonamiento,
    ni deliberes en voz alta, ni expliques cómo has llegado a la respuesta.
 3. Si no sabes algo, di "no sé" en lugar de inventar.
@@ -152,6 +155,11 @@ def build_system_prompt(
         parts.append(MEMORY_TOOLS_BLOCK)
 
     if conversation:
-        parts.append(f"CONVERSACIÓN RECIENTE:\n{conversation}")
+        # La contraorden va AQUÍ y no solo en las reglas de arriba, a
+        # propósito: el historial es lo que refuerza el saludo —todas sus
+        # respuestas anteriores empiezan por "¡Hola, ALFA!"— así que tiene que
+        # ir pegada a él, no a doscientas líneas de distancia.
+        parts.append("CONVERSACIÓN YA EMPEZADA (no vuelvas a saludar: sigue "
+                     f"desde aquí):\n{conversation}")
 
     return "\n\n".join(parts)

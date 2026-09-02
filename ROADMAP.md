@@ -98,6 +98,9 @@ o roto.
 - [x] Bitácora de fallos, y ella sabe leerla (verificado de punta a punta)
 
 ### Roto o sospechoso — hay que mirarlo
+- [ ] El agente aún se va por las ramas en preguntas que no puede resolver:
+      con "¿a cuánto está el dólar?" acabó intentando escribir un archivo.
+      Se contuvo (fs_write pide permiso), pero es tiempo perdido.
 - [ ] **El badge del modelo de agente mintió una vez** (dijo `omnicoder` con
       otro configurado). Hay que ver de dónde sale ese valor.
 - [x] Batería de agente contra `qwen3-coder:30b`: **14/15 · 12/15 · 12/15** (485s)
@@ -147,7 +150,11 @@ Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
       consultas al mes gratis) en `data/web.json` como
       `{"brave_api_key": "..."}`. En cuanto esté, se usa esa y Wikipedia pasa a
       ser el respaldo.
-- [ ] Conseguir esa clave de Brave y probar búsqueda general
+- [ ] **Conseguir la clave de Brave.** Es lo que más valor añade ahora mismo, y
+      son cinco minutos: `brave.com/search/api` → plan gratuito (2000/mes) →
+      copiar la clave a `data/web.json` como `{"brave_api_key": "AQUI"}`.
+      Sin ella, "¿a cuánto está el dólar hoy?" no tiene respuesta posible: en
+      Wikipedia no está, y Violeta solo puede decir que no está.
 - [ ] **Leer archivos desde el chat sin pasar por el agente.** Alfa lo pidió:
       lectura rápida de un archivo, de su memoria o de sesiones pasadas.
 - [ ] **Buscar en sus propias sesiones.** *"¿qué hablamos del parser?"*

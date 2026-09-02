@@ -87,6 +87,14 @@ def append_history_entry(instruction: str, cwd: str, steps: int = 0, plan: str =
     return state
 
 
+# Nombres con los que el modelo intenta hablarle a Alfa. No son herramientas:
+# son la forma de terminar diciendo algo. Los tres primeros salieron del
+# registro real, inventados por el modelo cuando no encontraba como responder.
+HABLAR = {"responder", "respuesta", "informar", "decir", "contestar",
+          # En ingles tambien: el modelo piensa en ingles por dentro y
+          # sale con `respond` aunque el contrato este en español.
+          "respond", "answer", "reply", "say", "inform", "message"}
+
 # === DEFINICIÓN DE HERRAMIENTAS (declaradas al modelo) ===
 AGENT_TOOLS = [
     {
@@ -307,7 +315,16 @@ def build_tools_block(cwd: str, native_tools: bool = False) -> str:
     lines.append('    ]')
     lines.append('  }')
     lines.append("")
+    lines.append("Ademas de esas, tienes una accion para HABLARLE a Alfa:")
+    lines.append('  {"action": "responder", "args": {"mensaje": "lo que le dices"}}')
+    lines.append("Usala cuando ya tengas lo que necesitas, o cuando no puedas hacer")
+    lines.append("algo y toque explicarlo. Termina la tarea.")
+    lines.append("")
     lines.append("REGLAS DURAS:")
+    lines.append("0. Si te preguntan QUE PUEDES HACER, contestas con 'responder' "
+                 "mirando la lista de arriba. No lo busques en internet: buscar "
+                 "'puedo buscar en la web' devuelve articulos sobre navegadores y "
+                 "acabas diciendo que no puedes hacer lo que si puedes.")
     lines.append("1. SIEMPRE devuelve el JSON aunque solo sea un paso.")
     lines.append("2. El campo 'plan' debe ser legible: 'Voy a: 1. leer X, 2. modificar Y, 3. ejecutar Z'.")
     lines.append("3. Si la tarea no requiere tools: steps vacío y la respuesta en 'respuesta'.")
@@ -340,9 +357,24 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
     reason = step.get("reason", "")
 
     # ¿La acción requiere confirmación?
+    # Hablar es una ACCION, aunque no sea una herramienta. En el registro del
+    # 2026-09-01, seis de catorce pasos fueron intentos de decir algo:
+    # `respuesta(...)`, `informar(...)`. El contrato tenia un CAMPO para
+    # responder, pero al modelo le sale buscar una accion. Se le da.
+    if action in HABLAR:
+        texto = (args.get("mensaje") or args.get("message") or args.get("texto")
+                 or args.get("respuesta") or "")
+        return {"success": True, "action": action, "hablar": True,
+                "result": {"success": True, "mensaje": str(texto).strip()}}
+
     tool_def = next((t for t in AGENT_TOOLS if t["name"] == action), None)
     if not tool_def:
-        return {"success": False, "error": f"Herramienta desconocida: {action}"}
+        # Decir solo "desconocida" la deja adivinando, y adivino cinco nombres
+        # distintos seguidos. Se le dicen los que hay.
+        nombres = ", ".join(t["name"] for t in AGENT_TOOLS)
+        return {"success": False,
+                "error": (f"No existe la herramienta '{action}'. Las que hay son: "
+                          f"{nombres}. Para contestarle a Alfa usa 'responder'.")}
 
     if tool_def["requires_confirm"] and not auto_confirm:
         return {
@@ -515,6 +547,8 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         if not res:
             return f"(sin resultados para '{r.get('consulta', '')}')"
         cabecera = f"[fuente: {r.get('fuente', '?')}]"
+        if r.get("aviso"):
+            cabecera += "\n" + r["aviso"]
         cuerpo = "\n\n".join(
             f"{x['titulo']}\n{x['url']}\n{x['resumen'][:200]}" for x in res)
         return cabecera + "\n" + cuerpo
@@ -666,6 +700,7 @@ def run_agent_loop(
         _run_step(approved_step, len(history), force=True)
 
     final_answer = None
+    hechos = set()   # pasos ya hechos, para no repetirlos
     parse_retries = 0
     max_parse_retries = 2
     
@@ -841,6 +876,34 @@ def run_agent_loop(
 
         # Ejecutar el PRIMER step del plan devuelto (el modelo narra lo demás en 'plan')
         step = steps[0]
+
+        # Hablar termina la tarea: es lo que estaba intentando decir.
+        if step.get("action") in HABLAR:
+            dicho = (step.get("args") or {})
+            final_answer = str(dicho.get("mensaje") or dicho.get("message")
+                               or dicho.get("texto") or dicho.get("respuesta")
+                               or plan.get("respuesta") or "").strip()
+            if final_answer:
+                break
+
+        # No repetir el mismo paso con los mismos argumentos. En el registro
+        # del 2026-09-01 busco lo mismo tres veces seguidas: a la segunda ya se
+        # sabe que el resultado sera el mismo, y lo que falta es contestar.
+        huella = (step.get("action"), json.dumps(step.get("args") or {}, sort_keys=True))
+        if huella in hechos:
+            history.append({
+                "human": step_to_human(step),
+                "action": step.get("action"),
+                "args": step.get("args", {}),
+                "result": ("Ya hiciste este paso exacto y dio el mismo resultado. "
+                           "No lo repitas: con lo que tienes, contesta con "
+                           "'responder', o prueba algo distinto."),
+                "success": False,
+                "repetido": True,      # no se ejecuto: es solo el aviso
+            })
+            continue
+        hechos.add(huella)
+
         exec_result = _run_step(step, step_num)
 
         # Requiere permiso: pausamos y devolvemos el control a la UI.

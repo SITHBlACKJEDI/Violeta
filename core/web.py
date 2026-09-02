@@ -179,7 +179,22 @@ def _buscar_wikipedia(consulta: str, maximo: int, idioma: str = "es") -> dict:
         "resumen": _limpiar_resumen(x.get("snippet")),
     } for x in datos.get("query", {}).get("search", [])[:maximo]]
     return {"success": True, "fuente": "wikipedia", "consulta": consulta,
-            "resultados": resultados, "total": len(resultados)}
+            "resultados": resultados, "total": len(resultados),
+            # Sin clave de buscador solo hay enciclopedia. Si no se dice, el
+            # modelo resume lo que sea que haya salido como si respondiera:
+            # a "precio del dolar hoy" contesto sobre un personaje de telenovela
+            # llamado Violeta. Peor que no contestar.
+            # El aviso tiene que decir las DOS cosas. La primera version solo
+            # decia lo que Wikipedia no cubre, y el modelo acabo contestando
+            # "no puedo hacer busquedas en la web" despues de haber buscado
+            # cuatro veces. Negar una capacidad que si tiene es tan malo como
+            # inventarse una que no.
+            "aviso": ("SI puedes buscar, y esta busqueda salio de Wikipedia. Lo que "
+                      "Wikipedia NO tiene son datos de hoy: precios, cotizaciones, "
+                      "noticias, nada que cambie a diario. Si lo que te preguntaron "
+                      "es de esos, di que para eso hace falta configurar un buscador "
+                      "en data/web.json, pero NO digas que no sabes buscar. Y si los "
+                      "resultados no vienen a cuento, dilo en vez de resumirlos.")}
 
 
 def buscar(consulta: str, maximo: int = 5) -> dict:
