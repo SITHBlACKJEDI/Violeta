@@ -116,6 +116,10 @@ Cada una se mide en tres cosas que se rompen por separado:
 - [x] **Leer una página** — `web_leer`, con el texto limpio
 - [x] **No entrar en la red de casa** — una URL no puede llevarla al router de
       Alfa, a su NAS ni a su propio servidor
+- [x] **Cotización de monedas** — `web_cambio`, exacta y gratis. Un buscador da
+      páginas que hablan del dólar; esto da el número
+- [x] **El tiempo** — `web_tiempo`, gratis
+- [x] **No gastar cuota dos veces** — caché de 6 horas por consulta
 - [ ] **Búsqueda general** — necesita clave de buscador
 
 ### Presencia — la diferencia entre una herramienta y alguien

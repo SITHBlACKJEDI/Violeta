@@ -171,6 +171,20 @@ AGENT_TOOLS = [
         "requires_confirm": False,
     },
     {
+        "name": "web_cambio",
+        "description": ("Cuanto vale una moneda en otra, HOY y exacto. Usala para "
+                        "'a cuanto esta el dolar', euros a pesos, etc. Esto no se "
+                        "busca: se consulta, y sale el numero de verdad."),
+        "args": {"de": "USD", "a": "COP", "cantidad": "numero opcional"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "web_tiempo",
+        "description": "Que tiempo hace en un sitio, ahora mismo.",
+        "args": {"lugar": "Bogota, Madrid, Medellin..."},
+        "requires_confirm": False,
+    },
+    {
         "name": "web_leer",
         "description": ("Abre una pagina de internet y devuelve su texto. Usala "
                         "despues de web_buscar para leer un resultado, o cuando "
@@ -428,6 +442,13 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
         elif action == "web_buscar":
             from .web import buscar as _web_buscar
             r = _web_buscar(args.get("consulta", ""), args.get("maximo", 5))
+        elif action == "web_cambio":
+            from .web import cambio as _web_cambio
+            r = _web_cambio(args.get("de", "USD"), args.get("a", "COP"),
+                            args.get("cantidad", 1))
+        elif action == "web_tiempo":
+            from .web import tiempo as _web_tiempo
+            r = _web_tiempo(args.get("lugar", ""))
         elif action == "web_leer":
             from .web import leer as _web_leer
             r = _web_leer(args.get("url", ""), args.get("max_chars", 6000))
@@ -488,6 +509,10 @@ def step_to_human(step: dict) -> str:
         return f"🗑️ BORRAR: {args.get('path', '?')}"
     if action == "web_buscar":
         return f"Buscar fuera: {args.get('consulta', '?')}"
+    if action == "web_cambio":
+        return f"Consultar {args.get('de', '?')} a {args.get('a', '?')}"
+    if action == "web_tiempo":
+        return f"Consultar el tiempo en {args.get('lugar', '?')}"
     if action == "web_leer":
         return f"Leer {args.get('url', '?')}"
     if action == "bitacora_ver":
@@ -552,6 +577,12 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         cuerpo = "\n\n".join(
             f"{x['titulo']}\n{x['url']}\n{x['resumen'][:200]}" for x in res)
         return cabecera + "\n" + cuerpo
+    if action == "web_cambio":
+        return (f"{r.get('cantidad')} {r.get('de')} = {r.get('total'):.2f} "
+                f"{r.get('a')} (1 {r.get('de')} = {r.get('valor'):.4f} "
+                f"{r.get('a')}). Dato de {r.get('fecha')}, fuente {r.get('fuente')}.")
+    if action == "web_tiempo":
+        return f"{r.get('resumen', '')} (fuente {r.get('fuente', '')})"
     if action == "web_leer":
         cola = "\n... (cortado)" if r.get("truncado") else ""
         return f"{r.get('titulo', '')}\n{r.get('texto', '')}{cola}"
@@ -1052,6 +1083,10 @@ def result_to_human(action: str, result: dict) -> str:
         return f"borrado ({r.get('deleted')})"
     if action == "web_buscar":
         return f"{r.get('total', 0)} resultado(s) de {r.get('fuente', '?')}"
+    if action == "web_cambio":
+        return f"1 {r.get('de')} = {r.get('valor', 0):.2f} {r.get('a')}"
+    if action == "web_tiempo":
+        return r.get("resumen", "")
     if action == "web_leer":
         return f"leida: {r.get('titulo') or r.get('url', '')}"
     if action == "bitacora_ver":

@@ -21,6 +21,7 @@ data/bitacora.json
 data/web.json
 # Log del servidor: se reescribe en cada arranque
 data/servidor.log
+data/web_cache.json
 # Que modelo tiene elegido Alfa: estado suyo, no codigo
 data/model_selections.json
 data/sessions_index.json

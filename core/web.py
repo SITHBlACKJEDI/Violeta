@@ -30,6 +30,7 @@ import json
 import os
 import re
 import socket
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlparse
@@ -39,6 +40,12 @@ import requests
 _POR_DEFECTO = Path(__file__).parent.parent / "data" / "web.json"
 _CENTINELA = object()
 CONFIG = _CENTINELA
+
+# Cache de busquedas. Es la mitad de la respuesta a "y si me paso de las 2000
+# consultas al mes": preguntar dos veces lo mismo no puede costar dos.
+CACHE = _CENTINELA
+CACHE_HORAS = 6          # pasado eso, una busqueda ya no vale como respuesta de hoy
+CACHE_TOPE = 300
 
 ESPERA = 20                  # segundos por petición
 TOPE_DESCARGA = 2_000_000    # 2 MB: una página de texto nunca pesa más
@@ -147,6 +154,101 @@ def _limpiar_resumen(t: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t or "")).strip()
 
 
+# --- Cache ----------------------------------------------------------------
+
+def _cache_ruta() -> Path:
+    if CACHE is not _CENTINELA:
+        return Path(CACHE)
+    base = os.environ.get("VIOLETA_DATA_DIR")
+    return (Path(base) if base else _POR_DEFECTO.parent) / "web_cache.json"
+
+
+def _cache_leer(clave: str):
+    try:
+        datos = json.loads(_cache_ruta().read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    entrada = datos.get(clave)
+    if not entrada:
+        return None
+    try:
+        cuando = datetime.fromisoformat(entrada["cuando"])
+    except Exception:
+        return None
+    if datetime.now() - cuando > timedelta(hours=CACHE_HORAS):
+        return None
+    return entrada.get("valor")
+
+
+def _cache_guardar(clave: str, valor: dict) -> None:
+    ruta = _cache_ruta()
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    except Exception:
+        datos = {}
+    datos[clave] = {"cuando": datetime.now().isoformat(), "valor": valor}
+    if len(datos) > CACHE_TOPE:
+        # Fuera las mas viejas: la cache es un ahorro, no un archivo historico.
+        orden = sorted(datos.items(), key=lambda x: x[1].get("cuando", ""))
+        datos = dict(orden[-CACHE_TOPE:])
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+# --- Datos que cambian a diario -------------------------------------------
+# Un buscador te da PAGINAS que hablan del dolar; lo que se quiere es el
+# numero. Para lo que tiene fuente autorizada y gratuita, se va a la fuente:
+# sale exacto, no gasta cuota, y no depende de que el modelo interprete bien
+# un resumen de busqueda.
+
+def cambio(de: str, a: str, cantidad: float = 1) -> dict:
+    """Tipo de cambio real. Gratis y sin clave (open.er-api.com)."""
+    de, a = (de or "").strip().upper(), (a or "").strip().upper()
+    if not de or not a:
+        return {"success": False, "error": "Hacen falta las dos monedas."}
+    try:
+        r = requests.get(f"https://open.er-api.com/v6/latest/{de}",
+                         headers={"User-Agent": AGENTE}, timeout=ESPERA)
+        datos = r.json()
+    except Exception as e:
+        return {"success": False, "error": f"No pude consultar el cambio: {e}"}
+
+    tasas = datos.get("rates") or {}
+    if a not in tasas:
+        return {"success": False,
+                "error": f"No conozco la moneda '{a}'. {de} si la tengo."}
+    tasa = float(tasas[a])
+    try:
+        cantidad = float(cantidad or 1)
+    except Exception:
+        cantidad = 1
+    return {"success": True, "de": de, "a": a, "cantidad": cantidad,
+            "valor": tasa, "total": tasa * cantidad,
+            # La fecha importa: sin ella un dato de ayer parece de hoy.
+            "fecha": datos.get("time_last_update_utc", ""),
+            "fuente": "open.er-api.com"}
+
+
+def tiempo(lugar: str) -> dict:
+    """El tiempo de un sitio. Gratis y sin clave (wttr.in)."""
+    lugar = (lugar or "").strip()
+    if not lugar:
+        return {"success": False, "error": "Hace falta un sitio."}
+    try:
+        r = requests.get(f"https://wttr.in/{lugar}",
+                         params={"format": "%l:+%c+%t+%h+%w", "lang": "es"},
+                         headers={"User-Agent": "curl/8"}, timeout=ESPERA)
+        texto = (r.text or "").strip()
+    except Exception as e:
+        return {"success": False, "error": f"No pude consultar el tiempo: {e}"}
+    if not texto or "Unknown location" in texto or len(texto) > 200:
+        return {"success": False, "error": f"No encuentro el sitio '{lugar}'."}
+    return {"success": True, "lugar": lugar, "resumen": texto, "fuente": "wttr.in"}
+
+
 # --- Buscar ---------------------------------------------------------------
 
 def _buscar_brave(consulta: str, maximo: int, clave: str) -> dict:
@@ -205,16 +307,27 @@ def buscar(consulta: str, maximo: int = 5) -> dict:
         return {"success": False, "error": "Hace falta algo que buscar."}
     maximo = max(1, min(int(maximo or 5), 10))
 
+    # La cache antes que la red: la misma pregunta dos veces no gasta dos
+    # consultas de la cuota mensual.
+    marca = f"buscar:{maximo}:{consulta.lower()}"
+    guardado = _cache_leer(marca)
+    if guardado:
+        return {**guardado, "de_cache": True}
+
     clave = _clave_buscador()
     if clave:
         try:
             r = _buscar_brave(consulta, maximo, clave)
             if r.get("resultados"):
+                _cache_guardar(marca, r)
                 return r
         except Exception:
             pass    # Se cae a Wikipedia, que es mejor que no contestar
     try:
-        return _buscar_wikipedia(consulta, maximo)
+        r = _buscar_wikipedia(consulta, maximo)
+        if r.get("resultados"):
+            _cache_guardar(marca, r)
+        return r
     except Exception as e:
         return {"success": False, "consulta": consulta,
                 "error": f"No pude buscar: {e}"}

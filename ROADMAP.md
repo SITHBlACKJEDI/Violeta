@@ -155,6 +155,15 @@ Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
       copiar la clave a `data/web.json` como `{"brave_api_key": "AQUI"}`.
       Sin ella, "¿a cuánto está el dólar hoy?" no tiene respuesta posible: en
       Wikipedia no está, y Violeta solo puede decir que no está.
+- [x] **Datos de hoy sin buscador.** `web_cambio` y `web_tiempo`: fuentes
+      autorizadas, gratis, sin clave y sin gastar cuota. "¿A cuánto está el
+      dólar?" pasa de 14 pasos y una respuesta absurda a **1 paso y el número
+      exacto**. Un buscador da páginas que hablan del dólar; esto da el dólar.
+- [x] **Caché de búsquedas** (6 h). La misma pregunta dos veces no gasta dos
+      consultas de la cuota mensual.
+- [ ] Más fuentes directas del mismo estilo si aparece la necesidad: noticias
+      (RSS), paquetes de PyPI/npm, documentación. Cada una que se añada es una
+      pregunta que deja de depender del buscador.
 - [ ] **Leer archivos desde el chat sin pasar por el agente.** Alfa lo pidió:
       lectura rápida de un archivo, de su memoria o de sesiones pasadas.
 - [ ] **Buscar en sus propias sesiones.** *"¿qué hablamos del parser?"*
