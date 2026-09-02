@@ -1,0 +1,285 @@
+"""Los ojos de Violeta fuera de esta máquina.
+
+Sin internet, una secretaria que no puede consultar nada tiene el techo muy
+bajo. Pero antes de escribir esto se midió qué funciona de verdad desde la
+máquina de Alfa (2026-09-01):
+
+    ddg lite / ddg html   202 y página anti-bot
+    mojeek                200 y <title>Captcha</title>
+    searx.be              200 y "Verifying your browser…"
+    api.duckduckgo.com    200 pero vacío para consultas normales
+    Wikipedia API         200 y 5 resultados
+
+Conclusión: raspar buscadores generales no funciona, y saltarse un captcha no
+es una opción —ni técnica ni de las otras—. Así que:
+
+  - Wikipedia funciona HOY, sin clave, y cubre lo enciclopédico, que es una
+    buena parte de lo que se pregunta.
+  - La búsqueda general se hace con la API de un buscador. Pide clave (Brave
+    tiene 2000 consultas al mes gratis). En cuanto haya una en data/web.json,
+    se usa esa y Wikipedia pasa a ser el respaldo.
+  - `leer` funciona siempre, con cualquier URL.
+
+Dos límites que no son negociables: no entrar en la red local de Alfa desde una
+URL, y no tragarse una página de 200 MB.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import socket
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlparse
+
+import requests
+
+_POR_DEFECTO = Path(__file__).parent.parent / "data" / "web.json"
+_CENTINELA = object()
+CONFIG = _CENTINELA
+
+ESPERA = 20                  # segundos por petición
+TOPE_DESCARGA = 2_000_000    # 2 MB: una página de texto nunca pesa más
+TOPE_TEXTO = 6000            # lo que se le pasa al modelo por defecto
+
+AGENTE = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+          "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+
+
+def _config() -> dict:
+    if CONFIG is not _CENTINELA:
+        return dict(CONFIG or {})
+    base = os.environ.get("VIOLETA_DATA_DIR")
+    ruta = Path(base) / "web.json" if base else _POR_DEFECTO
+    try:
+        return json.loads(ruta.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _clave_buscador() -> str:
+    return (_config().get("brave_api_key") or "").strip()
+
+
+# --- Seguridad ------------------------------------------------------------
+
+def url_permitida(url: str) -> tuple[bool, str]:
+    """Una URL puede apuntar a la red de casa. Violeta sale a internet; no
+    entra al router de Alfa, ni a su NAS, ni a su propio servidor."""
+    try:
+        p = urlparse((url or "").strip())
+    except Exception:
+        return False, "URL ilegible"
+    if p.scheme not in ("http", "https"):
+        return False, f"Solo http y https, no '{p.scheme or 'nada'}'"
+    if not p.hostname:
+        return False, "La URL no tiene servidor"
+
+    host = p.hostname.lower()
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        return False, "Es una dirección de tu propia máquina"
+    try:
+        # Se resuelve el nombre: un dominio puede apuntar a 127.0.0.1 a
+        # propósito, y comprobar solo el texto no sirve de nada.
+        for info in socket.getaddrinfo(host, None):
+            ip = ipaddress.ip_address(info[4][0])
+            if (ip.is_private or ip.is_loopback or ip.is_link_local
+                    or ip.is_reserved or ip.is_multicast):
+                return False, f"{host} apunta a tu red local ({ip})"
+    except ValueError:
+        return False, "Dirección ilegible"
+    except Exception:
+        pass   # No resuelve: ya fallará la petición, y con su propio error
+    return True, ""
+
+
+# --- Extraer el texto de una página ---------------------------------------
+
+class _SacaTexto(HTMLParser):
+    """Saca el texto visible. Sin BeautifulSoup, que no está instalado y en
+    este proyecto no se añaden dependencias."""
+
+    IGNORAR = {"script", "style", "noscript", "svg", "head", "nav", "footer"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.trozos = []
+        self.titulo = ""
+        self._saltando = 0
+        self._en_titulo = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.IGNORAR:
+            self._saltando += 1
+        elif tag == "title":
+            self._en_titulo = True
+
+    def handle_endtag(self, tag):
+        if tag in self.IGNORAR and self._saltando:
+            self._saltando -= 1
+        elif tag == "title":
+            self._en_titulo = False
+        elif tag in ("p", "div", "br", "li", "h1", "h2", "h3", "tr"):
+            self.trozos.append("\n")
+
+    def handle_data(self, dato):
+        if self._en_titulo:
+            self.titulo += dato
+        elif not self._saltando:
+            self.trozos.append(dato)
+
+
+def _sin_html(html: str) -> tuple[str, str]:
+    p = _SacaTexto()
+    try:
+        p.feed(html)
+    except Exception:
+        pass
+    texto = "".join(p.trozos)
+    texto = re.sub(r"[ \t\r\f\v]+", " ", texto)
+    texto = re.sub(r"\n\s*\n\s*\n+", "\n\n", texto)
+    return texto.strip(), p.titulo.strip()
+
+
+def _limpiar_resumen(t: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", t or "")).strip()
+
+
+# --- Buscar ---------------------------------------------------------------
+
+def _buscar_brave(consulta: str, maximo: int, clave: str) -> dict:
+    r = requests.get(
+        "https://api.search.brave.com/res/v1/web/search",
+        params={"q": consulta, "count": maximo},
+        headers={"X-Subscription-Token": clave, "Accept": "application/json"},
+        timeout=ESPERA)
+    datos = r.json()
+    resultados = [{
+        "titulo": _limpiar_resumen(x.get("title")),
+        "url": x.get("url", ""),
+        "resumen": _limpiar_resumen(x.get("description")),
+    } for x in datos.get("web", {}).get("results", [])[:maximo]]
+    return {"success": True, "fuente": "brave", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados)}
+
+
+def _buscar_wikipedia(consulta: str, maximo: int, idioma: str = "es") -> dict:
+    r = requests.get(
+        f"https://{idioma}.wikipedia.org/w/api.php",
+        params={"action": "query", "list": "search", "srsearch": consulta,
+                "format": "json", "srlimit": maximo},
+        headers={"User-Agent": AGENTE}, timeout=ESPERA)
+    datos = r.json()
+    resultados = [{
+        "titulo": x.get("title", ""),
+        "url": f"https://{idioma}.wikipedia.org/wiki/"
+               + x.get("title", "").replace(" ", "_"),
+        "resumen": _limpiar_resumen(x.get("snippet")),
+    } for x in datos.get("query", {}).get("search", [])[:maximo]]
+    return {"success": True, "fuente": "wikipedia", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados)}
+
+
+def buscar(consulta: str, maximo: int = 5) -> dict:
+    """Busca fuera. Con clave de buscador usa el buscador; sin ella,
+    Wikipedia, que es lo único que funciona de verdad sin clave."""
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return {"success": False, "error": "Hace falta algo que buscar."}
+    maximo = max(1, min(int(maximo or 5), 10))
+
+    clave = _clave_buscador()
+    if clave:
+        try:
+            r = _buscar_brave(consulta, maximo, clave)
+            if r.get("resultados"):
+                return r
+        except Exception:
+            pass    # Se cae a Wikipedia, que es mejor que no contestar
+    try:
+        return _buscar_wikipedia(consulta, maximo)
+    except Exception as e:
+        return {"success": False, "consulta": consulta,
+                "error": f"No pude buscar: {e}"}
+
+
+# --- Leer -----------------------------------------------------------------
+
+def _articulo_wikipedia(url: str) -> tuple[str, str]:
+    """(idioma, titulo) si la URL es un articulo de Wikipedia; ('','') si no."""
+    try:
+        p = urlparse(url)
+    except Exception:
+        return "", ""
+    host = (p.hostname or "").lower()
+    if not host.endswith(".wikipedia.org") or "/wiki/" not in p.path:
+        return "", ""
+    from urllib.parse import unquote
+    return host.split(".")[0], unquote(p.path.split("/wiki/", 1)[1])
+
+
+def _leer_wikipedia(idioma: str, titulo: str, tope: int) -> dict:
+    """Por la API, no raspando la pagina.
+
+    Leyendo el HTML, lo primero que le llegaba al modelo era "Ir al contenido
+    Buscar Buscar 33 idiomas العربية تۆرکجه...": la barra lateral comiendose el
+    contexto. La API devuelve el articulo y nada mas.
+    """
+    r = requests.get(
+        f"https://{idioma}.wikipedia.org/w/api.php",
+        params={"action": "query", "prop": "extracts", "explaintext": 1,
+                "redirects": 1, "format": "json", "titles": titulo},
+        headers={"User-Agent": AGENTE}, timeout=ESPERA)
+    paginas = r.json().get("query", {}).get("pages", {})
+    pagina = next(iter(paginas.values()), {})
+    texto = (pagina.get("extract") or "").strip()
+    if not texto:
+        raise ValueError("sin extracto")
+    return {"success": True,
+            "url": f"https://{idioma}.wikipedia.org/wiki/{titulo}",
+            "titulo": pagina.get("title", titulo),
+            "texto": texto[:tope], "truncado": len(texto) > tope,
+            "chars": len(texto)}
+
+
+def leer(url: str, max_chars: int = TOPE_TEXTO) -> dict:
+    """Descarga una página y devuelve su texto."""
+    url = (url or "").strip()
+    vale, motivo = url_permitida(url)
+    if not vale:
+        return {"success": False, "url": url, "error": f"No puedo abrir esa URL: {motivo}"}
+
+    tope = max(200, int(max_chars or TOPE_TEXTO))
+
+    idioma, titulo = _articulo_wikipedia(url)
+    if idioma:
+        try:
+            return _leer_wikipedia(idioma, titulo, tope)
+        except Exception:
+            pass    # Respaldo: mejor el articulo con ruido que ningun articulo
+
+    try:
+        r = requests.get(url, headers={"User-Agent": AGENTE,
+                                       "Accept-Language": "es-ES,es;q=0.9,en;q=0.8"},
+                         timeout=ESPERA, stream=True)
+        # Con tope: una descarga sin límite puede llenarle la RAM a Alfa.
+        crudo = b""
+        for trozo in r.iter_content(8192):
+            crudo += trozo
+            if len(crudo) > TOPE_DESCARGA:
+                break
+        html = crudo.decode(getattr(r, "encoding", None) or "utf-8", errors="replace")
+    except Exception as e:
+        return {"success": False, "url": url, "error": f"No pude abrirla: {e}"}
+
+    texto, titulo = _sin_html(html)
+    if not texto.strip():
+        return {"success": False, "url": url, "titulo": titulo,
+                "error": "La página no tiene texto legible (puede ser un captcha "
+                         "o necesitar JavaScript)."}
+
+    truncado = len(texto) > tope
+    return {"success": True, "url": url, "titulo": titulo,
+            "texto": texto[:tope], "truncado": truncado, "chars": len(texto)}

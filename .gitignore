@@ -17,6 +17,8 @@ data/memory.json
 data/tareas.json
 # Sus fallos: estado local, no codigo
 data/bitacora.json
+# Lleva la clave del buscador
+data/web.json
 # Que modelo tiene elegido Alfa: estado suyo, no codigo
 data/model_selections.json
 data/sessions_index.json

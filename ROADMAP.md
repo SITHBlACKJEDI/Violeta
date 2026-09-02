@@ -139,8 +139,15 @@ Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
       y Violeta puede consultarla con `bitacora_ver` — primer eslabón de la Fase 7
 
 ### Fase 2 — Los sentidos (lo que más cambia el día a día)
-- [ ] **Buscar en internet.** Herramienta `web_buscar` + `web_leer`. Es la
-      capacidad que más le falta: hoy no puede consultar nada de fuera.
+- [x] **Buscar en internet.** `web_buscar` + `web_leer`, verificado de punta a
+      punta ("¿quién fue Ada Lovelace?" → 1815, con la fuente).
+      **Sin clave usa Wikipedia**, que es lo único que funciona: se midió y
+      DuckDuckGo, Mojeek y searx devuelven captcha, y saltárselo no es opción.
+      Para búsqueda general hace falta una clave de buscador (Brave: 2000
+      consultas al mes gratis) en `data/web.json` como
+      `{"brave_api_key": "..."}`. En cuanto esté, se usa esa y Wikipedia pasa a
+      ser el respaldo.
+- [ ] Conseguir esa clave de Brave y probar búsqueda general
 - [ ] **Leer archivos desde el chat sin pasar por el agente.** Alfa lo pidió:
       lectura rápida de un archivo, de su memoria o de sesiones pasadas.
 - [ ] **Buscar en sus propias sesiones.** *"¿qué hablamos del parser?"*

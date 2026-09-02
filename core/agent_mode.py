@@ -103,7 +103,9 @@ AGENT_TOOLS = [
     },
     {
         "name": "fs_search",
-        "description": "Busca archivos por nombre dentro de un directorio.",
+        "description": ("Busca ARCHIVOS por nombre dentro de un directorio. Solo "
+                        "nombres de archivo, no contenido ni informacion: para "
+                        "saber algo del mundo es web_buscar."),
         "args": {"path": "string", "pattern": "string", "max_results": "int opcional"},
         "requires_confirm": False,
     },
@@ -149,6 +151,24 @@ AGENT_TOOLS = [
         "args": {"titulo": "string", "tipo": "link|nota|codigo|ruta|api|guia",
                  "contenido": "string", "etiquetas": "lista de strings opcional"},
         "requires_confirm": True,
+    },
+    {
+        "name": "web_buscar",
+        "description": ("Busca INFORMACION en internet. Es la que se usa cuando "
+                        "Alfa dice 'busca' y lo que sigue no es un archivo suyo: "
+                        "que es algo, quien fue alguien, como se hace algo. No "
+                        "confundir con fs_search, que solo busca nombres de "
+                        "archivo en su disco."),
+        "args": {"consulta": "string", "maximo": "int opcional (1-10, por defecto 5)"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "web_leer",
+        "description": ("Abre una pagina de internet y devuelve su texto. Usala "
+                        "despues de web_buscar para leer un resultado, o cuando "
+                        "Alfa te de una direccion."),
+        "args": {"url": "string (http o https)", "max_chars": "int opcional"},
+        "requires_confirm": False,
     },
     {
         "name": "bitacora_ver",
@@ -373,6 +393,12 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
                 args.get("contenido", ""), args.get("etiquetas"),
                 args.get("notas", ""),
             )
+        elif action == "web_buscar":
+            from .web import buscar as _web_buscar
+            r = _web_buscar(args.get("consulta", ""), args.get("maximo", 5))
+        elif action == "web_leer":
+            from .web import leer as _web_leer
+            r = _web_leer(args.get("url", ""), args.get("max_chars", 6000))
         elif action == "bitacora_ver":
             from .bitacora import leer as _bit_leer, resumen as _bit_resumen
             r = {"success": True, "fallos": _bit_leer(15, args.get("donde", "")),
@@ -428,6 +454,10 @@ def step_to_human(step: dict) -> str:
         return f"📁 Crear dir: {args.get('path', '?')}"
     if action == "fs_delete":
         return f"🗑️ BORRAR: {args.get('path', '?')}"
+    if action == "web_buscar":
+        return f"Buscar fuera: {args.get('consulta', '?')}"
+    if action == "web_leer":
+        return f"Leer {args.get('url', '?')}"
     if action == "bitacora_ver":
         return "Mirar su bitacora de fallos"
     if action == "tareas_ver":
@@ -480,6 +510,17 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         return f"OK ({r.get('path')})"
     if action == "fs_delete":
         return f"OK ({r.get('deleted')})"
+    if action == "web_buscar":
+        res = r.get("resultados", [])
+        if not res:
+            return f"(sin resultados para '{r.get('consulta', '')}')"
+        cabecera = f"[fuente: {r.get('fuente', '?')}]"
+        cuerpo = "\n\n".join(
+            f"{x['titulo']}\n{x['url']}\n{x['resumen'][:200]}" for x in res)
+        return cabecera + "\n" + cuerpo
+    if action == "web_leer":
+        cola = "\n... (cortado)" if r.get("truncado") else ""
+        return f"{r.get('titulo', '')}\n{r.get('texto', '')}{cola}"
     if action == "bitacora_ver":
         fallos = r.get("fallos", [])
         if not fallos:
@@ -946,6 +987,10 @@ def result_to_human(action: str, result: dict) -> str:
         return f"creado: {r.get('path')}"
     if action == "fs_delete":
         return f"borrado ({r.get('deleted')})"
+    if action == "web_buscar":
+        return f"{r.get('total', 0)} resultado(s) de {r.get('fuente', '?')}"
+    if action == "web_leer":
+        return f"leida: {r.get('titulo') or r.get('url', '')}"
     if action == "bitacora_ver":
         return f"{r.get('total', 0)} fallo(s) anotado(s)"
     if action == "tareas_ver":

@@ -110,6 +110,14 @@ Cada una se mide en tres cosas que se rompen por separado:
 - [x] **Filtrar y buscar** — pendientes, hechas, por etiqueta, sin acentos
 - [x] **Consultarlo ella** — `tareas_ver` mira, `tareas_crear` apunta
 
+### Sentidos — lo que hay fuera de esta máquina
+
+- [x] **Buscar información fuera** — `web_buscar`. Sin clave, Wikipedia
+- [x] **Leer una página** — `web_leer`, con el texto limpio
+- [x] **No entrar en la red de casa** — una URL no puede llevarla al router de
+      Alfa, a su NAS ni a su propio servidor
+- [ ] **Búsqueda general** — necesita clave de buscador
+
 ### Presencia — la diferencia entre una herramienta y alguien
 
 - [x] **Contar lo que hace mientras lo hace** — nada de esperas a ciegas
