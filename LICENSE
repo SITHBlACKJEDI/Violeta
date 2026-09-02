@@ -1,0 +1,48 @@
+LICENCIA DE SOFTWARE PROPIETARIO — VIOLETA (proyecto Escarlatia)
+
+Copyright (c) 2026 Oscar Eduardo Espinosa González. Todos los derechos
+reservados.
+
+Este software y su código fuente son propiedad exclusiva del titular del
+copyright. No es software libre ni de código abierto.
+
+NO SE CONCEDE PERMISO para usar, copiar, modificar, fusionar, publicar,
+distribuir, sublicenciar ni vender copias de este software, ni total ni
+parcialmente, salvo mediante una licencia escrita otorgada por el titular
+del copyright.
+
+El acceso a este código —por cualquier medio, incluida su publicación
+accidental o temporal en un repositorio público— no constituye una
+concesión de derechos de ningún tipo.
+
+USO AUTORIZADO POR LICENCIA DE CLIENTE
+
+Quien adquiera una licencia de uso de Violeta obtiene el derecho no
+exclusivo e intransferible de instalar y ejecutar el software en los
+equipos que su licencia especifique, para su propio uso. La licencia no
+incluye el derecho a redistribuir, revender, descompilar ni derivar obras
+del software.
+
+COMPONENTES DE TERCEROS
+
+Violeta incorpora o se apoya en componentes de terceros con sus propias
+licencias, que se respetan y se relacionan en el archivo TERCEROS.md. Esta
+licencia se aplica únicamente al código propio de Violeta.
+
+SIN GARANTÍA
+
+EL SOFTWARE SE PROPORCIONA "TAL CUAL", SIN GARANTÍA DE NINGÚN TIPO,
+EXPRESA O IMPLÍCITA, INCLUIDAS ENTRE OTRAS LAS GARANTÍAS DE
+COMERCIABILIDAD, IDONEIDAD PARA UN FIN DETERMINADO Y NO INFRACCIÓN. EN
+NINGÚN CASO EL TITULAR DEL COPYRIGHT SERÁ RESPONSABLE DE RECLAMACIÓN,
+DAÑO U OTRA RESPONSABILIDAD, YA SEA POR CONTRATO, AGRAVIO O CUALQUIER
+OTRA VÍA, DERIVADA DEL SOFTWARE O DE SU USO.
+
+MODELOS DE LENGUAJE
+
+Violeta ejecuta modelos de lenguaje que no son propiedad del titular de
+esta licencia y que se distribuyen bajo sus propios términos. El
+comportamiento, la exactitud y el contenido generado por esos modelos no
+están cubiertos por esta licencia ni por garantía alguna del titular.
+
+Para consultas de licenciamiento: oespinosa@curiva.io

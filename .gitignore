@@ -34,3 +34,19 @@ data/memory.backup-*.json
 data/memory.json.bak
 data/*.bak
 data/.test_tmp/
+
+# ==========================================================================
+# LOS DATOS DE QUIEN USA VIOLETA NO VAN AL REPOSITORIO. NINGUNO.
+#
+# El 2026-09-02, preparando la venta, se encontro esto: el repositorio era
+# PUBLICO y en data/ estaba el nombre legal completo de Alfa, su hardware,
+# su profesion y sus notas de trabajo. Ocho commits de biblioteca.json.
+#
+# Ir tapando archivo por archivo no funciono --biblioteca.json y las copias
+# de seguridad se colaron igual-- porque cada archivo nuevo hay que acordarse
+# de añadirlo. Se invierte la regla: se ignora data/ ENTERO y se deja pasar
+# solo lo que es plantilla, a mano y a proposito.
+# ==========================================================================
+data/*
+!data/mcp.example.json
+!data/.gitkeep
