@@ -14,18 +14,28 @@ una hora; separadas, se ve en un minuto cuál de las dos falla.
     python tests/bateria_herramientas.py
 """
 import json
+import os
 import shutil
 import sys
-import tempfile
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from core.agent_mode import AGENT_TOOLS, execute_step
+RAIZ = Path(__file__).parent.parent
+BANCO = RAIZ / "PruebaHerramientas"
+DATOS = BANCO / "datos"
 
-BASE = "http://127.0.0.1:8000"
-BANCO = Path(r"C:\AI\ESCARLATIA\PruebaHerramientas")
+# ANTES de importar core: sus modulos deciden donde guardan al leer esto. Esta
+# bateria le dejo a Alfa la biblioteca con cuatro "Examen A" y el tablero con
+# tareas que nadie apunto. Una prueba que ensucia los datos de quien la usa
+# esta mal hecha, aunque pase.
+DATOS.mkdir(parents=True, exist_ok=True)
+os.environ["VIOLETA_DATA_DIR"] = str(DATOS)
+origen = RAIZ / "data" / "web.json"
+if origen.exists():
+    shutil.copy2(origen, DATOS / "web.json")
+
+from core.agent_mode import AGENT_TOOLS, execute_step
 
 
 def paso(accion, args=None, cwd=None):
@@ -33,12 +43,12 @@ def paso(accion, args=None, cwd=None):
                         str(cwd or BANCO), auto_confirm=True)
 
 
-def api(ruta):
+def guardado(archivo, clave):
+    """Lo que quedo en disco, en la carpeta aislada de la bateria."""
     try:
-        with urllib.request.urlopen(f"{BASE}{ruta}", timeout=20) as r:
-            return json.loads(r.read().decode("utf-8"))
+        return json.loads((DATOS / archivo).read_text(encoding="utf-8")).get(clave, [])
     except Exception:
-        return {}
+        return []
 
 
 # Cada prueba: (nombre, funcion). Devuelve (ok, nota).
@@ -123,8 +133,8 @@ def t_biblio_guardar():
     r = paso("biblio_guardar", {"titulo": "Prueba herramientas", "tipo": "nota",
                                 "contenido": "un contenido de prueba"})
     return r["success"] and any("Prueba herramientas" in (x.get("titulo") or "")
-                                for x in api("/api/biblioteca").get("recursos", [])), \
-        "no aparece en la biblioteca"
+                                for x in guardado("biblioteca.json", "recursos")), \
+        "no quedó guardado en disco"
 
 
 def t_biblio_buscar():
@@ -135,8 +145,8 @@ def t_biblio_buscar():
 def t_tareas_crear():
     r = paso("tareas_crear", {"texto": "Tarea de prueba de herramientas"})
     return r["success"] and any("prueba de herramientas" in (t.get("texto") or "").lower()
-                                for t in api("/api/tareas").get("tareas", [])), \
-        "no aparece en el tablero"
+                                for t in guardado("tareas.json", "tareas")), \
+        "no quedó guardada en disco"
 
 
 def t_tareas_ver():
@@ -230,7 +240,6 @@ PRUEBAS = [
 
 
 def main():
-    shutil.rmtree(BANCO, ignore_errors=True)
     BANCO.mkdir(parents=True, exist_ok=True)
 
     declaradas = {t["name"] for t in AGENT_TOOLS}

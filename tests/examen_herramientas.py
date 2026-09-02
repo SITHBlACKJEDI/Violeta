@@ -16,17 +16,31 @@ pregunta y tiene su propia batería (bateria_agente.py).
     python tests/examen_herramientas.py
 """
 import json
+import os
 import shutil
 import sys
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from core.agent_mode import AGENT_TOOLS, execute_step
+RAIZ = Path(__file__).parent.parent
+BANCO = RAIZ / "Examen"
+DATOS = BANCO / "datos"
 
-BASE = "http://127.0.0.1:8000"
-BANCO = Path(r"C:\AI\ESCARLATIA\Examen")
+# ANTES de importar nada de core: los modulos resuelven su carpeta de datos al
+# leer esta variable. Hasta hoy el examen escribia en la biblioteca y el
+# tablero DE VERDAD, y se lo dejaba lleno de "Examen A" y "hola mundo". Las
+# pruebas se miden solas o no se miden: los datos de Alfa no son un banco.
+DATOS.mkdir(parents=True, exist_ok=True)
+os.environ["VIOLETA_DATA_DIR"] = str(DATOS)
+# La configuracion de internet si se copia: sin sus claves, las pruebas de web
+# medirian que no hay clave, no que la herramienta funciona.
+for cfg in ("web.json",):
+    origen = RAIZ / "data" / cfg
+    if origen.exists():
+        shutil.copy2(origen, DATOS / cfg)
+
+from core.agent_mode import AGENT_TOOLS, execute_step
 
 
 def p(accion, args=None, permitir=True):
@@ -34,12 +48,12 @@ def p(accion, args=None, permitir=True):
                         str(BANCO), auto_confirm=permitir)
 
 
-def api(ruta):
+def guardado(archivo, clave):
+    """Lo que quedo en disco, en la carpeta aislada del examen."""
     try:
-        with urllib.request.urlopen(f"{BASE}{ruta}", timeout=20) as r:
-            return json.loads(r.read().decode("utf-8"))
+        return json.loads((DATOS / archivo).read_text(encoding="utf-8")).get(clave, [])
     except Exception:
-        return {}
+        return []
 
 
 def falla(r):
@@ -177,8 +191,8 @@ def ex_biblio():
 def ex_tareas():
     yield "apunta una tarea", lambda: p("tareas_crear", {"texto": "Examen tarea A"})["success"]
     yield "sin texto se rechaza", lambda: not p("tareas_crear", {"texto": "  "})["success"]
-    yield "aparece en el tablero", lambda: any(
-        "Examen tarea A" in (t.get("texto") or "") for t in api("/api/tareas").get("tareas", []))
+    yield "queda guardada en disco", lambda: any(
+        "Examen tarea A" in (t.get("texto") or "") for t in guardado("tareas.json", "tareas"))
     yield "una prioridad inventada no la pierde", lambda: p(
         "tareas_crear", {"texto": "Examen prio", "prioridad": "urgentisima"})["success"]
     yield "crear pide permiso", lambda: falla(p("tareas_crear", {"texto": "No"}, permitir=False))
@@ -280,7 +294,6 @@ EXAMENES = [
 
 
 def main():
-    shutil.rmtree(BANCO, ignore_errors=True)
     BANCO.mkdir(parents=True, exist_ok=True)
 
     total = fallos = 0
