@@ -15,6 +15,8 @@ data/sessions/
 data/memory.json
 # El tablero de Alfa: contenido personal, no va al repo
 data/tareas.json
+# Sus fallos: estado local, no codigo
+data/bitacora.json
 # Que modelo tiene elegido Alfa: estado suyo, no codigo
 data/model_selections.json
 data/sessions_index.json

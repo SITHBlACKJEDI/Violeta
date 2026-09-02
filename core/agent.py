@@ -344,6 +344,13 @@ class VioletaAgent:
         if not completo.strip():
             completo, visible_hasta = yield from generar()
         if not completo.strip():
+            try:
+                from .bitacora import anotar
+                anotar("El modelo de chat volvió vacío dos veces seguidas",
+                       causa=f"modelo: {getattr(self.router, 'active_model', '?')}",
+                       donde="chat")
+            except Exception:
+                pass
             completo = ("Me quedé dándole vueltas y no llegué a responder. "
                         "Dímelo otra vez y voy directa.")
             yield {"tipo": "texto", "fragmento": completo}
@@ -486,6 +493,15 @@ class VioletaAgent:
                 elif agent_status == "parse_failed":
                     clean_content += "\n\nNo pude procesar la instrucción. ¿Puedes reformularla?"
                 elif agent_status == "error":
+                    # Queda escrito, no solo dicho. Un fallo que solo aparece
+                    # en pantalla desaparece al cerrar el chat.
+                    try:
+                        from .bitacora import anotar
+                        anotar("El agente no llegó a ejecutarse",
+                               causa=str(agent_result.get("error", ""))[:300],
+                               donde="agente")
+                    except Exception:
+                        pass
                     # El motivo va entero: sin él, Alfa no sabe que lo que
                     # tiene que hacer es encender el motor del agente.
                     clean_content += (

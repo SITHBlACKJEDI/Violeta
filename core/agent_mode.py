@@ -151,6 +151,14 @@ AGENT_TOOLS = [
         "requires_confirm": True,
     },
     {
+        "name": "bitacora_ver",
+        "description": ("Mira tu propia bitacora de fallos: que se te ha roto, "
+                        "por que y cuando. Usala cuando Alfa pregunte que falla, "
+                        "o antes de tocar tu propio codigo."),
+        "args": {"donde": "agente|chat|vacio para todo"},
+        "requires_confirm": False,
+    },
+    {
         "name": "tareas_ver",
         "description": "Mira el tablero de tareas de Alfa: que tiene pendiente y que ya hizo. Usala cuando pregunte que le queda por hacer.",
         "args": {"solo": "pendientes|hechas|vacio para todas", "etiqueta": "string opcional"},
@@ -365,6 +373,10 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
                 args.get("contenido", ""), args.get("etiquetas"),
                 args.get("notas", ""),
             )
+        elif action == "bitacora_ver":
+            from .bitacora import leer as _bit_leer, resumen as _bit_resumen
+            r = {"success": True, "fallos": _bit_leer(15, args.get("donde", "")),
+                 **_bit_resumen()}
         elif action == "tareas_ver":
             from .tareas import listar as _tar_listar
             r = {"success": True, **_tar_listar(args.get("solo", ""), args.get("etiqueta", ""))}
@@ -416,6 +428,8 @@ def step_to_human(step: dict) -> str:
         return f"📁 Crear dir: {args.get('path', '?')}"
     if action == "fs_delete":
         return f"🗑️ BORRAR: {args.get('path', '?')}"
+    if action == "bitacora_ver":
+        return "Mirar su bitacora de fallos"
     if action == "tareas_ver":
         return "Ver el tablero de tareas"
     if action == "tareas_crear":
@@ -466,6 +480,15 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         return f"OK ({r.get('path')})"
     if action == "fs_delete":
         return f"OK ({r.get('deleted')})"
+    if action == "bitacora_ver":
+        fallos = r.get("fallos", [])
+        if not fallos:
+            return "(la bitacora esta limpia: no hay fallos anotados)"
+        return "\n".join(
+            f"- [{f.get('donde') or '?'}] {f.get('que','')}"
+            f"{' (x' + str(f['veces']) + ')' if f.get('veces', 1) > 1 else ''}"
+            f"{': ' + f['causa'] if f.get('causa') else ''}"
+            for f in fallos[:10])
     if action == "tareas_ver":
         tareas = r.get("tareas", [])
         if not tareas:
@@ -923,6 +946,8 @@ def result_to_human(action: str, result: dict) -> str:
         return f"creado: {r.get('path')}"
     if action == "fs_delete":
         return f"borrado ({r.get('deleted')})"
+    if action == "bitacora_ver":
+        return f"{r.get('total', 0)} fallo(s) anotado(s)"
     if action == "tareas_ver":
         return f"{r.get('total', 0)} tarea(s)"
     if action == "tareas_crear":

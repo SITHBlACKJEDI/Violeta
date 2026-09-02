@@ -91,6 +91,8 @@ Cada una se mide en tres cosas que se rompen por separado:
 - [x] **No creerse cosas falsas sobre sí misma** — no puede guardar "no tengo
       acceso a archivos" y luego creérselo
 - [ ] **Buscar en sus propias sesiones** — *"¿qué hablamos del parser?"*
+- [x] **Saber qué se le rompe** — bitácora de fallos con causa, y `bitacora_ver`
+      para que la consulte ella. Sin esto, el único detector de fallos era Alfa
 - [x] **Saludar con lo pendiente** — el saludo termina con lo que queda en el tablero, y con lo urgente primero
 
 ### Biblioteca — lo que más se usa a diario

@@ -95,6 +95,7 @@ o roto.
 - [x] Una categoría de memoria inventada ya no pierde el dato (va a `facts`)
 - [x] Batería de agente, 2ª vuelta: **14/15 · 12/15 · 15/15** — CONTÓ perfecto
 - [x] Usar el agente ya no le cambia el modelo al chat por la espalda
+- [x] Bitácora de fallos, y ella sabe leerla (verificado de punta a punta)
 
 ### Roto o sospechoso — hay que mirarlo
 - [ ] **El badge del modelo de agente mintió una vez** (dijo `omnicoder` con
@@ -134,7 +135,8 @@ Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
 - [x] El badge del agente: era peor de lo que parecía — `router.select()` le
       cambiaba el `.model` al backend compartido, así que tras usar el agente
       **el chat seguía hablando con el modelo del agente**
-- [ ] Bitácora de errores: cuando algo falle, que quede registrado con su causa
+- [x] Bitácora de errores: los fallos quedan escritos con causa, sitio y fecha,
+      y Violeta puede consultarla con `bitacora_ver` — primer eslabón de la Fase 7
 
 ### Fase 2 — Los sentidos (lo que más cambia el día a día)
 - [ ] **Buscar en internet.** Herramienta `web_buscar` + `web_leer`. Es la

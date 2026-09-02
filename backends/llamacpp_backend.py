@@ -165,9 +165,15 @@ class LlamacppBackend:
             dict con content (texto del modelo) y tool_calls (lista de llamadas a tools)
         """
         if not self._supports_chat_endpoint():
+            # Este mensaje decia "llama.cpp no soporta /v1/chat/completions", y
+            # el 2026-09-01 mando a buscar un problema de compatibilidad cuando
+            # lo que pasaba es que el servidor estaba APAGADO. Un error que
+            # apunta al sitio equivocado cuesta mas que no tener error.
             return {
                 "success": False,
-                "error": "llama.cpp no soporta /v1/chat/completions",
+                "error": (f"No hay un llama.cpp respondiendo en {self.base_url}. "
+                          f"Arranca el motor desde la interfaz, o cambia el "
+                          f"modelo de agente a uno de Ollama."),
                 "backend_used": "llamacpp",
             }
 
