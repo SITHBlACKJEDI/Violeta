@@ -409,6 +409,161 @@ def noticias(tema: str = "", maximo: int = 8) -> dict:
             "total": len(items), "fuente": "Google News (RSS)"}
 
 
+def _buscar_codigo(consulta: str, maximo: int) -> dict:
+    """Stack Overflow. Sin cuenta, 300 consultas al dia. Para dudas de
+    programacion vale mas una respuesta votada que diez paginas."""
+    r = requests.get("https://api.stackexchange.com/2.3/search/advanced",
+                     params={"order": "desc", "sort": "relevance", "q": consulta,
+                             "site": "stackoverflow", "pagesize": maximo},
+                     headers={"User-Agent": AGENTE}, timeout=ESPERA)
+    datos = r.json()
+    resultados = []
+    for x in (datos.get("items") or [])[:maximo]:
+        # El voto dice mas que el orden, y si esta respondida mas todavia.
+        marca = f"[{x.get('score', 0)} votos"
+        marca += ", resuelta]" if x.get("is_answered") else "]"
+        resultados.append({
+            "titulo": _limpiar_resumen(x.get("title")),
+            "url": x.get("link", ""),
+            "resumen": f"{marca} {_limpiar_resumen(x.get('body'))[:180]}".strip(),
+        })
+    return {"success": True, "fuente": "codigo", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados)}
+
+
+def _buscar_repos(consulta: str, maximo: int) -> dict:
+    """GitHub. Sin cuenta son 60 peticiones por hora, de sobra."""
+    r = requests.get("https://api.github.com/search/repositories",
+                     params={"q": consulta, "sort": "stars", "per_page": maximo},
+                     headers={"User-Agent": AGENTE,
+                              "Accept": "application/vnd.github+json"},
+                     timeout=ESPERA)
+    datos = r.json()
+    resultados = [{
+        "titulo": x.get("full_name", ""),
+        "url": x.get("html_url", ""),
+        "resumen": (f"[{x.get('stargazers_count', 0)} estrellas, "
+                    f"{x.get('language') or 'sin lenguaje'}] "
+                    f"{_limpiar_resumen(x.get('description'))}"),
+    } for x in (datos.get("items") or [])[:maximo]]
+    return {"success": True, "fuente": "repos", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados)}
+
+
+def _buscar_papers(consulta: str, maximo: int) -> dict:
+    """arXiv. Devuelve XML, no JSON, y no pide nada."""
+    import xml.etree.ElementTree as ET
+    r = requests.get("http://export.arxiv.org/api/query",
+                     params={"search_query": f"all:{consulta}",
+                             "max_results": maximo, "sortBy": "relevance"},
+                     headers={"User-Agent": AGENTE}, timeout=ESPERA + 10)
+    raiz = ET.fromstring(r.text)
+
+    # Sin fijar el namespace: arXiv sirve Atom, y el prefijo de Atom es un
+    # detalle del feed, no de la informacion. Mirando solo el final de la
+    # etiqueta esto aguanta que lo cambien o lo quiten.
+    def hijo(elemento, nombre):
+        for h in elemento:
+            if h.tag.rsplit("}", 1)[-1] == nombre:
+                return (h.text or "").strip()
+        return ""
+
+    resultados = []
+    for e in raiz.iter():
+        if e.tag.rsplit("}", 1)[-1] != "entry":
+            continue
+        titulo = _limpiar_resumen(hijo(e, "title"))
+        if not titulo:
+            continue
+        resultados.append({
+            "titulo": titulo,
+            "url": hijo(e, "id"),
+            "resumen": (f"[{hijo(e, 'published')[:10]}] "
+                        f"{_limpiar_resumen(hijo(e, 'summary'))[:220]}"),
+        })
+        if len(resultados) >= maximo:
+            break
+    return {"success": True, "fuente": "papers", "consulta": consulta,
+            "resultados": resultados, "total": len(resultados)}
+
+
+def _buscar_paquete(consulta: str, maximo: int) -> dict:
+    """PyPI. "Cual es la ultima version de X" no se busca: se consulta."""
+    nombre = consulta.strip().split()[0] if consulta.strip() else ""
+    r = requests.get(f"https://pypi.org/pypi/{nombre}/json",
+                     headers={"User-Agent": AGENTE}, timeout=ESPERA)
+    info = (r.json() or {}).get("info") or {}
+    if not info.get("version"):
+        return {"success": True, "fuente": "paquete", "consulta": consulta,
+                "resultados": [], "total": 0}
+    return {"success": True, "fuente": "paquete", "consulta": consulta,
+            "resultados": [{
+                "titulo": info.get("name", nombre),
+                "url": f"https://pypi.org/project/{info.get('name', nombre)}/",
+                "resumen": (f"version {info.get('version')} — "
+                            f"{_limpiar_resumen(info.get('summary'))}"),
+            }], "total": 1}
+
+
+# Todas las puertas que tiene Violeta para mirar fuera, con para que sirve cada
+# una. Alfa lo pidio asi: que sepa cuantas opciones tiene, para que cuando en
+# una no encuentre pruebe en otra en vez de rendirse.
+FUENTES = {
+    "marginalia": ("_buscar_marginalia", "Buscador web independiente. Lo general, "
+                   "y sobre todo lo tecnico y academico. Sin cuenta."),
+    "wikipedia": ("_buscar_wikipedia_dos_idiomas", "Enciclopedia: que es algo, quien "
+                  "fue alguien. Prueba español y luego ingles."),
+    "codigo": ("_buscar_codigo", "Stack Overflow: dudas de programacion, errores, "
+               "como se hace tal cosa en tal lenguaje."),
+    "repos": ("_buscar_repos", "GitHub: proyectos, librerias, codigo de otros."),
+    "papers": ("_buscar_papers", "arXiv: articulos cientificos, sobre todo de IA."),
+    "paquete": ("_buscar_paquete", "PyPI: la version exacta de un paquete de Python."),
+    "tavily": ("_buscar_tavily_auto", "Buscador para agentes: los mejores resultados "
+               "generales y ademas redacta la respuesta."),
+    "brave": ("_buscar_brave_auto", "Buscador general."),
+    "searxng": ("_buscar_searxng_auto", "Tu propia instancia de SearXNG."),
+}
+
+COMO_ACTIVAR = {
+    "tavily": ("Gratis y sin tarjeta, pero pide crear cuenta con un correo en "
+               "tavily.com. Luego: python configurar_buscador.py tavily TU_CLAVE"),
+    "brave": ("Quito el plan gratuito en febrero de 2026: hoy pide tarjeta. "
+              "Si la tienes: python configurar_buscador.py brave TU_CLAVE"),
+    "searxng": ("Coste cero para siempre, pero la hospedas tu (docker). Luego: "
+                "python configurar_buscador.py searxng http://localhost:8888"),
+}
+
+
+def _buscar_tavily_auto(consulta: str, maximo: int) -> dict:
+    return _buscar_tavily(consulta, maximo, _config().get("tavily_api_key", "").strip())
+
+
+def _buscar_brave_auto(consulta: str, maximo: int) -> dict:
+    return _buscar_brave(consulta, maximo, _config().get("brave_api_key", "").strip())
+
+
+def _buscar_searxng_auto(consulta: str, maximo: int) -> dict:
+    return _buscar_searxng(consulta, maximo, _config().get("searxng_url", "").strip())
+
+
+def _disponible(nombre: str) -> bool:
+    cfg = _config()
+    if nombre == "tavily":
+        return bool((cfg.get("tavily_api_key") or "").strip())
+    if nombre == "brave":
+        return bool((cfg.get("brave_api_key") or "").strip())
+    if nombre == "searxng":
+        return bool((cfg.get("searxng_url") or "").strip())
+    return True      # las demas no piden nada
+
+
+def fuentes() -> list:
+    """Que fuentes hay, para que sirve cada una y cual esta disponible."""
+    return [{"nombre": n, "para": info[1], "disponible": _disponible(n),
+             "como": COMO_ACTIVAR.get(n, "")}
+            for n, info in FUENTES.items()]
+
+
 def _proveedores() -> list:
     """Los que estan configurados, en orden. Wikipedia siempre al final.
 
@@ -462,7 +617,7 @@ def buscadores() -> list:
             for n in ("marginalia", "wikipedia", "tavily", "searxng", "brave")]
 
 
-def buscar(consulta: str, maximo: int = 5) -> dict:
+def buscar(consulta: str, maximo: int = 5, fuente: str = "") -> dict:
     """Busca fuera, con el primer proveedor que responda.
 
     Se prueban en orden y el primero que devuelva algo gana. No es paranoia:
@@ -473,6 +628,35 @@ def buscar(consulta: str, maximo: int = 5) -> dict:
     if not consulta:
         return {"success": False, "error": "Hace falta algo que buscar."}
     maximo = max(1, min(int(maximo or 5), 10))
+
+    # Fuente elegida a mano: se usa ESA y solo esa. Es lo que convierte un
+    # callejon en una segunda oportunidad —si en una no encontro, prueba otra—
+    # y antes no se podia: la cadena paraba en el primero que devolviera algo.
+    fuente = (fuente or "").strip().lower()
+    if fuente and fuente != "auto":
+        if fuente not in FUENTES:
+            return {"success": False, "consulta": consulta,
+                    "error": (f"No tengo una fuente llamada '{fuente}'. "
+                              f"Las que tengo: {', '.join(FUENTES)}.")}
+        if not _disponible(fuente):
+            return {"success": False, "consulta": consulta,
+                    "error": (f"La fuente '{fuente}' no esta configurada. "
+                              f"{COMO_ACTIVAR.get(fuente, '')}")}
+        marca = f"buscar:{fuente}:{maximo}:{consulta.lower()}"
+        guardado = _cache_leer(marca)
+        if guardado:
+            return {**guardado, "de_cache": True}
+        try:
+            r = globals()[FUENTES[fuente][0]](consulta, maximo)
+        except Exception as e:
+            return {"success": False, "consulta": consulta, "fuente": fuente,
+                    "error": f"{fuente} no pudo: {e}"}
+        if not r.get("resultados"):
+            return {"success": False, "consulta": consulta, "fuente": fuente,
+                    "error": (f"En {fuente} no hay nada sobre eso. Puedes probar "
+                              f"otra fuente: {', '.join(n for n in FUENTES if _disponible(n) and n != fuente)}.")}
+        _cache_guardar(marca, r)
+        return r
 
     # La cache antes que la red: la misma pregunta dos veces no gasta dos
     # consultas de la cuota mensual.

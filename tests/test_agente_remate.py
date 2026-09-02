@@ -175,11 +175,20 @@ class TestNoEnseñaElContratoEnCrudo(unittest.TestCase):
         self.assertIn("tres noticias", texto)
         self.assertNotIn("thinking", texto)
 
-    def test_de_un_json_roto_sin_mensaje_se_usa_el_plan(self):
-        texto = self._respuesta(
-            '{"thinking": "pienso", "plan": "Te cuento lo que encontre", "steps": [{"act')
+    def test_el_plan_es_el_ultimo_recurso_no_el_primero(self):
+        """`plan` describe lo que VA A HACER, no la respuesta. El 2026-09-02 a
+        "busca en github" le llego "Resumir los proyectos encontrados,
+        incluyendo su enlace..." como si fuera una contestacion.
 
-        self.assertIn("Te cuento", texto)
+        Se usa solo si no hay nada mejor: primero respuesta, luego mensaje,
+        luego thinking —que al menos suele traer contenido— y al final plan."""
+        con_thinking = self._respuesta(
+            '{"thinking": "Encontre tres proyectos", "plan": "Resumir los proyectos", '
+            '"steps": [{"act')
+        self.assertIn("tres proyectos", con_thinking)
+
+        solo_plan = self._respuesta('{"plan": "Te cuento lo que encontre", "steps": [{"act')
+        self.assertIn("Te cuento", solo_plan)
 
     def test_una_respuesta_normal_no_se_toca(self):
         texto = self._respuesta("Trabajo en C:/AI/ESCARLATIA, tu proyecto.")

@@ -164,12 +164,31 @@ AGENT_TOOLS = [
     },
     {
         "name": "web_buscar",
-        "description": ("Busca INFORMACION en internet. Es la que se usa cuando "
-                        "Alfa dice 'busca' y lo que sigue no es un archivo suyo: "
-                        "que es algo, quien fue alguien, como se hace algo. No "
-                        "confundir con fs_search, que solo busca nombres de "
-                        "archivo en su disco."),
-        "args": {"consulta": "string", "maximo": "int opcional (1-10, por defecto 5)"},
+        "description": ("Busca INFORMACION fuera de esta maquina. Es la que se usa "
+                        "cuando Alfa dice 'busca' y lo que sigue no es un archivo "
+                        "suyo. No confundir con fs_search, que solo busca nombres "
+                        "de archivo en su disco.\n"
+                        "TIENES VARIAS FUENTES: si en una no encuentras, PRUEBA "
+                        "OTRA antes de rendirte.\n"
+                        "  marginalia  buscador web, lo general y lo tecnico\n"
+                        "  wikipedia   enciclopedia (que es algo, quien fue alguien)\n"
+                        "  codigo      Stack Overflow: dudas de programacion\n"
+                        "  repos       GitHub: proyectos y librerias\n"
+                        "  papers      arXiv: articulos cientificos\n"
+                        "  paquete     PyPI: version exacta de un paquete Python\n"
+                        "Sin 'fuente' las prueba en cadena. Con web_fuentes ves "
+                        "todas y cuales estan configuradas."),
+        "args": {"consulta": "string",
+                 "fuente": "vacio para automatico, o una de la lista de arriba",
+                 "maximo": "int opcional (1-10, por defecto 5)"},
+        "requires_confirm": False,
+    },
+    {
+        "name": "web_fuentes",
+        "description": ("Que fuentes tienes para buscar, para que sirve cada una y "
+                        "cuales estan configuradas. Miralo cuando en una fuente no "
+                        "encuentres algo, para saber donde mas puedes probar."),
+        "args": {},
         "requires_confirm": False,
     },
     {
@@ -275,7 +294,11 @@ def desenvolver_respuesta(texto: str) -> str:
                     valor = str(dicho.get(campo) or "").strip()
                     if valor:
                         return valor
-        for campo in ("respuesta", "plan", "thinking"):
+        # `plan` va al FINAL a proposito: describe lo que va a hacer, no la
+        # respuesta. El 2026-09-02 a "busca en github" le llego "Resumir los
+        # proyectos encontrados, incluyendo su enlace..." como si fuera una
+        # contestacion. Se usa solo si no hay nada mejor.
+        for campo in ("respuesta", "mensaje", "thinking", "plan"):
             valor = str(obj.get(campo) or "").strip()
             if valor:
                 return valor
@@ -283,7 +306,7 @@ def desenvolver_respuesta(texto: str) -> str:
 
     # JSON roto: se saca a mano lo que se pueda. Un contrato a medias sigue
     # teniendo dentro lo que hay que decir.
-    return _sacar_campo(limpio, ("mensaje", "respuesta", "plan", "thinking")) or texto
+    return _sacar_campo(limpio, ("mensaje", "respuesta", "thinking", "plan")) or texto
 
 
 def _sacar_campo(texto: str, campos) -> str:
@@ -420,10 +443,48 @@ def build_tools_block(cwd: str, native_tools: bool = False) -> str:
     return "\n".join(lines)
 
 
+# El modelo piensa en ingles por dentro y sale con `query` donde el contrato
+# dice `consulta`, o con `path` donde dice `ruta`. Pelearse con el nombre no
+# arregla nada: se aceptan los dos. Mismo criterio que con HABLAR.
+# SOLO del ingles al español. Nunca de español a español: la primera version
+# mapeaba `texto` -> `consulta` y rompio las tareas, porque `texto` es el campo
+# de verdad de tareas_crear. Un alias que pisa un nombre legitimo es peor que
+# no tener alias.
+ALIAS_ARGS = {
+    "query": "consulta", "q": "consulta", "search": "consulta",
+    "term": "consulta", "search_query": "consulta",
+    "source": "fuente", "engine": "fuente", "provider": "fuente",
+    "limit": "maximo", "count": "maximo", "max_results": "maximo",
+    "location": "lugar", "city": "lugar", "place": "lugar",
+    "amount": "cantidad", "topic": "tema", "subject": "tema",
+    "title": "titulo", "content": "contenido", "tags": "etiquetas",
+    "text": "texto", "task": "texto", "url": "url",
+    "priority": "prioridad", "note": "nota", "done": "hecha",
+}
+
+
+def normalizar_args(args: dict) -> dict:
+    """Añade el nombre en español junto al que trajo el modelo.
+
+    AÑADE, no renombra. La primera version renombraba, y `content` -> `contenido`
+    rompio fs_write: escribia archivos VACIOS, porque esa herramienta lee
+    `content`. Las de archivos y shell usan nombres en ingles y las nuevas en
+    español; teniendo los dos, ninguna se queda sin su argumento.
+    """
+    if not isinstance(args, dict):
+        return {}
+    salida = dict(args)
+    for clave, valor in args.items():
+        destino = ALIAS_ARGS.get(str(clave).lower())
+        if destino and destino not in salida:
+            salida[destino] = valor
+    return salida
+
+
 def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
     """Ejecuta un step del plan. Devuelve {success, result, needs_confirm}."""
     action = step.get("action", "").strip()
-    args = step.get("args", {}) or {}
+    args = normalizar_args(step.get("args", {}) or {})
     reason = step.get("reason", "")
 
     # ¿La acción requiere confirmación?
@@ -497,7 +558,11 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             )
         elif action == "web_buscar":
             from .web import buscar as _web_buscar
-            r = _web_buscar(args.get("consulta", ""), args.get("maximo", 5))
+            r = _web_buscar(args.get("consulta", ""), args.get("maximo", 5),
+                            args.get("fuente", ""))
+        elif action == "web_fuentes":
+            from .web import fuentes as _web_fuentes
+            r = {"success": True, "fuentes": _web_fuentes()}
         elif action == "web_cambio":
             from .web import cambio as _web_cambio
             r = _web_cambio(args.get("de", "USD"), args.get("a", "COP"),
@@ -567,7 +632,10 @@ def step_to_human(step: dict) -> str:
     if action == "fs_delete":
         return f"🗑️ BORRAR: {args.get('path', '?')}"
     if action == "web_buscar":
-        return f"Buscar fuera: {args.get('consulta', '?')}"
+        donde = args.get("fuente") or ""
+        return f"Buscar{' en ' + donde if donde else ''}: {args.get('consulta', '?')}"
+    if action == "web_fuentes":
+        return "Ver que fuentes tiene para buscar"
     if action == "web_cambio":
         return f"Consultar {args.get('de', '?')} a {args.get('a', '?')}"
     if action == "web_noticias":
@@ -628,6 +696,12 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         return f"OK ({r.get('path')})"
     if action == "fs_delete":
         return f"OK ({r.get('deleted')})"
+    if action == "web_fuentes":
+        fs = r.get("fuentes", [])
+        return "\n".join(
+            f"- {f['nombre']}: {f['para']}"
+            + ("" if f["disponible"] else " [SIN CONFIGURAR]")
+            for f in fs)
     if action == "web_buscar":
         res = r.get("resultados", [])
         if not res:
@@ -1150,6 +1224,9 @@ def result_to_human(action: str, result: dict) -> str:
         return f"creado: {r.get('path')}"
     if action == "fs_delete":
         return f"borrado ({r.get('deleted')})"
+    if action == "web_fuentes":
+        fs = r.get("fuentes", [])
+        return f"{sum(1 for f in fs if f['disponible'])} de {len(fs)} fuentes listas"
     if action == "web_buscar":
         return f"{r.get('total', 0)} resultado(s) de {r.get('fuente', '?')}"
     if action == "web_cambio":

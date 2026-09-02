@@ -124,8 +124,13 @@ Cada una se mide en tres cosas que se rompen por separado:
       independiente, sin cuenta, sin clave y sin tarjeta. Bueno para lo técnico
       y académico
 - [x] **Noticias de hoy** — `web_noticias` por RSS, gratis y al día
-- [ ] Mejor búsqueda comercial/general: haría falta un proveedor con cuenta
-      (Tavily es gratis y sin tarjeta, pero pide crear cuenta)
+- [x] **Saber cuántas puertas tiene** — `web_fuentes` le dice sus fuentes y para
+      qué sirve cada una, y `web_buscar` acepta `fuente` para probar otra cuando
+      en una no encuentra. Antes la cadena paraba en la primera que devolviera
+      algo, aunque no viniera a cuento
+- [x] **Seis fuentes sin cuenta ni tarjeta** — marginalia, wikipedia (ES→EN),
+      Stack Overflow, GitHub, arXiv, PyPI
+- [ ] Tavily de opción: gratis y sin tarjeta, pero pide crear cuenta
 
 ### Presencia — la diferencia entre una herramienta y alguien
 
