@@ -125,6 +125,7 @@ Se actualiza corriendo la batería, no a mano.
 | 2026-08-28 | qwen3.6-35b-a3b | 5/10 | 4/10 | 5/10 | Primera medición. 5 fallos por la misma causa: el prompt pedía el contrato JSON *además* de dar function calling nativo, y el modelo escribía el JSON en vez de invocar |
 | 2026-08-29 | qwen3.6-35b-a3b | 8/10 | 8/10 | 7/10 | Tras quitar el contrato JSON del prompt nativo. Los 2 que faltan son `WinError 10054` por reiniciar el servidor a mitad de la corrida, no fallos reales: de las 8 que llegaron a correr, 8 invocaron y 8 ejecutaron |
 | 2026-09-01 | qwen3-coder:30b (Ollama) | 14/15 | 12/15 | 12/15 | Batería ampliada a 15 pruebas (biblioteca y tablero incluidos). Los 3 fallos: `buscar` y `buscar en la biblioteca` ejecutan bien pero devuelven la respuesta VACÍA; `saber NO usar tools` contesta con su propio razonamiento en vez del resultado. 485s en total |
+| 2026-09-01 (2ª) | qwen3-coder:30b (Ollama) | 14/15 | 12/15 | **15/15** | Tras arreglar el remate: la redacción final ya no exige que exista una respuesta previa, y el contrato separa `respuesta` (lo que lee Alfa) de `thinking` (su cabeza). INVOCÓ y EJECUTÓ se quedan igual y es lo correcto: no invocar en *saber NO usar tools*, y fallar la herramienta en *archivo inexistente* y *sandbox*, es lo que se espera. 480s |
 
 ---
 

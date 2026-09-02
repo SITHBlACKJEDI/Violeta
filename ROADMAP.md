@@ -93,6 +93,8 @@ o roto.
 - [x] Un fallo del agente ya no se disfraza de éxito
 - [x] Saludo: ya no se contradice ni enseña sus logs internos
 - [x] Una categoría de memoria inventada ya no pierde el dato (va a `facts`)
+- [x] Batería de agente, 2ª vuelta: **14/15 · 12/15 · 15/15** — CONTÓ perfecto
+- [x] Usar el agente ya no le cambia el modelo al chat por la espalda
 
 ### Roto o sospechoso — hay que mirarlo
 - [ ] **El badge del modelo de agente mintió una vez** (dijo `omnicoder` con
@@ -126,9 +128,12 @@ Ordenado por dependencia, no por ganas. Cada fase se apoya en la anterior.
 - [x] Arreglar el saludo
 - [x] Validar categorías de memoria
 - [x] Correr las dos baterías y anotar el marcador
-- [ ] **La respuesta final vuelve vacía tras ejecutar** (2 de 15 en la batería)
-- [ ] **Cuando no hay pasos, contesta con su razonamiento** en vez del resultado
-- [ ] Averiguar de dónde salió un badge de agente con el modelo equivocado
+- [x] La respuesta final ya no vuelve vacía tras ejecutar
+- [x] Sin pasos, contesta en vez de enseñar su razonamiento (contrato con campo
+      `respuesta`, separado de `thinking`)
+- [x] El badge del agente: era peor de lo que parecía — `router.select()` le
+      cambiaba el `.model` al backend compartido, así que tras usar el agente
+      **el chat seguía hablando con el modelo del agente**
 - [ ] Bitácora de errores: cuando algo falle, que quede registrado con su causa
 
 ### Fase 2 — Los sentidos (lo que más cambia el día a día)
@@ -188,7 +193,7 @@ Medido el 01/09 en la máquina de Alfa (32 GB RAM, 8 GB VRAM):
 | modelo | tamaño | dónde corre | chat | agente |
 |---|---|---|---|---|
 | qwen3.5:9b | 5,5 GB | **100% GPU** | **7/7** | sin medir |
-| qwen3-coder:30b | 19 GB | 67% CPU / 33% GPU | 7/7 | **14/15 · 12/15 · 12/15** |
+| qwen3-coder:30b | 19 GB | 67% CPU / 33% GPU | 7/7 | **14/15 · 12/15 · 15/15** |
 | dolphin-llama3 | 4,7 GB | GPU | 4/7 | no |
 | granite4:micro | 2,1 GB | GPU | 3/7 | no |
 | omnicoder-9b | 5,7 GB | GPU | se atasca | 8/10 (agosto) |

@@ -115,5 +115,39 @@ class TestNoEnseñaSuRazonamiento(unittest.TestCase):
         self.assertTrue((r.get("final_answer") or "").strip())
 
 
+class TestNoEnseñaElContratoEnCrudo(unittest.TestCase):
+    """En la batería del 2026-09-01, a "en qué directorio trabajas" contestó
+    `{"thinking": "El usuario me preguntó en qué directorio est...`.
+
+    El remate se pide en modo conversacional, pero el modelo viene de dar
+    varias vueltas devolviendo JSON y a veces sigue en ese molde. Enseñarle a
+    Alfa el contrato en crudo es tan malo como enseñarle el razonamiento.
+    """
+
+    def _respuesta(self, cierre):
+        return run_agent_loop(
+            instruction="en que directorio trabajas?",
+            router=RouterFalso(['{"thinking":"pienso","plan":"","steps":[]}', cierre]),
+            cwd="C:/AI/ESCARLATIA", max_steps=2, auto_confirm=True).get("final_answer") or ""
+
+    def test_si_el_remate_vuelve_en_json_se_saca_la_respuesta(self):
+        texto = self._respuesta(
+            '{"thinking":"me pregunta el directorio","respuesta":'
+            '"Trabajo en C:/AI/ESCARLATIA.","steps":[]}')
+
+        self.assertEqual(texto, "Trabajo en C:/AI/ESCARLATIA.")
+
+    def test_si_el_json_solo_trae_thinking_se_usa_eso_antes_que_el_crudo(self):
+        texto = self._respuesta('{"thinking":"Trabajo en C:/AI/ESCARLATIA","steps":[]}')
+
+        self.assertNotIn("thinking", texto)
+        self.assertIn("ESCARLATIA", texto)
+
+    def test_una_respuesta_normal_no_se_toca(self):
+        texto = self._respuesta("Trabajo en C:/AI/ESCARLATIA, tu proyecto.")
+
+        self.assertEqual(texto, "Trabajo en C:/AI/ESCARLATIA, tu proyecto.")
+
+
 if __name__ == "__main__":
     unittest.main()

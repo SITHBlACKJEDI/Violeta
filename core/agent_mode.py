@@ -172,6 +172,34 @@ AGENT_TOOLS = [
 ]
 
 
+def desenvolver_respuesta(texto: str) -> str:
+    """Saca la respuesta si el modelo contesto el remate en JSON del contrato.
+
+    El remate se pide en modo conversacional, pero el modelo viene de dar
+    varias vueltas devolviendo JSON y a veces sigue en ese molde. El 2026-09-01
+    a "en que directorio trabajas" le llego a Alfa
+    `{"thinking": "El usuario me pregunto en que directorio est...`.
+
+    Se prefiere `respuesta`, luego `plan`, luego `thinking`. Si no parsea o no
+    hay nada util, se devuelve tal cual: mejor un JSON feo que una burbuja
+    vacia.
+    """
+    limpio = (texto or "").strip()
+    if not (limpio.startswith("{") and limpio.endswith("}")):
+        return texto
+    try:
+        obj = json.loads(limpio)
+    except Exception:
+        return texto
+    if not isinstance(obj, dict):
+        return texto
+    for campo in ("respuesta", "plan", "thinking"):
+        valor = str(obj.get(campo) or "").strip()
+        if valor:
+            return valor
+    return texto
+
+
 def build_agent_system(tools_block: str, memory_context: str = "",
                        agent_memory_text: str = "", native_tools: bool = False) -> str:
     """Prompt de sistema del modo agente.
@@ -818,13 +846,13 @@ def run_agent_loop(
                     trozos = []   # el backend decía saber transmitir y no supo
 
             if trozos:
-                final_answer = "".join(trozos)
+                final_answer = desenvolver_respuesta("".join(trozos))
             else:
                 # Sin streaming, o el streaming no dio nada: una respuesta a
                 # medias es peor que una respuesta entera que llega de golpe.
                 cierre = router.generate(prompt_cierre, "", 0.7, grammar=None)
                 if cierre.get("success") and cierre.get("content"):
-                    final_answer = cierre["content"]
+                    final_answer = desenvolver_respuesta(cierre["content"])
         except Exception:
             pass  # Si falla, se queda con el final_answer original
 
