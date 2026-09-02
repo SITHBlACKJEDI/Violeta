@@ -344,7 +344,13 @@ function addMessage(role, content, animate = true) {
     if (!animate) div.style.animation = 'none';
     const contentDiv = document.createElement('div');
     contentDiv.className = 'message-content';
-    contentDiv.textContent = content;
+    // Lo que escribe Violeta se compone; lo que escribe Alfa va tal cual.
+    // Un mensaje suyo con asteriscos es un mensaje con asteriscos, no negrita.
+    if (role === 'assistant' && typeof MD !== 'undefined') {
+        contentDiv.innerHTML = MD.render(content);
+    } else {
+        contentDiv.textContent = content;
+    }
     div.appendChild(contentDiv);
     chatMessages.appendChild(div);
     chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -2215,7 +2221,15 @@ function cerrarBurbuja(extra, limpio) {
     // ese manda: en vivo no se puede saber que un parrafo era pensamiento
     // hasta que llega el cierre, asi que al terminar se corrige.
     const enVivo = textoChat + colaChat;
-    burbujaViva.textContent = (limpio || enVivo) + (extra || '');
+    const completo = (limpio || enVivo) + (extra || '');
+    // Mientras escribe va como TEXTO —una tabla a medias no se puede pintar—
+    // y al terminar se compone: cabeceras, tablas, codigo. El markdown se
+    // renderiza aqui y no antes por eso.
+    if (typeof MD !== 'undefined') {
+        burbujaViva.innerHTML = MD.render(completo);
+    } else {
+        burbujaViva.textContent = completo;
+    }
     colaChat = '';
     const el = burbujaViva;
     burbujaViva = null;

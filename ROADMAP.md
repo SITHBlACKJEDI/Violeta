@@ -116,6 +116,17 @@ o roto.
 - [ ] Modo agente desde el terminal (no desde el chat) sin verificar
 - [ ] El repo sigue siendo PÚBLICO con datos personales en el historial
 
+### Formato de las respuestas
+- [x] **Markdown renderizado.** El modelo ya escribía tablas y cabeceras
+      correctas; la burbuja las pintaba con `textContent` y salían en crudo.
+      `ui/js/markdown.js`, escrito a mano y sin dependencias
+- [x] Tablas con cabecera, filas alternas y scroll propio
+- [x] Bloques de código con su lenguaje etiquetado
+- [x] Escapado antes de marcar: `<script>` y `javascript:` quedan inertes
+- [ ] Resaltado de sintaxis dentro de los bloques de código
+- [ ] Renderizar también en el terminal agéntico (hoy va en texto, que para
+      un terminal es lo correcto — revisar si conviene cambiarlo)
+
 ### Deuda conocida
 - [ ] `ui/js/app.js` pasa de 2200 líneas. Partirlo como se hizo con
       `biblioteca.js` y `tareas.js`
