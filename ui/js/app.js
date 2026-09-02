@@ -2387,3 +2387,81 @@ async function chatStream(cuerpo) {
                                                         attributeFilter: ['class'] });
     verSeparador();
 })();
+
+
+// ==========================================================================
+// EL INTERRUPTOR DE LA RAM
+// Alfa lo pidio el 2026-09-02 en mitad de una llamada: iba a cargar un modelo
+// en LM Studio y Violeta tenia 19 GB ocupados con qwen3-coder. La unica forma
+// de recuperarlos era matar el servidor, que es un martillazo -- se pierde la
+// sesion y no sabes si quedo algo colgado.
+//
+// Dormida suelta TODOS los modelos de Ollama, los suyos y los que no, y deja
+// de cargarlos. La aplicacion sigue en pie: el tablero, la biblioteca y la
+// memoria no necesitan un modelo. Lo unico que no puede es pensar, y lo dice.
+// ==========================================================================
+(function interruptorDeRam() {
+    const boton = document.getElementById('btn-reposo');
+    const texto = document.getElementById('reposo-texto');
+    const nota = document.getElementById('reposo-nota');
+    const app = document.querySelector('.app');
+    if (!boton) return;
+
+    function pintar(e) {
+        const durmiendo = !!e.dormida;
+        boton.setAttribute('aria-pressed', durmiendo ? 'true' : 'false');
+        texto.textContent = durmiendo ? 'Despertar' : 'Liberar RAM';
+        boton.title = durmiendo
+            ? 'Violeta esta dormida: no cargara ningun modelo hasta que la despiertes'
+            : 'Suelta los modelos y libera la RAM y la GPU';
+        app?.classList.toggle('dormida', durmiendo);
+
+        const estado = document.getElementById('avatar-estado');
+        if (estado) estado.textContent = durmiendo ? 'DORMIDA' : 'EN REPOSO';
+
+        // El numero es lo que Alfa mira cuando esta a punto de cargar otro
+        // modelo. "Dormida" a secas no le dice si le cabe.
+        const trozos = [];
+        if (durmiendo) trozos.push('No cargara ningun modelo');
+        if (e.libre_gb != null) trozos.push(`${e.libre_gb} GB libres de ${e.total_gb}`);
+        if (!durmiendo && e.modelos?.length) {
+            trozos.push(e.modelos.map(m => `${m.nombre} (${m.gb} GB)`).join(', '));
+        }
+        nota.textContent = trozos.join(' · ');
+        nota.hidden = !trozos.length;
+    }
+
+    async function mirar() {
+        try { pintar(await (await fetch('/api/reposo')).json()); } catch (e) {}
+    }
+
+    boton.addEventListener('click', async function () {
+        boton.disabled = true;
+        const iba = boton.getAttribute('aria-pressed') === 'true';
+        texto.textContent = iba ? 'Despertando…' : 'Soltando…';
+        try {
+            const r = await fetch('/api/reposo', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dormir: !iba }),
+            });
+            const e = await r.json();
+            pintar(e);
+            if (e.dormida && e.soltados?.length) {
+                nota.textContent = `Solte ${e.soltados.join(', ')} · `
+                    + `${e.libre_gb} GB libres de ${e.total_gb}`;
+                nota.hidden = false;
+            }
+        } catch (err) {
+            nota.textContent = 'No pude hablar con el servidor.';
+            nota.hidden = false;
+        } finally {
+            boton.disabled = false;
+        }
+    });
+
+    mirar();
+    // Cada medio minuto: si Alfa carga algo por fuera, el numero de GB libres
+    // que ve aqui tiene que ser el de verdad y no el de hace diez minutos.
+    setInterval(mirar, 30000);
+})();

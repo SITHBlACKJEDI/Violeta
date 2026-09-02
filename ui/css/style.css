@@ -656,6 +656,67 @@ body {
     50% { opacity: 0.5; box-shadow: 0 0 10px var(--accent-green); }
 }
 
+/* EL INTERRUPTOR DE LA RAM.
+   Despierta es discreto: no hay que invitar a pulsarlo. Dormida es imposible
+   de no ver, porque una Violeta dormida que parece despierta es peor que no
+   tener boton: Alfa escribe, no pasa nada, y no sabe por que. */
+.btn-reposo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: calc(100% - 32px);
+    margin: 10px 16px 0;
+    padding: 7px 10px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.btn-reposo:hover {
+    border-color: var(--accent-secondary);
+    color: var(--accent-secondary);
+}
+
+.btn-reposo .ico-despertar { display: none; }
+
+.btn-reposo[aria-pressed="true"] {
+    background: rgba(255, 176, 0, 0.12);
+    border-color: #ffb000;
+    color: #ffb000;
+}
+
+.btn-reposo[aria-pressed="true"] .ico-dormir { display: none; }
+.btn-reposo[aria-pressed="true"] .ico-despertar { display: block; }
+
+.btn-reposo[disabled] { opacity: 0.5; cursor: wait; }
+
+.reposo-nota {
+    margin: 6px 16px 0;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    line-height: 1.5;
+    color: var(--text-dim);
+    text-align: center;
+}
+
+/* Dormida, el avatar deja de latir: el punto verde parpadeando junto a una
+   Violeta que no puede contestar es una mentira pequeña pero constante. */
+.app.dormida .pulse-dot {
+    background: #ffb000;
+    animation: none;
+    box-shadow: 0 0 6px #ffb000;
+}
+
+.app.dormida .avatar-container { opacity: 0.45; filter: grayscale(0.7); }
+
 .memory-section {
     flex: 1;
     padding: 16px;

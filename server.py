@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -205,8 +205,36 @@ async def greeting():
     return agent.get_greeting()
 
 
+@app.get("/api/reposo")
+async def reposo_estado():
+    """Si esta dormida, desde cuando, y que hay cargado en memoria."""
+    from core.reposo import estado
+    return estado()
+
+
+@app.post("/api/reposo")
+async def reposo_cambiar(req: dict = Body(default={})):
+    """El interruptor. `{"dormir": true}` suelta la RAM; `false` la devuelve.
+
+    Sin `dormir`, alterna: es lo que hace el boton de la interfaz.
+    """
+    from core.reposo import dormir, despertar, dormida
+    quiere = req.get("dormir")
+    if quiere is None:
+        quiere = not dormida()
+    return dormir(req.get("motivo", "")) if quiere else despertar()
+
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
+    # Dormida: no se carga ningun modelo. Descargarlos y no bloquear aqui
+    # seria inutil, porque la siguiente frase que escriba Alfa volveria a
+    # subir los 19 GB y le reventaria el experimento sin avisar.
+    from core.reposo import dormida as _dormida, AVISO as _AVISO
+    if _dormida():
+        return {"success": True, "response": _AVISO, "reposo": True,
+                "backend_used": "reposo", "model_used": "ninguno"}
+
     # Si el frontend envía backend o modelo, sincronizamos SIEMPRE.
     # Si no envía nada, mantenemos el activo (no rompemos flujos sin selector).
     target_backend = req.backend
@@ -927,6 +955,18 @@ async def agent_run(req: AgentRunRequest):
     """
     from core.agent_mode import run_agent_loop
 
+    # Dormida: no se carga ningun modelo. Descargarlos y no bloquear aqui
+    # seria inutil, porque la siguiente frase que escriba Alfa volveria a
+    # subir los 19 GB y le reventaria el experimento sin avisar.
+    from core.reposo import dormida as _dormida, AVISO as _AVISO
+    if _dormida():
+        async def _dormida_sse():
+            import json as _j
+            yield "data: " + _j.dumps({"tipo": "fin", "respuesta": _AVISO,
+                                       "reposo": True, "pasos": 0},
+                                      ensure_ascii=False) + chr(10) + chr(10)
+        return StreamingResponse(_dormida_sse(), media_type="text/event-stream")
+
     state = load_agent_state()
     cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
 
@@ -993,6 +1033,19 @@ async def chat_stream(req: ChatRequest):
     El loop es sincrono, asi que corre en un hilo y empuja a una cola que drena
     el generador. Mismo patron que /api/agent/stream.
     """
+    # Dormida: no se carga ningun modelo. Descargarlos y no bloquear aqui
+    # seria inutil, porque la siguiente frase que escriba Alfa volveria a
+    # subir los 19 GB y le reventaria el experimento sin avisar.
+    from core.reposo import dormida as _dormida, AVISO as _AVISO
+    if _dormida():
+        async def _dormida_sse():
+            import json as _j
+            yield "data: " + _j.dumps({"tipo": "texto", "fragmento": _AVISO},
+                                      ensure_ascii=False) + chr(10) + chr(10)
+            yield "data: " + _j.dumps({"tipo": "fin", "reposo": True},
+                                      ensure_ascii=False) + chr(10) + chr(10)
+        return StreamingResponse(_dormida_sse(), media_type="text/event-stream")
+
     if req.backend or req.model:
         destino_backend = req.backend or next(
             (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
@@ -1217,6 +1270,19 @@ async def agent_stream(req: AgentRunRequest):
              · redactando · fin · error
     """
     from core.agent_mode import run_agent_loop
+
+    # Dormida: ni una carga de modelo. Este guardia se me colo antes en
+    # /api/agent/run en vez de aqui, y el modo agente cargo 7,1 GB con Violeta
+    # supuestamente dormida, en mitad del experimento de Alfa. Descargar sin
+    # bloquear no sirve de nada: la siguiente peticion lo vuelve a subir.
+    from core.reposo import dormida as _dormida, AVISO as _AVISO
+    if _dormida():
+        async def _dormida_sse():
+            import json as _j
+            yield "data: " + _j.dumps({"tipo": "fin", "respuesta": _AVISO,
+                                       "reposo": True, "pasos": 0},
+                                      ensure_ascii=False) + chr(10) + chr(10)
+        return StreamingResponse(_dormida_sse(), media_type="text/event-stream")
 
     state = load_agent_state()
     cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")

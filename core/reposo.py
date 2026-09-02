@@ -1,0 +1,161 @@
+"""Que Violeta suelte la RAM cuando Alfa la necesita, sin cerrarla.
+
+Alfa lo pidió el 2026-09-02, en mitad de una llamada con un compañero: iba a
+cargar un modelo en LM Studio y Violeta tenía 19 GB ocupados con qwen3-coder.
+Hasta ahora la única forma de recuperar esa memoria era matar el servidor, y
+eso es un martillazo: se pierde la sesión, hay que volver a arrancar, y no hay
+manera de saber si quedó algo colgado.
+
+REPOSO es la forma civilizada. Un interruptor:
+
+    DORMIDA    suelta todos los modelos de Ollama —los suyos y los que no— y
+               no vuelve a cargar ninguno. La aplicación sigue en pie: el
+               tablero, la biblioteca y la memoria funcionan igual, porque
+               nada de eso necesita un modelo. Lo único que no puede es
+               pensar, y lo dice.
+
+    DESPIERTA  normal.
+
+DOS DECISIONES QUE IMPORTAN:
+
+Suelta TODOS los modelos, no solo el suyo. Alfa dijo "no importa el modelo que
+esté cargado": si prueba tres en una tarde, no tiene por qué acordarse de cuál
+dejó puesto.
+
+Y dormida BLOQUEA de verdad. No basta con descargar: la siguiente petición
+volvería a cargar los 19 GB en cuanto alguien escriba algo, y Alfa se
+encontraría el experimento reventado sin saber por qué. Mientras duerme, quien
+pida un modelo se lleva un mensaje, no una carga de memoria.
+
+El estado va a disco: si el servidor se reinicia mientras Alfa experimenta,
+Violeta tiene que seguir dormida.
+"""
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import requests
+
+_POR_DEFECTO = Path(__file__).parent.parent / "data" / "reposo.json"
+OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+ESPERA = 15
+
+
+def _ruta() -> Path:
+    base = os.environ.get("VIOLETA_DATA_DIR")
+    return Path(base) / "reposo.json" if base else _POR_DEFECTO
+
+
+def memoria() -> dict:
+    """RAM libre y total, en GB. Para poder enseñar cuánto se liberó."""
+    try:
+        if sys.platform == "win32":
+            class _Mem(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong),
+                            ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong),
+                            ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong),
+                            ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong),
+                            ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            m = _Mem()
+            m.dwLength = ctypes.sizeof(_Mem)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return {"libre_gb": round(m.ullAvailPhys / 2**30, 1),
+                    "total_gb": round(m.ullTotalPhys / 2**30, 1)}
+        # En Linux/Mac: os.sysconf, que también es estándar.
+        libre = os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        total = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+        return {"libre_gb": round(libre / 2**30, 1),
+                "total_gb": round(total / 2**30, 1)}
+    except Exception:
+        return {"libre_gb": None, "total_gb": None}
+
+
+def cargados() -> list[dict]:
+    """Los modelos que Ollama tiene en memoria AHORA MISMO."""
+    try:
+        r = requests.get(f"{OLLAMA}/api/ps", timeout=ESPERA)
+        return [{"nombre": m.get("name") or m.get("model"),
+                 "gb": round((m.get("size") or 0) / 2**30, 1)}
+                for m in (r.json().get("models") or [])]
+    except Exception:
+        return []
+
+
+def _soltar(nombre: str) -> bool:
+    """Descarga un modelo. `keep_alive: 0` es como se le dice a Ollama
+    'sueltalo ya' — no hay endpoint de descarga, se pide con la petición."""
+    try:
+        r = requests.post(f"{OLLAMA}/api/generate",
+                          json={"model": nombre, "prompt": "", "keep_alive": 0},
+                          timeout=ESPERA)
+        return r.status_code < 500
+    except Exception:
+        return False
+
+
+def estado() -> dict:
+    try:
+        d = json.loads(_ruta().read_text(encoding="utf-8"))
+    except Exception:
+        d = {}
+    return {"dormida": bool(d.get("dormida")),
+            "desde": d.get("desde", ""),
+            "motivo": d.get("motivo", ""),
+            "modelos": cargados(),
+            **memoria()}
+
+
+def dormida() -> bool:
+    """Lo consultan el chat y el agente antes de pedirle nada al modelo."""
+    try:
+        return bool(json.loads(_ruta().read_text(encoding="utf-8")).get("dormida"))
+    except Exception:
+        return False
+
+
+def _guardar(d: dict) -> None:
+    ruta = _ruta()
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def dormir(motivo: str = "") -> dict:
+    """Suelta todos los modelos y deja de cargar hasta nueva orden."""
+    antes = memoria()
+    tenia = cargados()
+    soltados = [m["nombre"] for m in tenia if _soltar(m["nombre"])]
+    _guardar({"dormida": True, "desde": datetime.now().isoformat(),
+              "motivo": motivo})
+
+    # La memoria no se devuelve al instante: Ollama tarda un momento en soltar.
+    # Se mira después de pedirlo, no antes, o el número que sale es mentira.
+    import time
+    time.sleep(1.5)
+    despues = memoria()
+    liberado = None
+    if antes["libre_gb"] is not None and despues["libre_gb"] is not None:
+        liberado = round(despues["libre_gb"] - antes["libre_gb"], 1)
+    return {"success": True, "dormida": True,
+            "soltados": soltados,
+            "gb_liberados": liberado,
+            "siguen_cargados": [m["nombre"] for m in cargados()],
+            **despues}
+
+
+def despertar() -> dict:
+    _guardar({"dormida": False, "desde": datetime.now().isoformat()})
+    return {"success": True, "dormida": False, **memoria(),
+            "modelos": cargados()}
+
+
+AVISO = ("Estoy en reposo: he soltado los modelos para dejarte libre la RAM y "
+         "la GPU. Dale al botón de reposo cuando quieras que vuelva.")
