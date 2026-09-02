@@ -77,6 +77,21 @@ archivo inexistente · saber NO usar tools · respetar el sandbox.
 
 ---
 
+## 2.b Batería completa: las diez pruebas de un vistazo
+
+```bash
+python tests/bateria_completa.py
+```
+
+Recorre chat y agente de punta a punta contra el servidor real, aprobando las
+confirmaciones que pida. Mide tres cosas que se rompen por separado:
+**FUNCIONA** (comprobado contra el disco y la API, no contra lo que dice),
+**LIMPIO** (sin JSON crudo, razonamiento ni marcas del contrato) y **segundos**.
+
+Resultado del 2026-09-02: **10/10 funciona · 10/10 limpio · 20s de media.**
+
+---
+
 ## 3. Checklist: qué hay que REVISAR de lo que ya existe
 
 Estado a 01/09/2026. `[x]` = verificado hoy ejecutándolo. `[ ]` = sin verificar
@@ -126,6 +141,15 @@ o roto.
 - [ ] Resaltado de sintaxis dentro de los bloques de código
 - [ ] Renderizar también en el terminal agéntico (hoy va en texto, que para
       un terminal es lo correcto — revisar si conviene cambiarlo)
+
+### El terminal
+- [x] **Se arrastra.** Era una franja fija de 380px; ahora hay separador, y
+      tres medidas de siempre (tercio, mitad, completa) para no apuntar con el
+      ratón. La altura se recuerda entre arranques
+- [x] Cabecera sin emoji, con los mismos iconos SVG que el resto
+- [x] La bienvenida ya no es un marco de guiones que se rompía al estrechar
+- [ ] Resaltado de sintaxis en la salida del terminal
+- [ ] Historial de comandos persistente entre sesiones
 
 ### Deuda conocida
 - [ ] `ui/js/app.js` pasa de 2200 líneas. Partirlo como se hizo con

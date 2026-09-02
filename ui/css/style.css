@@ -2435,3 +2435,83 @@ body::after {
 .message-content a:hover { border-bottom-color: #22D3EE }
 .message-content strong { color: #fff; font-weight: 700 }
 .message-content del { color: var(--text-dim) }
+
+/* ==========================================================================
+   EL TERMINAL: SE ARRASTRA, NO ES UNA FRANJA FIJA
+   Eran 380px inamovibles. Alfa: "que yo pueda ampliar la ventana del terminal".
+   Se arrastra el separador, y para no tener que apuntar con el raton hay tres
+   medidas de siempre: un tercio, mitad y mitad, y pantalla completa.
+   ========================================================================== */
+.cli-separador {
+    display: none; height: 6px; flex: none; cursor: row-resize;
+    background: var(--bg-deep); border-top: 1px solid var(--border);
+    position: relative;
+}
+.cli-panel.open ~ .cli-separador, .cli-separador.visible { display: block }
+/* El agarradero: sin algo que se vea, nadie sabe que eso se arrastra */
+.cli-separador::after {
+    content: ""; position: absolute; left: 50%; top: 2px;
+    transform: translateX(-50%); width: 46px; height: 2px;
+    background: var(--border); border-radius: 2px; transition: .14s;
+}
+.cli-separador:hover::after, .cli-separador.arrastrando::after {
+    background: #22D3EE; width: 70px;
+}
+.cli-separador:focus-visible { outline: 2px solid #22D3EE; outline-offset: -2px }
+
+.cli-panel { height: 380px; min-height: 120px }
+
+/* Cabecera: fuera los emoji. Cada sistema los dibuja distinto y no comparten
+   trazo con el resto de iconos, que es lo que delata un prototipo. */
+.cli-header { gap: 8px }
+.cli-ico { width: 15px; height: 15px; color: #22D3EE; flex: none }
+.cli-title {
+    font-family: var(--font-marca); letter-spacing: .16em; font-size: 11.5px;
+    color: var(--text-primary); flex: none;
+}
+.cli-select-project {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--bg-deep); border: 1px solid var(--border);
+    border-radius: 7px; padding: 4px 9px; cursor: pointer;
+    color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px;
+    max-width: 320px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.cli-select-project:hover { border-color: #22D3EE; color: var(--text-primary) }
+.cli-select-project svg { width: 13px; height: 13px; flex: none }
+
+.cli-medidas { display: flex; gap: 2px; margin-left: auto; flex: none }
+.cli-medidas button {
+    width: 26px; height: 24px; display: grid; place-items: center; padding: 0;
+    background: transparent; border: 1px solid transparent; border-radius: 6px;
+    color: var(--text-dim); cursor: pointer; transition: .14s;
+}
+.cli-medidas button svg { width: 14px; height: 14px }
+.cli-medidas button:hover { color: #22D3EE; border-color: rgba(34,211,238,.4) }
+.cli-medidas button.activa { color: #22D3EE; background: rgba(34,211,238,.12) }
+
+.cli-clear, .cli-close {
+    width: 26px; height: 24px; display: grid; place-items: center; padding: 0;
+    background: transparent; border: 1px solid transparent; border-radius: 6px;
+    color: var(--text-dim); cursor: pointer; flex: none; transition: .14s;
+}
+.cli-clear svg, .cli-close svg { width: 14px; height: 14px }
+.cli-clear:hover { color: #22D3EE; border-color: rgba(34,211,238,.4) }
+.cli-close:hover { color: #F43F5E; border-color: rgba(244,63,94,.4) }
+
+/* Bienvenida sin marco de guiones: se rompia en cuanto el panel era estrecho */
+.cli-bienvenida {
+    border: 1px solid var(--border); border-left: 2px solid #22D3EE;
+    border-radius: 0 8px 8px 0; padding: 10px 14px; margin-bottom: 10px;
+    background: rgba(34,211,238,.04); color: var(--text-secondary);
+    font-size: 12px; line-height: 1.5;
+}
+.cli-bienvenida-titulo {
+    font-family: var(--font-marca); letter-spacing: .14em; font-size: 11.5px;
+    color: #22D3EE; margin-bottom: 5px;
+}
+.cli-bienvenida-sandbox {
+    margin-top: 6px; font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--text-dim);
+}
+/* El CLI conserva los espacios (es un terminal), pero la bienvenida es prosa */
+.cli-bienvenida, .cli-bienvenida div { white-space: normal }

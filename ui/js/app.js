@@ -1360,7 +1360,7 @@ async function selectProject() {
         const bar = document.createElement('div');
         bar.className = 'cli-confirm-bar';
         bar.innerHTML = `
-            <span class="cli-warn">📂 ¿Desde qué proyecto lanzamos el agente?</span>
+            <span class="cli-warn">¿Desde qué proyecto lanzamos el agente?</span>
         `;
         const list = document.createElement('div');
         list.className = 'cli-project-list';
@@ -1475,7 +1475,9 @@ function copyToClipboard(text) {
 }
 
 function updateAgentCwdDisplay() {
-    cliCwdEl.textContent = '📂 ' + agentCwd.replace(/\//g, '\\');
+    // Sin el emoji de carpeta: el icono ya va en SVG dentro del boton, y los
+    // emoji no comparten trazo con el resto: es lo que delata un prototipo.
+    cliCwdEl.textContent = agentCwd.replace(/\//g, '\\');
     cliPromptEl.textContent = `Violeta@${agentCwd.split('/').pop() || 'agent'}`;
 }
 
@@ -2293,4 +2295,95 @@ async function chatStream(cuerpo) {
         boton.setAttribute('aria-expanded', String(abierto));
         if (abierto) document.getElementById('memory-key')?.focus();
     });
+})();
+
+// ==========================================================================
+// EL TERMINAL SE ARRASTRA
+// Era una franja fija de 380px. Alfa lo dijo claro: "que yo pueda ampliar la
+// ventana del terminal". Se arrastra el separador, y ademas hay tres medidas
+// de siempre para no tener que apuntar con el raton cada vez.
+//
+// La altura se recuerda: repartir la pantalla es una decision, y una decision
+// que hay que repetir en cada arranque acaba siendo una molestia.
+// ==========================================================================
+(function repartirPantalla() {
+    const sep = document.getElementById('cli-separador');
+    const panel = document.getElementById('cli-panel');
+    const centro = panel?.parentElement;
+    if (!sep || !panel || !centro) return;
+
+    const MINIMO = 120;
+    const guardar = (px) => { try { localStorage.setItem('violeta.cli.alto', px); } catch (e) {} };
+    // `main` devolvia 0 en getBoundingClientRect —es hijo flex sin altura
+    // propia— y todo se quedaba clavado en el minimo. La ventana no miente.
+    const disponible = () => {
+        const alto = centro.getBoundingClientRect().height;
+        return alto > 200 ? alto : window.innerHeight - 60;
+    };
+
+    function poner(px, recordar = true) {
+        // Al chat siempre le quedan 140px: un terminal a pantalla completa que
+        // tapa la conversacion entera no deja ver de que se estaba hablando.
+        const alto = Math.max(MINIMO, Math.min(disponible() - 140, px));
+        panel.style.height = alto + 'px';
+        if (recordar) guardar(alto);
+        marcar(alto);
+    }
+
+    function marcar(alto) {
+        const h = disponible();
+        const cerca = (a, b) => Math.abs(a - b) < 40;
+        const medidas = {
+            'cli-tercio': h / 3, 'cli-mitad': h / 2, 'cli-todo': h - 140,
+        };
+        for (const [id, valor] of Object.entries(medidas)) {
+            document.getElementById(id)?.classList.toggle('activa', cerca(alto, valor));
+        }
+    }
+
+    let arrastrando = false;
+    sep.addEventListener('mousedown', function (e) {
+        arrastrando = true;
+        sep.classList.add('arrastrando');
+        document.body.style.cursor = 'row-resize';
+        document.body.style.userSelect = 'none';
+        e.preventDefault();
+    });
+    document.addEventListener('mousemove', function (e) {
+        if (!arrastrando) return;
+        // Se mide desde ABAJO: el raton marca donde empieza el terminal.
+        poner(centro.getBoundingClientRect().bottom - e.clientY, false);
+    });
+    document.addEventListener('mouseup', function () {
+        if (!arrastrando) return;
+        arrastrando = false;
+        sep.classList.remove('arrastrando');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        guardar(panel.getBoundingClientRect().height);
+    });
+
+    // Con el teclado tambien: las flechas mueven el separador de 40 en 40.
+    sep.addEventListener('keydown', function (e) {
+        const alto = panel.getBoundingClientRect().height;
+        if (e.key === 'ArrowUp') { poner(alto + 40); e.preventDefault(); }
+        if (e.key === 'ArrowDown') { poner(alto - 40); e.preventDefault(); }
+    });
+
+    document.getElementById('cli-tercio')?.addEventListener('click', () => poner(disponible() / 3));
+    document.getElementById('cli-mitad')?.addEventListener('click', () => poner(disponible() / 2));
+    document.getElementById('cli-todo')?.addEventListener('click', () => poner(disponible() - 140));
+
+    // Lo que dejo puesto la ultima vez.
+    try {
+        const guardado = parseInt(localStorage.getItem('violeta.cli.alto'), 10);
+        if (guardado > 0) panel.style.height = guardado + 'px';
+    } catch (e) {}
+
+    // El separador solo se ve con el terminal abierto: si no, es una franja
+    // gris que no hace nada.
+    const verSeparador = () => sep.classList.toggle('visible', panel.classList.contains('open'));
+    new MutationObserver(verSeparador).observe(panel, { attributes: true,
+                                                        attributeFilter: ['class'] });
+    verSeparador();
 })();
