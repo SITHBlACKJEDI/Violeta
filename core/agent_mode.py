@@ -289,21 +289,48 @@ AGENT_TOOLS = [
 ]
 
 
+def _registro_buscar(nombre: str):
+    """La herramienta del registro nuevo, o None si aún vive en las cadenas.
+
+    Es el puente de la migración (REINGENIERIA.md §1): lo que ya está en
+    `core/herramientas/` se despacha por ahí; lo que no, sigue por los `elif`
+    de siempre. Cuando el registro tenga las 22, las cadenas se borran.
+    """
+    try:
+        from . import herramientas as _reg
+        from .herramientas import propias  # noqa: F401  (registra al importar)
+        return _reg.buscar(nombre)
+    except Exception:
+        return None
+
+
 def herramientas_todas() -> list[dict]:
     """Las suyas más las que le prestan los servidores MCP.
 
-    Las de arriba son fijas y las escribí yo. Las de MCP dependen de lo que
-    haya enchufado en data/mcp.json y de si esos servidores están vivos, así
-    que la lista se arma cada vez y no puede ser una constante.
+    Las suyas salen de dos sitios mientras dura la migración: el registro
+    nuevo manda sobre `AGENT_TOOLS` para las que ya están movidas, y el orden
+    se conserva para que el prompt que lee el modelo no cambie de sitio las
+    herramientas de un día para otro.
 
-    Si MCP falla entero, se devuelven las suyas: quedarse sin las prestadas es
-    una lástima, quedarse sin las propias es quedarse sin Violeta.
+    Las de MCP dependen de lo que haya enchufado en data/mcp.json y de si esos
+    servidores están vivos, así que la lista se arma cada vez y no puede ser
+    una constante. Si MCP falla entero, se devuelven las suyas: quedarse sin
+    las prestadas es una lástima, quedarse sin las propias es quedarse sin
+    Violeta.
     """
+    propias = list(AGENT_TOOLS)
+    try:
+        from . import herramientas as _reg
+        from .herramientas import propias as _p  # noqa: F401
+        nuevas = {d["name"]: d for d in _reg.declaraciones()}
+        propias = [nuevas.pop(t["name"], t) for t in AGENT_TOOLS] + list(nuevas.values())
+    except Exception:
+        pass
     try:
         from .mcp import herramientas as _mcp_herramientas
-        return AGENT_TOOLS + _mcp_herramientas()
+        return propias + _mcp_herramientas()
     except Exception:
-        return list(AGENT_TOOLS)
+        return propias
 
 
 def desenvolver_respuesta(texto: str) -> str:
@@ -573,7 +600,11 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
         }
 
     try:
-        if action == "fs_list":
+        h_reg = _registro_buscar(action)
+        if h_reg is not None:
+            # Ya migrada al registro: un objeto, un sitio.
+            r = h_reg.ejecutar(args, cwd)
+        elif action == "fs_list":
             r = list_dir(args.get("path", cwd), args.get("show_hidden", False))
         elif action == "fs_read":
             r = read_file(
@@ -684,6 +715,9 @@ def step_to_human(step: dict) -> str:
     """Convierte un step a descripción legible para mostrar al usuario."""
     action = step.get("action", "?")
     args = step.get("args", {}) or {}
+    h_reg = _registro_buscar(action)
+    if h_reg is not None:
+        return h_reg.para_humano(args)
     if action == "fs_list":
         return f"📂 Listar: {args.get('path', '?')}"
     if action == "fs_read":
@@ -755,6 +789,9 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
     if not result.get("success"):
         return f"[ERROR] {result.get('error') or 'error desconocido'}"
     r = result.get("result", {})
+    h_reg = _registro_buscar(action)
+    if h_reg is not None:
+        return h_reg.para_modelo(result, max_chars)
     if action == "fs_list":
         entries = r.get("entries", [])
         # La cuenta va en la PRIMERA linea. Enterrada al final el modelo
@@ -1355,6 +1392,9 @@ def result_to_human(action: str, result: dict) -> str:
     if not result.get("success"):
         return f"❌ {result.get('error', 'error')}"
     r = result.get("result", {})
+    h_reg = _registro_buscar(action)
+    if h_reg is not None:
+        return h_reg.resumen(result)
     if action == "fs_list":
         entries = r.get("entries", [])
         if not entries:

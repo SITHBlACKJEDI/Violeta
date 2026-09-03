@@ -1,129 +1,120 @@
-# STATUS — Escarlatia / Violeta
+# STATUS — Violeta
 
-_Última actualización: 2026-08-28 · ZEL (Sonnet 5, sesión remota)_
+_Última actualización: 2026-09-02 · Celestia_
 
-Esta es la **única fuente de verdad** sobre el estado del proyecto. Toda sesión
-(Jennia, Celestia, ZEL, KORIAN, o cualquier otra) la lee primero, y la
-actualiza al cerrar un bloque de trabajo — nadie crea un `CHECKPOINT_<fecha>.md`
-nuevo. El historial viejo vive en `docs/archive/` y no es fuente de verdad.
+**La única fuente de verdad sobre el estado.** Toda sesión la lee primero y la
+actualiza al cerrar. El historial vive en `docs/archive/` y no es estado.
+Índice de todos los documentos en [INDICE.md](INDICE.md).
 
 ---
 
 ## Estado actual
 
-Violeta es un agente de escritorio autoprogramable sobre Ollama/llama.cpp
-local, con memoria persistente, modo agente iterativo (estilo Claude Code) y
-un avatar procedural cyberpunk. Último tag: `v1.2.0-tests-aislados` (commit
-`7a44a9e`), con un commit sin tag encima (`257f0b2`, saneamiento de datos
-personales). 108/108 tests en verde (`python -m unittest discover -s tests`).
+Violeta es una asistente de escritorio en español sobre modelos locales, con
+memoria persistente, modo agente pausable, 22 herramientas propias más las
+que presten servidores MCP, ejecución de Python en sandbox, y una interfaz web
+con chat, terminal, tablero, biblioteca y avatar.
 
-**Funciona hoy:**
-- Chat con memoria persistente (usuarios, episodios, proyectos, preferencias,
-  hechos, skills, diario de Violeta) — `core/memory.py`
-- Modo agente iterativo pausable (`core/agent_mode.py`): planifica paso a
-  paso, pide confirmación en lo destructivo, function calling nativo si el
-  backend es llama.cpp
-- Sandbox de filesystem (`C:\AI`, `C:\DISCOPLUTON`,
-  `C:\Users\USUARIO\Documents`) y shell con whitelist, sin `shell=True`
-- 3 backends: `ollama_local` (omnicoder-9b), `ollama_cloud`
-  (deepseek-v4-flash), `llamacpp` — con fallback automático entre ellos
-- Selectores de modelo separados para chat y para agente
-- Avatar procedural wireframe cyberpunk con 5 estados, cableado a eventos
-  reales del chat/agente
+**El 2 de septiembre pasó de proyecto personal a producto**: se vende el
+**2 de diciembre de 2026** como ejecutable con licencia. Plan en
+[PLAN_PRODUCTO.md](PLAN_PRODUCTO.md).
 
-## En curso ahora mismo
+**Números medidos hoy:** 419 tests verdes · 100/100 en el examen de
+herramientas · 15.152 líneas (8.498 Python, 6.654 interfaz) · 5 dependencias
+· 20 commits hoy · último tag `v2.4.0-nucleo` · versión estática 2.20.0.
 
-_(Se borra la línea cuando se termina — así evitamos choques como el que
-ya tuvimos hoy: dos sesiones commiteando sobre los mismos archivos sin
-saberlo.)_
+**Repositorio privado desde hoy**, historial limpio de datos personales,
+`LICENSE` propietaria.
 
-- **Celestia** (código): streaming SSE en `server.py`/`core/`/`ui/` para que
-  Alfa vea los pasos del agente en vivo en vez de esperar 60-146s a ciegas.
-  Después: `/undo` con `data/code_versions/`.
-- **ZEL** (proyecto/docs): reorganización de documentación completada esta
-  sesión (ver changelog). Pendiente: terminar el walkthrough de SSH con Alfa
-  para que los repos personales (`SITHBlACKJEDI`) autentiquen sin tocar el
-  git global de la empresa (`OscarEspinosa26`).
+### Funciona hoy
 
-## Decisiones pendientes de Oscar
+- **Chat** con memoria de tres capas, personalidad, y saludo con contexto real
+- **Modo agente**: planifica → ejecuta → observa, pide permiso, emite eventos
+  por SSE, remata en conversacional. No repite pasos al reanudar (arreglado hoy:
+  112 s → 43 s)
+- **22 herramientas**: archivos (8), shell, `python_run`, web (6: buscar,
+  leer, cambio con **oro/plata/cripto**, tiempo, noticias, fuentes), biblioteca
+  (2), tareas (2), bitácora, `mcp_servidores`
+- **Cliente MCP** sin dependencias: probado con `server-filesystem` de npm.
+  Filtro `solo`/`excepto` para no ahogar al modelo
+- **Sabe qué modelo lleva** (`core/cerebro.py`), en chat y en agente, con
+  contexto y capacidades reales del servidor. Detecta cuando dos modelos no
+  caben en RAM y muda el chat al runtime que ya tiene el modelo cargado
+- **Modo reposo**: suelta todos los modelos sin cerrar la app. Candado en el
+  backend, heredado por todos
+- **Barra de escribir**: caracteres, palabras, tokens estimados con tope,
+  contexto del modelo con barra, interruptores según capacidades reales,
+  adjuntar con arrastrar y soltar
+- **Markdown** en respuestas: tablas, código, cabeceras
+- **Terminal** con tres tamaños y separador arrastrable
+- Sandbox, permisos, bitácora, versiones para deshacer, tests aislados
 
-- **Autor de commits en repos personales**: hoy figura `OscarEspinosa26
-  <oscar@example.com>` en el `.git/config` local de este repo (un placeholder
-  que dejó una sesión anterior). Falta que Oscar diga qué nombre/email quiere
-  como autor real en sus proyectos personales.
-- **Visibilidad del repo**: es público en GitHub. Ya se sacaron del índice los
-  backups de memoria con datos personales (commit `257f0b2`), pero siguen
-  presentes en commits anteriores del historial hasta que se reescriba. Celestia
-  recomendó ponerlo en privado como primer paso, antes de decidir si se
-  reescribe el historial (`git filter-repo`/BFG).
-- **Llave `id_ed25519_escarlatia`**: sin usar, parece un intento anterior de
-  llave específica solo para este repo. Se puede borrar si Oscar confirma que
-  no la necesita (una sola llave de cuenta, `id_ed25519_sithblackjedi`, alcanza
-  para todos los repos personales).
+### Modelos
 
-## Próximos pasos (priorizados)
+- **Chat:** `qwen3.5:9b` por Ollama (6,6 GB, ve imágenes, razona, herramientas)
+- **Agente:** `Qwen3.6-35B-A3B` por llama.cpp (22 GB, 26 tok/s). Detectado al
+  arrancar; cae a Ollama si llama-server no está
+- **Regla de un runtime:** con llama-server vivo, el chat también va por él.
+  Medido: 62 s → 16 s por mensaje
 
-1. Registrar la llave `id_ed25519_sithblackjedi` en la cuenta GitHub personal
-   (`SITHBlACKJEDI`) — paso manual de Oscar, luego ZEL apunta el remoto de
-   este repo (y de GALAXIA-CODE) a `git@github-sith:...`
-2. Streaming SSE del modo agente (Celestia)
-3. Partir `ui/js/app.js` (1684 líneas) en módulos ES **antes** de habilitar
-   que Violeta se edite a sí misma (Fase "autoprogramación" del `SPEC.md`) —
-   ver deuda técnica abajo
-4. `/undo` con `data/code_versions/` (Celestia)
-5. Decidir privacidad del repo + eventual reescritura de historial
+---
 
-## Bugs conocidos / deuda técnica
+## A medias ahora mismo
 
-- **`ui/js/app.js` (1684 líneas) y `ui/css/style.css` (1702 líneas) como
-  archivos únicos.** Un `fs_edit` sobre un archivo de ese tamaño tiene mucha
-  superficie para romper algo sin que se note — hay que partirlos en módulos
-  por responsabilidad (chat, terminal-agente, panel-memoria, avatar) antes de
-  que Violeta pueda autoeditarse.
-- **`SPEC.md` describe una arquitectura que la implementación real ya
-  superó** (SQLite + sqlite-vec, carpeta `models/`, router por palabras
-  clave). Ver nota al pie del propio `SPEC.md`.
-- **`requirements.txt` sin versiones fijadas** (`>=`). Razonable en desarrollo
-  activo; fijar exacto antes de empaquetar con PyInstaller.
-- **Repo público con historial que contuvo datos personales** — ver
-  "Decisiones pendientes" arriba.
+- **Contador de tokens** (ROADMAP #5): estima por caracteres, no cuenta con
+  tokenizador. El rótulo lleva `~` por eso.
+- **Adjuntar** (#6): botón, arrastre y lista funcionan. **Lo adjuntado no
+  llega al modelo todavía.**
+- **Aprobar varios pasos de una vez** (#11): no empezado.
+- **`network error` del terminal** (#3): no reproducido aún.
+- **Reingeniería**: diagnosticada y planificada en
+  [REINGENIERIA.md](REINGENIERIA.md); ningún movimiento ejecutado aún. El
+  primero (registro de herramientas) es el siguiente trabajo.
 
-## Proyecto vecino: la FORJA ÉLFICA
+---
 
-Proyecto personal de Oscar, **fuera de este repo**: `C:\AI\FORJAELFICA`
-(carta fundacional en `C:\AI\FORJAELFICA\FORJA.md`). Fusión de modelos con
-MergeKit, enjambre de agentes y, más adelante, Perseia.
+## Decisiones pendientes de Alfa
 
-Toca a Violeta en un solo punto: el experimento **E4 (Enjambre)** — añadir el rol
-_Inquisidor_ y el router del _Oráculo_ sobre `core/agent_mode.py`, sin frameworks
-externos. Es el único código de la Forja que vive aquí; el diseño y los resultados
-se anotan allá.
+Ninguna bloquea septiembre. Se necesitan en octubre:
 
-## Changelog corto
+1. **Precio y comprador.** ¿Desarrolladores? ¿Oficina que quiere privacidad?
+   Cambia interfaz, modelo por defecto y textos. Sugerencia: 30-50 € pago único.
+2. **Nombre en el producto.** ¿A tu nombre o marca nueva?
+3. **Piel primaria.** Cinco demostradas; recomendación: Nocturno para la
+   primera impresión, Neón como piel incluida.
+4. **Cuánto soporte** estás dispuesto a dar.
 
-- 2026-08-28 · Jennia (Opus 5): abierta la FORJA ÉLFICA como proyecto aparte en
-  `C:\AI\FORJAELFICA`, a partir del brainstorming de Oscar con AVA (Qwen) y
-  KORIAN. Corrección clave: `mergekit-moe` no puede fusionar familias distintas
-  (Qwen+Llama+Phi) — el "Frankenstein multi-familia" es un router de
-  orquestación, no un merge de pesos.
-- 2026-08-28 · ZEL (Sonnet 5): resuelto el enrutamiento GitHub personal/empresa
-  para siempre — llave `id_ed25519_sithblackjedi` vieja quedó inservible
-  (passphrase olvidado), se generó una nueva sin passphrase, registrada en
-  `SITHBlACKJEDI`. Regla global en `~/.gitconfig` (`insteadOf` +
-  `includeIf hasconfig:remote.*.url`) hace que cualquier repo con remoto
-  `https://github.com/SITHBlACKJEDI/...` use SSH + identidad personal
-  automáticamente, sin configurar nada por repo. `OscarEspinosa26` (global,
-  empresa) no se tocó.
+---
 
-_(Se poda a las últimas ~10 entradas cuando alguien lo nota al cerrar sesión — sin ceremonia semanal.)_
+## Deuda técnica
 
-- 2026-08-28 · ZEL (Sonnet 5): reorganización de documentación — creado este
-  `STATUS.md`, archivados 18 documentos viejos a `docs/archive/`, renombrados
-  6 tests de `test_bug_*` a nombres por comportamiento, cabecera de "esto es
-  visión, no estado" en `SPEC.md`, limpieza del token de GitHub embebido en
-  `.git/config` local.
-- 2026-08-28 · Celestia (Opus 5): aislamiento de tests de datos reales de
-  producción (`7a44a9e`), backups de memoria con datos personales sacados del
-  índice de git (`257f0b2`).
-- 2026-08-28 · avatar procedural wireframe cyberpunk integrado y cableado a
-  eventos reales (`e7ddefe`, `061ee30`).
+Medida y con plan en [REINGENIERIA.md](REINGENIERIA.md):
+
+- Una herramienta vive en **5 sitios** de `agent_mode.py`
+- `app.js` 2.467 líneas · `agent_mode.py` 1.416 · `server.py` 1.342
+- **19 endpoints** que son el mismo CRUD siete veces
+- Configuración en **6 archivos**
+- Sin compactación de contexto; verificación que lee en vez de ejecutar
+- `data/memory.backup-2026082*.json`: cuatro copias de agosto con datos
+  personales, ignoradas por git pero en disco. Borrables si Alfa confirma.
+
+---
+
+## Changelog
+
+- **2026-09-02 · Celestia (Opus 5 → Fable 5.1)** · Día largo. Examen de 5
+  pruebas por herramienta (100/100). Oro/plata/cripto en `web_cambio`; se
+  quitó un defecto silencioso que contestaba USD→COP a cualquier pregunta.
+  Limpieza de memoria (`limpiar.py`). Pruebas aisladas de los datos reales.
+  **MCP** (cliente sin dependencias, filtro de herramientas). **`python_run`**.
+  Bucle no repite pasos al reanudar. **Modo reposo**. Violeta pasa a
+  **producto**: repo privado, historial limpio, LICENSE, PLAN_PRODUCTO.
+  Qwen3.6 por defecto en agente. `core/cerebro.py`: sabe qué modelo es,
+  detecta contención de RAM. Barra de escribir con contadores e interruptores.
+  Cinco pieles demostradas. Documentación consolidada: SPEC 2.0, REINGENIERIA,
+  MANUAL, INDICE, IDEAS; CHECKLIST y ROADMAP viejo archivados.
+- 2026-08-28 · ZEL (Sonnet 5): enrutamiento GitHub personal/empresa resuelto;
+  documentación reorganizada, 18 documentos archivados; `STATUS.md` creado.
+- 2026-08-28 · Celestia (Opus 5): tests aislados de datos reales; backups con
+  datos personales fuera del índice.
+- 2026-08-28 · Jennia (Opus 5): FORJA ÉLFICA abierta como proyecto aparte.

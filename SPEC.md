@@ -1,385 +1,350 @@
-# ESCARLATIA — SPEC v0.1
+# VIOLETA — Especificación
 
-> ⚠️ **ESTO ES VISIÓN DE PRODUCTO, NO ESTADO.** Para el estado real del
-> proyecto, lee `STATUS.md` en la raíz.
+**Versión 2.0 · 2026-09-02.** Reemplaza al SPEC v0.1 del 11 de agosto, que
+describía una arquitectura que nunca se construyó (SQLite, `models/`, router
+por palabras clave). Este documento describe **lo que existe, medido**, y **lo
+que se va a construir, decidido**. Cuando la realidad cambie, cambia esto.
 
-**Proyecto**: Aplicación de escritorio con agente IA autoprogramable
-**Autor**: Oscar Espinosa (ALFA)
-**Fecha**: 2026-08-11
-**Estado**: BORRADOR INICIAL — pendiente revisión
-
----
-
-## 1. VISIÓN
-
-**ESBARLATIA** es una aplicación de escritorio que ejecuta un **único agente de IA autoprogramable** sobre modelos locales (Ollama). El agente:
-
-- Se abre con doble click desde el escritorio
-- Recuerda TODO entre sesiones (memoria persistente)
-- Puede modificarse a sí mismo (UI + backend) cuando el usuario lo autorice
-- Aprende de cada interacción y evoluciona
-- No depende de la nube — funciona 100% offline si los modelos están locales
-
-**Lore**: VIOLETA es femenina, científica, curiosa, con tono cálido pero preciso. Piensa en voz alta, documenta sus decisiones, y le encanta aprender cosas nuevas de su usuario. ESCARLATIA es el nombre del proyecto que la contiene.
+Lo que no está aquí no es requisito. Lo que está aquí no se discute cada
+sesión: se cambia aquí primero, con motivo, y luego en el código.
 
 ---
 
-## 2. OBJETIVOS
+## 1 · Qué es
 
-| Fase | Período | Meta |
-|------|---------|------|
-| **MVP** | Semanas 1-4 | Chat funcional con memoria y tools básicas |
-| **v0.5** | Semanas 5-6 | Autoprogramación de UI y backend |
-| **v1.0** | Semanas 7-8 | Empaquetado como .exe con icono y auto-inicio |
+**Violeta es una asistente de escritorio en español que trabaja en tu
+ordenador, se acuerda de ti, y no manda nada a internet.** Corre modelos de
+lenguaje locales. Puede leer y escribir tus archivos, ejecutar código y
+comandos, buscar en internet, apuntar tareas, guardar lo que le enseñas, y
+enchufarse a herramientas de otros por MCP. Pide permiso antes de tocar nada.
+
+Es **un agente único**, no una mesa de agentes. Esa decisión es de agosto y
+no se reabre: Roundtable es multiagente; Violeta es una persona.
+
+### Para quién
+
+Quien quiere una IA que haga cosas en su PC sin pagar suscripción ni mandar
+sus archivos a un servidor. En español de nacimiento, no traducido. Desde un
+portátil de 16 GB hasta una torre con GPU.
+
+### Qué no es
+
+- No es un chat con documentos. Las hay gratis y mejores para eso.
+- No es un agente de programación para desarrolladores. Pi y Claude Code lo
+  son; Violeta sabe programar como sabe hacer diez cosas más.
+- No es multiagente. No es un framework. No es una plataforma.
 
 ---
 
-## 3. STACK TECNOLÓGICO
+## 2 · Lo que no se negocia
 
-| Capa | Tecnología | Razón |
-|------|------------|-------|
-| Backend | Python 3.11+ + FastAPI | Async, rápido, fácil de empaquetar |
-| Frontend | HTML5 + CSS3 + JS vanilla | Liviano, sin build step, fácil de autoprogramar |
-| Modelos | Ollama (local) | Ya tienes los modelos instalados |
-| Memoria | SQLite + JSONL | Persistente, sin servidor, fácil de versionar |
-| Vector store | sqlite-vec | Búsqueda semántica ligera |
-| Empaquetado | PyInstaller | .exe standalone |
-| Auto-inicio | Windows Startup folder | Doble click → abre |
+Estas nueve reglas están por encima de cualquier funcionalidad. Una función
+que rompa una de ellas no entra, por buena que sea.
+
+1. **Local primero.** Funciona con solo instalarla, sin cuenta, sin clave, sin
+   internet salvo para lo que el usuario pida buscar. Lo de pago es opción.
+2. **Pide permiso antes de romper.** Escribir, borrar, ejecutar, gastar cuota.
+   El permiso no se relaja por velocidad.
+3. **Sandbox.** Solo toca `C:\AI`, `C:\DISCOPLUTON` y `Documentos` del
+   usuario, o lo que él añada explícitamente. Nunca el sistema.
+4. **No inventa.** Cuando no puede, lo dice. Cuando no sabe, lo dice. Un
+   resultado seguro a una pregunta que nadie hizo es el peor fallo posible.
+5. **Verifica contra el disco, nunca contra lo que el modelo dice.** Esto
+   aplica al código de Violeta y a sus propias pruebas.
+6. **Deja rastro.** Todo fallo va a la bitácora. El usuario no es el único
+   detector de averías.
+7. **Cinco dependencias.** fastapi, uvicorn, requests, pydantic, aiohttp. Una
+   nueva necesita un motivo escrito aquí.
+8. **Los datos del usuario no salen del repositorio de datos.** `data/` no se
+   versiona. Las pruebas usan su propia carpeta. Siempre.
+9. **Español.** Interfaz, mensajes, errores, código comentado. Un usuario
+   nunca ve un volcado en inglés de una librería.
 
 ---
 
-## 4. ARQUITECTURA DE MODELOS
+## 3 · Arquitectura, tal como está
 
-**Router dinámico de 3 modelos** (decide según intent):
+Medida el 2026-09-02. 15.152 líneas: 8.498 Python, 6.654 interfaz. 419
+tests. 22 herramientas propias + las que presten los servidores MCP.
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  ROUTER                                                     │
-├─────────────────────────────────────────────────────────────┤
-│  VOZ (80% del tiempo)                                       │
-│  └── qwen3.5:latest (6.6 GB)                                │
-│      - Chat, tools rápidas, "¿qué hora es?"                 │
-│                                                              │
-│  CIRUJANO (edits de código)                                │
-│  └── carstenuhlig/omnicoder-9b:latest (5.7 GB)              │
-│      - Lee antes de editar, diffs mínimos                   │
-│                                                              │
-│  ARQUITECTO (tareas pesadas)                               │
-│  └── qwen3.6:35b-a3b (23 GB)                                │
-│      - Planning, diseño, autoprogramación grande            │
-└─────────────────────────────────────────────────────────────┘
+                      ┌─────────────────────────────────────────────┐
+  navegador           │  ui/  index.html · css/style.css            │
+                      │       js/ app.js markdown.js barra.js       │
+                      │           biblioteca.js tareas.js avatar.js │
+                      └──────────────────┬──────────────────────────┘
+                                         │ HTTP + SSE
+                      ┌──────────────────┴──────────────────────────┐
+  servidor            │  server.py  · FastAPI · ~75 rutas           │
+                      │  run.py     · arranque, log, sin consola    │
+                      └──────────────────┬──────────────────────────┘
+                                         │
+        ┌────────────────────────────────┼────────────────────────────────┐
+        │                     core/  · 22 módulos                          │
+        │                                                                  │
+        │  IDENTIDAD          BUCLE DEL AGENTE         HERRAMIENTAS        │
+        │  agent.py  (chat)   agent_mode.py            filesystem.py       │
+        │  memory.py          agent_parser.py          shell.py            │
+        │  personality.py     agent_grammar.py         codigo.py           │
+        │  sessions.py        agent_prompt.py          web.py              │
+        │  prompts.py         router.py                biblioteca.py       │
+        │                                              tareas.py           │
+        │  ESTADO                                      bitacora.py         │
+        │  cerebro.py  (qué modelo, qué sabe)          versiones.py        │
+        │  reposo.py   (suelta la RAM)                 mcp.py              │
+        │  motores.py  (arranca llama-server)                              │
+        └────────────────────────────────┬────────────────────────────────┘
+                                         │
+                      ┌──────────────────┴──────────────────────────┐
+  backends            │  backends/  ollama_backend.py               │
+                      │             llamacpp_backend.py             │
+                      │             (ambos heredan RespetaReposo)   │
+                      └──────────────────┬──────────────────────────┘
+                                         │
+                      ┌──────────────────┴──────────────────────────┐
+  modelos             │  Ollama  :11434     llama-server  :8080     │
+                      │  chat  qwen3.5:9b   agente  Qwen3.6-35B-A3B │
+                      └─────────────────────────────────────────────┘
 ```
 
-**Detección de intent** (router.py):
-- "programa", "crea función", "modifica archivo" → CIRUJANO
-- "diseña", "arquitectura", "plan para", "cómo debería" → ARQUITECTO
-- Default → VOZ
+### Los dos modos
+
+**Chat** (`core/agent.py`): una vuelta al modelo por mensaje, con el prompt
+de sistema construido por `prompts.py` (personalidad + memoria + quién es su
+cerebro ahora). Puede detectar que hace falta el agente y delegarle.
+
+**Agente** (`core/agent_mode.py`): bucle planifica → ejecuta → observa →
+decide, con contrato JSON (`thinking / plan / respuesta / steps`). Pausa en
+cada paso que requiere permiso y devuelve el control a la interfaz; al
+reanudar, recibe el historial y el paso aprobado. Emite eventos por SSE
+mientras trabaja. Termina siempre con un **remate** conversacional que
+redacta lo encontrado.
+
+### Datos (`data/`, nunca versionado)
+
+| Archivo | Qué guarda | Módulo |
+|---|---|---|
+| `memory.json` | usuario, hechos, preferencias, proyectos, episodios, diario | memory.py |
+| `personality.json` | quién es Violeta | personality.py |
+| `sessions/` + `sessions_index.json` | conversaciones | sessions.py |
+| `agent_state.json` | cwd del agente, historial de instrucciones | agent_mode.py |
+| `biblioteca.json` · `tareas.json` | sus cajones | biblioteca.py · tareas.py |
+| `bitacora.json` | fallos anotados | bitacora.py |
+| `code_versions/` | copias para deshacer | versiones.py |
+| `model_selections.json` | par chat/agente elegido | cerebro.py |
+| `reposo.json` | si está dormida | reposo.py |
+| `mcp.json` · `web.json` · `motores.json` | configuración | mcp.py · web.py · motores.py |
+
+Toda ruta pasa por `VIOLETA_DATA_DIR` si está definida: así las pruebas
+nunca tocan lo real.
 
 ---
 
-## 5. ARQUITECTURA DE SOFTWARE
+## 4 · Lo que está mal, con números
 
-```
-ESCARLATIA/
-├── SPEC.md
-├── README.md
-├── requirements.txt
-├── pyproject.toml
-├── app.py                    # Entry point (uvicorn)
-├── server.py                 # FastAPI app + rutas
-│
-├── core/
-│   ├── agent.py              # Motor principal
-│   ├── router.py             # Selección de modelo
-│   ├── personality.py        # Carga/guarda identidad
-│   └── prompts.py            # System prompts base
-│
-├── models/
-│   ├── base.py
-│   ├── qwen35.py
-│   ├── omnicoder.py
-│   └── qwen36.py
-│
-├── memory/
-│   ├── persistent.py         # SQLite: facts, decisions
-│   ├── episodic.py           # JSONL: sesiones
-│   ├── semantic.py           # sqlite-vec: búsqueda
-│   └── self_model.py         # Estado del agente
-│
-├── skills/
-│   ├── core/
-│   │   ├── file_ops.py
-│   │   ├── shell_runner.py
-│   │   └── web_search.py
-│   ├── office/
-│   │   ├── excel.py
-│   │   ├── word.py
-│   │   └── email.py
-│   └── self_evolution/
-│       ├── ui_modifier.py
-│       ├── backend_modifier.py
-│       ├── code_reviewer.py
-│       └── test_runner.py
-│
-├── tools/
-│   ├── file_edit.py
-│   ├── file_read.py
-│   ├── shell_exec.py
-│   ├── memory_write.py
-│   └── memory_search.py
-│
-├── ui/
-│   ├── index.html            # Chat
-│   ├── dashboard.html        # Panel de widgets
-│   ├── settings.html         # Configuración
-│   ├── css/
-│   └── js/
-│
-├── data/
-│   ├── sessions/             # JSONL por sesión
-│   ├── memories.db
-│   ├── personality.json
-│   ├── agent_state.json
-│   └── code_versions/
-│
-├── tests/
-│   ├── test_router.py
-│   ├── test_memory.py
-│   └── test_skills.py
-│
-└── docs/
-    ├── CHECKPOINT.md
-    ├── ARCHITECTURE.md
-    ├── ROADMAP.md
-    └── DECISIONS.md
+No es una lista de quejas: cada punto tiene coste medido y arreglo decidido.
+El detalle está en [REINGENIERIA.md](REINGENIERIA.md).
+
+| | Problema | Medida | Coste hoy |
+|---|---|---|---|
+| A | Una herramienta se define en **5 sitios** de `agent_mode.py` | grep de `python_run`: 5 | Cada herramienta nueva, 4 oportunidades de olvidar una |
+| B | `agent_mode.py` 1.416 líneas, `server.py` 1.342, `app.js` 2.467 | `wc -l` | Editar sin romper es difícil; que Violeta se autoedite, imposible |
+| C | **19 endpoints** que son el mismo CRUD siete veces | grep en server.py | Siete sitios que arreglar por cada bug |
+| D | Configuración en **6 archivos** distintos | `ls data/*.json` | Nadie sabe dónde va un ajuste nuevo |
+| E | Sin compactación de contexto | 68% de 65K tras 6 tareas | Una sesión larga muere |
+| F | Verificación que lee, no que ejecuta | el CustomTkinter que "funcionaba" | Reembolsos |
+| G | Once documentos de planificación | `ls *.md` | La fuente de verdad está en once sitios |
+
+---
+
+## 5 · Arquitectura a la que se va
+
+No es un rediseño. Son **cinco movimientos** que dejan lo que funciona donde
+está y quitan lo que duele. Ninguno cambia lo que el usuario ve.
+
+### 5.1 · Registro de herramientas
+
+Cada herramienta es **un objeto con cinco métodos**, en su propio archivo, y
+se registra una vez.
+
+```python
+class Herramienta:
+    nombre: str
+    descripcion: str            # lo que lee el modelo
+    args: dict                  # nombre -> descripción del argumento
+    pide_permiso: bool
+
+    def ejecutar(self, args, cwd) -> dict          # {success, ...} o {success: False, error}
+    def para_humano(self, args) -> str             # "📁 Listar C:/AI"
+    def para_modelo(self, resultado) -> str        # compacto, para que razone
+    def resumen(self, resultado) -> str            # una línea para el terminal
 ```
 
+`AGENT_TOOLS`, `execute_step`, `step_to_human`, `result_for_model` y
+`result_to_human` pasan a ser **una tabla y cuatro despachos genéricos**. Las
+herramientas MCP y `python_run` son instancias de lo mismo. Las skills (§6)
+también.
+
+**Qué destraba:** herramientas nuevas en un archivo. El examen las recorre
+solas. Los hooks (5.2) se enganchan al despacho, no a cada herramienta.
+
+### 5.2 · Bus de eventos
+
+El bucle ya emite ocho tipos por `emitir(tipo, datos)`: `pensando`, `plan`,
+`ejecutando`, `resultado`, `necesita_confirmacion`, `redactando`, `texto`,
+`fin`. Hoy tienen un solo oyente: el SSE hacia la interfaz.
+
+Se formaliza: `emitir` publica a **N suscriptores**. La interfaz es uno. Los
+**hooks** son otros. La bitácora, otro. Una skill que se dispara "cuando
+termine una tarea de más de 5 pasos", otro.
+
+**Qué destraba:** hooks y tareas programadas sin tocar el bucle.
+
+### 5.3 · Configuración en un sitio
+
+`data/config.json` con secciones (`web`, `mcp`, `motores`, `modelos`,
+`reposo`) y `core/config.py` que la lee, la valida y la guarda. Los seis
+archivos se funden. Compatibilidad: si existe el archivo viejo y no la
+sección nueva, se migra al arrancar y se borra el viejo.
+
+### 5.4 · Servidor por dominios
+
+`server.py` se parte en `api/` por lo que gestiona: `chat.py`, `agente.py`,
+`memoria.py` (un CRUD genérico por categoría en vez de siete),
+`sesiones.py`, `modelos.py`, `sistema.py`. `server.py` queda en cuarenta
+líneas: crear la app y montar los módulos.
+
+### 5.5 · Interfaz por módulos
+
+`app.js` se parte por responsabilidad, como ya empezó con `barra.js`:
+`chat.js`, `terminal.js`, `sesiones.js`, `paneles.js`, `modelos.js`,
+`reposo.js`. Sin bundler: `<script>` en orden. Y **tokens de piel** en
+`css/piel.css`: las cinco pieles demostradas son ese archivo cambiando.
+
 ---
 
-## 6. SISTEMA DE MEMORIA (5 capas)
+## 6 · Los mecanismos que faltan
 
+Los tres que se toman de Pi Agent como **idea**, escritos en Python:
+
+**Compactación.** Al 70% del contexto del modelo (`cerebro.contexto`), el
+bucle resume el historial anterior en un bloque `[RESUMEN de N pasos]`,
+conserva los últimos K pasos completos, y sigue. Lo resumido se puede
+desplegar en la interfaz: nada desaparece a espaldas del usuario. Se emite
+un evento `compactado`.
+
+**Verificación que ejecuta.** Antes de que el agente diga «hecho» sobre algo
+que construyó, un paso automático intenta **arrancarlo o importarlo**
+(`python -c "import X"`, `python X.py --help`, abrir un `.html` en un
+navegador sin cabeza). El resultado vuelve al modelo. Si el modelo asumió una
+restricción del entorno ("no hay pantalla") para saltarse una comprobación,
+la restricción se comprueba. Segunda pasada: el modelo revisa su plan contra
+lo construido.
+
+**Reintentos.** Un fallo transitorio (timeout, conexión, 5xx) reintenta hasta
+3 veces con espera creciente. Un fallo del modelo (JSON roto) ya reintenta.
+Un fallo de la herramienta (archivo no existe) **no** reintenta: se le dice.
+
+**Skills.** Un archivo Markdown en `data/skills/<nombre>.md` con frontmatter
+(`disparador`, `herramientas`) y un cuerpo de instrucciones. Se inyecta en el
+prompt cuando el disparador coincide. Es la forma barata de enseñarle un
+procedimiento sin programar.
+
+**Hooks.** Un suscriptor del bus (5.2) declarado en `config.json`:
+`{evento, condicion, accion}`. La acción es una herramienta o una skill.
+
+---
+
+## 7 · Modelos: estrategia de tres niveles
+
+El instalador **no lleva modelo**: el que gusta pesa 21 GB. Lleva `llama.cpp`
+y baja uno según la máquina.
+
+| Nivel | Máquina | Modelo | Para qué |
+|---|---|---|---|
+| **Ligero** | 8-16 GB RAM, sin GPU | ~4B (qwen3.5:4b o similar) | Arrancar, configurar, chat básico |
+| **Medio** | 16-32 GB, GPU 6-8 GB | qwen3.5:9b | Uso diario: chat + agente sencillo |
+| **Potente** | 32 GB+, GPU 8 GB+ | Qwen3.6-35B-A3B | Agente de verdad, 26 tok/s |
+
+**Regla de un runtime:** si llama-server está sirviendo, el chat también va
+por llama-server. Dos runtimes se pelean la RAM y cada mensaje paga una carga
+completa (62 s frente a 16 s, medido).
+
+**Detección** (`core/cerebro.py` + futuro `core/hardware.py`): RAM total y
+libre, VRAM, CPU. Sugiere el nivel. El usuario puede subir o bajar.
+
+**APIs de pago** (Anthropic, OpenAI, otros): un backend más, opcional, con la
+clave en `config.json`. Nunca requisito.
+
+---
+
+## 8 · Contratos
+
+### Backend
+
+```python
+class Backend(RespetaReposo):
+    model: str
+    def generate(prompt, system, temperature, grammar=None) -> dict   # {success, content|error}
+    def generate_stream(prompt, system, temperature) -> Iterator[str]
+    def health_check() -> bool
+    def list_models() -> list[str]
 ```
-CAPA 1: WORKING MEMORY (RAM)
-  - Contexto conversación actual
-  - Vector store en memoria
-  - Se pierde al cerrar
 
-CAPA 2: EPISODIC MEMORY (data/sessions/*.jsonl)
-  - {timestamp, user_msg, agent_msg, tools_used, model}
-  - Append-only, infinito
+Todo backend hereda `RespetaReposo`: dormida, no llama a nadie.
+`test_reposo.py` lo comprueba para todos los que existan.
 
-CAPA 3: SEMANTIC MEMORY (data/memories.db)
-  - facts: (id, key, value, source, confidence)
-  - decisions: (id, decision, reason, timestamp)
-  - preferences: (id, key, value)
+### Evento
 
-CAPA 4: PROCEDURAL MEMORY (skills/ + git log)
-  - "Sé programar Python"
-  - "Puedo llamar API del clima"
+```python
+emitir(tipo: str, datos: dict)
+# tipos: pensando · plan · ejecutando · resultado · necesita_confirmacion
+#        redactando · texto · fin · compactado · error
+```
 
-CAPA 5: SELF-MODEL (data/personality.json)
-  - Nombre, profesión, backstory, valores, tono
-  - Editable por usuario (con confirmación)
+### Resultado de herramienta
+
+```python
+{"success": True, ...campos propios}
+{"success": False, "error": "motivo en castellano, con qué hacer"}
+{"success": False, "needs_confirm": True, "action", "args", "reason"}
+```
+
+### Respuesta del modelo (agente)
+
+```json
+{"thinking": "...", "plan": "...", "steps": [{"action": "...", "args": {...}, "reason": "..."}]}
+{"thinking": "...", "respuesta": "..."}
 ```
 
 ---
 
-## 7. FLUJO DE AUTOPROGRAMACIÓN
+## 9 · Cómo se sabe que algo está hecho
 
-**Trigger**: "Agrégale un botón para el clima"
+Ninguna de estas frases vale sin lo que la acompaña:
 
-```
-1. router.py detecta intent: "modify_ui"
-2. model_router selecciona: omnicoder-9b
-3. agent.py carga contexto (personality, facts, dashboard.html actual)
-4. omnicoder genera diff + descripción + test sugerido
-5. code_reviewer.py revisa (seguridad, CSS, coherencia)
-6. Si pasa → pide confirmación al usuario
-7. user_approved = True → aplica diff
-8. test_runner.py ejecuta test
-9. Si test pasa → git commit automático
-10. memory.semantic guarda hecho
-11. Respuesta: "Listo, ya puedes ver el clima 🌤️"
-```
-
-**Guardrails**:
-- No modificar archivos fuera de `/ui/`, `/core/`, `/skills/`
-- No borrar sin confirmación
-- Siempre pedir confirmación antes de aplicar
-- Git commit antes de cada cambio
-- Máximo 3 reintentos si test falla
+| Se dice | Solo si |
+|---|---|
+| «La herramienta funciona» | `examen_herramientas.py` la pasa: 5 pruebas, sin modelo |
+| «El agente lo hace» | `bateria_agente.py` lo verifica **contra el disco** |
+| «La interfaz está cableada» | `examen_interfaz.py` no encuentra botones muertos |
+| «No rompí nada» | `python -m unittest discover -s tests` verde |
+| «Es más rápido» | Antes y después, mismos prompts, números |
+| «Está terminado» | Alfa lo usó y no encontró nada. Después de todo lo anterior, no en vez de |
 
 ---
 
-## 8. API INTERNA (FastAPI)
+## 10 · Fechas
 
-```
-POST   /api/chat
-GET    /api/sessions
-GET    /api/sessions/{id}
-DELETE /api/sessions/{id}
-
-GET    /api/memory/facts
-POST   /api/memory/facts
-DELETE /api/memory/facts/{id}
-
-GET    /api/personality
-PUT    /api/personality
-
-GET    /api/models
-POST   /api/models/select
-
-POST   /api/skills/execute
-GET    /api/skills
-
-GET    /api/health
-```
+| | |
+|---|---|
+| **30 sept** | Se congelan capacidades. Todo lo de octubre es instalador, licencia y pruebas |
+| **31 oct** | Ejecutable que se instala, con licencia, en una máquina que no sea la de Alfa |
+| **2 dic** | Venta |
 
 ---
 
-## 9. FRONTEND (UI)
-
-**index.html — Chat Principal**
-- Burbuja estilo Messenger
-- Input con autocomplete
-- Sidebar resumen de memoria
-- Botón flotante dashboard
-
-**dashboard.html — Panel de Widgets**
-- Grid de widgets (agregables por el agente)
-- Widgets iniciales: reloj, calculadora, notas, clima
-- Drag & drop
-- Botón "+" para crear widget
-
-**settings.html — Configuración**
-- Selector de modelo
-- Editor de personalidad
-- Visor de memoria
-- Git log de autoprogramaciones
-
----
-
-## 10. MODELOS SELECCIONADOS
-
-| Uso | Modelo Ollama | Tamaño | Razón |
-|-----|---------------|--------|-------|
-| Voz diaria | qwen3.5:latest | 6.6 GB | Versátil, rápido, chat + tools |
-| Cirujano | carstenuhlig/omnicoder-9b:latest | 5.7 GB | Lee antes de editar, diffs mínimos |
-| Arquitecto | qwen3.6:35b-a3b | 23 GB | Thinking preservado, agentic fuerte |
-
-**Total en disco**: 35.3 GB (ya descargados)
-
-**RAM recomendada**:
-- 16 GB: qwen3.5 + omnicoder
-- 32 GB: los 3 modelos
-- 64 GB+: todos en paralelo
-
----
-
-## 11. NOMBRES (decidido)
-
-**Proyecto**: ESCARLATIA
-**Agente**: VIOLETA
-
-**Personalidad base**:
-- Femenina
-- Científica, curiosa
-- Tono cálido pero preciso
-- Piensa en voz alta
-- Documenta sus decisiones
-- Le encanta aprender del usuario
-
----
-
-## 12. ROADMAP
-
-**Semana 1**: Skeleton
-- [ ] Carpeta del proyecto
-- [ ] `app.py` con FastAPI
-- [ ] `index.html` con chat básico
-- [ ] Conexión con Ollama (qwen3.5)
-
-**Semana 2**: Memoria
-- [ ] SQLite con facts, decisions, preferences
-- [ ] Cargar memoria al iniciar
-- [ ] Test: "recuérdame el día siguiente"
-
-**Semana 3**: Tools básicas
-- [ ] file_ops.py (CRUD)
-- [ ] shell_runner.py (sandboxed)
-- [ ] Test: "crea notas.txt"
-
-**Semana 4**: Multi-modelo
-- [ ] router.py con intent detection
-- [ ] Integrar omnicoder para coding
-- [ ] Test: "programa una función"
-
-**Semana 5**: Autoprogramación UI
-- [ ] ui_modifier.py
-- [ ] Test: "agrégale un botón de clima"
-
-**Semana 6**: Autoprogramación Backend
-- [ ] backend_modifier.py
-- [ ] Test: "crea endpoint POST /api/notes"
-
-**Semana 7**: Personalidad
-- [ ] personality.json editable
-- [ ] Test: "tu nombre es Violeta, salúdame"
-
-**Semana 8**: Empaquetado
-- [ ] PyInstaller → .exe
-- [ ] Icono en escritorio
-- [ ] Auto-inicio (opcional)
-
----
-
-## 13. MÉTRICAS DE ÉXITO
-
-- El agente recuerda el nombre del usuario después de cerrar y abrir la app
-- El agente puede agregar un widget nuevo en menos de 30 segundos
-- El agente puede crear un endpoint nuevo en backend sin romper nada
-- El agente pasa el 90% de sus propios tests
-- El .exe abre en menos de 3 segundos
-
----
-
-## 14. RIESGOS
-
-| Riesgo | Mitigación |
-|--------|------------|
-| El modelo se autoprograma mal y rompe la app | Git commits antes de cada cambio, rollback automático |
-| Ollama crashea con modelos grandes | Router detecta RAM y desvía a modelos ligeros |
-| Memoria crece sin límite | Compactación mensual (resumir sesiones viejas) |
-| Usuario pierde confianza | Transparencia total: logs de todos los cambios |
-
----
-
-## 15. DECISIONES PENDIENTES
-
-- [x] **Nombre proyecto**: ESCARLATIA
-- [x] **Nombre agente**: VIOLETA
-- [ ] **Personalidad detallada**: backstory, profesión, valores
-- [ ] **Lenguaje de la UI**: español / inglés / bilingüe
-- [ ] **Icono**: emoji o diseño custom
-- [ ] **Auto-inicio**: sí / no / configurable
-
----
-
-## NOTA (2026-08-28): qué de este SPEC ya superó la realidad
-
-La visión de este documento (agente autoprogramable, memoria acumulativa,
-personalidad de Violeta) sigue vigente y no ha cambiado. Lo que **caducó**
-es la arquitectura concreta descrita arriba — no la reimplementes:
-
-- **Memoria**: no es SQLite + sqlite-vec (sección 3 y 6). Es JSON plano en
-  `data/memory.json`, gestionado por `core/memory.py`. Funciona bien para el
-  volumen actual; no hay vector store ni búsqueda semántica.
-- **Router de modelos**: no detecta intent por palabras clave (sección 4).
-  `core/router.py` es un selector explícito — el usuario elige backend/modelo
-  desde la UI, no hay heurística de "voz/cirujano/arquitecto".
-- **Estructura de carpetas**: no existen `models/`, `memory/` (paquete),
-  `skills/` ni `tools/` como se describen en la sección 5. La lógica real
-  vive en `core/` (agent.py, agent_mode.py, memory.py, personality.py,
-  router.py, filesystem.py, shell.py) y `backends/`.
-
-Para lo que sí existe hoy, lee `STATUS.md`.
+*Documentos que dependen de este: [REINGENIERIA.md](REINGENIERIA.md) (cómo
+se llega de §3 a §5), [PLAN_PRODUCTO.md](PLAN_PRODUCTO.md) (las trece
+semanas), [ROADMAP_20.md](ROADMAP_20.md) (lo que se hace ahora, en orden),
+[MANUAL.md](MANUAL.md) (cómo se opera).*

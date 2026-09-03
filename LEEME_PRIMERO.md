@@ -7,10 +7,12 @@
 ## ⚡ EN 30 SEGUNDOS
 
 1. Trabajas para **Oscar (ALFA)**. Estás en `C:\AI\ESCARLATIA` (Windows 11, PowerShell, español).
+   **Violeta es un producto que se vende el 2 de diciembre de 2026.**
 2. Lee **`STATUS.md`** en la raíz — es la única fuente de verdad sobre qué
    funciona, qué está en curso, qué decisiones esperan a Oscar y qué deuda
    técnica hay. Actualízalo al cerrar tu sesión; no crees un
-   `CHECKPOINT_<fecha>.md` nuevo.
+   `CHECKPOINT_<fecha>.md` nuevo. **`INDICE.md`** dice qué documento es para
+   qué: hay seis que mandan, y no se crea uno nuevo sin añadirlo ahí.
 3. Si necesitas contexto histórico (cómo se llegó hasta acá), está en
    `docs/archive/` — pero nada de ahí es estado actual, solo lee `STATUS.md`
    para eso.
