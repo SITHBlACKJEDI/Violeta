@@ -13,6 +13,36 @@ no está.
 
 ---
 
+## BLOQUE 0 · Lo que rompió el juego de serpiente
+
+Eran veinte. Son veintidós: el Snake que Alfa le pidió la noche del 2 de
+septiembre encontró dos que no estaban en la lista, y son **anteriores a
+todo lo demás** — sin ellos el agente no puede escribir un programa real ni
+seguir una conversación de más de un turno.
+
+### 0a. Memoria entre instrucciones del terminal ⬜
+Cada `$>` empieza de cero. «Dentro de esa carpeta que creaste» → fue a su cwd.
+«¿No has creado el juego?» → no sabía qué juego. `history` hoy solo sirve
+para reanudar tras un permiso dentro de una misma instrucción.
+
+- [ ] El bucle recibe un resumen de las últimas N instrucciones: qué se pidió
+      y qué quedó hecho (rutas absolutas creadas/escritas)
+- [ ] «Esa carpeta», «el juego», «lo de antes» resuelven a lo que fue
+- [ ] Prueba fija: dos instrucciones encadenadas por referencia
+
+### 0b. Techo de tokens por modo ⬜
+`TECHO_TOKENS = 1536` es un freno del chat que aplica al agente. Un archivo
+de 300 líneas dentro de `args.content` no cabe: el JSON se corta, el parser
+falla, el bucle muere. **Hoy el agente no puede escribir ningún archivo
+real.**
+
+- [ ] `num_predict` alto en agente, 1536 solo en chat
+- [ ] Detectar truncado y decírselo al modelo: «escribe el archivo en partes»
+- [ ] Prueba fija: el Snake, tal cual lo pidió Alfa. El archivo existe, pesa
+      más de 5 KB, se abre
+
+---
+
 ## BLOQUE 1 · Lo que ya te ha fallado hoy
 
 ### 1. Que sepa qué modelo lleva puesto ✅
@@ -50,12 +80,19 @@ hablan. Ahora, si no caben, el chat se muda al runtime que ya tiene el modelo
 dentro — y lo dice en un aviso, porque cambiar el modelo por debajo en silencio
 hace que la aplicación parezca embrujada.
 
-### 3. El `network error` del terminal ⬜
-Salió justo después de *«Qwen3.6 listo en 28s»*. Sospecha: la petición salió
-mientras el modelo aún terminaba de asentarse.
+### 3. El terminal muere sin decir por qué 🔶
+El `network error` **ya está resuelto**: era el par descuadrado
+`llamacpp + qwen3-coder:30b` en disco — llama-server recibía un modelo que no
+tenía. `cerebro.par_valido()` lo impide desde hoy.
 
-- [ ] Reproducirlo
-- [ ] Que el error diga qué pasó, no «network error»
+Lo que queda es peor: el Snake terminó en `🏁 Terminado · undefined pasos ·
+undefined`. **Cuatro salidas del bucle no emiten `fin`.** Rompe la regla 6 del
+SPEC: dejar rastro.
+
+- [x] `network error`: causa encontrada y cerrada
+- [ ] Una sola salida del bucle, `terminar(motivo)`, que siempre emite `fin`
+- [ ] El motivo llega a la interfaz en castellano: «me corté a mitad de la
+      respuesta», «el modelo no contestó», no `undefined`
 
 ---
 

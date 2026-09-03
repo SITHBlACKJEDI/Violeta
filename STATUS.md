@@ -59,6 +59,64 @@ herramientas · 15.152 líneas (8.498 Python, 6.654 interfaz) · 5 dependencias
 
 ---
 
+## Lo que encontró el juego de serpiente (2 sept, noche)
+
+Alfa le pidió al agente un juego de Snake completo en una carpeta. **No lo
+creó, y no dijo por qué.** El rastro está analizado paso a paso; salieron
+tres fallos estructurales, no de modelo:
+
+1. **El agente no tiene memoria entre instrucciones.** Cada `$>` empieza de
+   cero. «Dentro de esa carpeta que creaste» → fue a su cwd y creó
+   `PrimeraCreacionDvioleta` dentro de sí misma. «¿No has creado el juego?»
+   → no sabía de qué juego hablaba, leyó `SPEC.md` e `IDEAS.md` y describió
+   el proyecto ESCARLATIA. `history` en `run_agent_loop` es solo para
+   reanudar tras un permiso **dentro** de una instrucción.
+2. **`TECHO_TOKENS = 1536` aplica también al agente.** Es un freno pensado
+   para el chat (razonamiento desbocado). Un Snake son 300+ líneas = 5.000+
+   tokens dentro de `args.content` de un `fs_write`. El JSON se corta, el
+   parser falla, el bucle muere. **Con este techo el agente no puede escribir
+   ningún archivo real.**
+3. **El bucle tiene cuatro salidas sin `emitir("fin")`** (líneas ~1096,
+   1148, 1198, 1267 de `agent_mode.py`). Por eso la interfaz mostró
+   `🏁 Terminado · undefined pasos · undefined`. Rompe la regla 6 del SPEC:
+   dejar rastro.
+
+Y uno ya resuelto hoy: el `❌ Error: network error` del primer turno era el
+par descuadrado `llamacpp + qwen3-coder:30b` que había en disco — llama-server
+recibía un nombre de modelo que no tenía. `cerebro.par_valido()` lo impide.
+
+## Para la siguiente sesión — de Celestia a Celestia
+
+Orden de ataque, y por qué en ese orden:
+
+- [ ] **`fin` siempre.** Las cuatro salidas del bucle pasan por una sola
+      función `terminar(motivo)` que emite `fin` con el motivo. Media hora.
+      Sin esto no se ve ninguno de los otros fallos.
+- [ ] **Techo por modo.** `num_predict` alto en agente (8192 mínimo, o el que
+      permita el contexto), 1536 en chat. Y **detectar truncado**: si la
+      respuesta llega al techo, decírselo al modelo — «te cortaste en N
+      tokens; escribe el archivo en partes» — en vez de fallar el parse.
+- [ ] **Memoria de la sesión del terminal.** El bucle recibe un resumen de
+      las últimas N instrucciones: qué pidió Alfa y qué quedó hecho (rutas
+      creadas, archivos escritos, con ruta absoluta). Es lo que resuelve «esa
+      carpeta», «el juego», «lo de antes».
+- [ ] **Alcance en el prompt.** Cuando se le pregunta por una ruta concreta,
+      mira ESA ruta. No lee `SPEC.md` para averiguar si hay un juego en una
+      carpeta. La curiosidad sin alcance gasta ocho pasos y contesta otra cosa.
+- [ ] **Contestar la pregunta hecha.** «¿La carpeta está vacía?» sobre
+      `PrimeraCreacionDvioleta` se contestó sobre `ESCARLATIA`. Misma familia
+      que el USD→COP de esta mañana: respuesta segura a otra pregunta.
+- [ ] Después de eso, **repetir el prompt del Snake tal cual** y meterlo en
+      `bateria_agente.py` como prueba fija: crea la carpeta, escribe el
+      archivo, el archivo existe, pesa más de 5 KB, se abre.
+- [ ] Seguir con la migración al registro (14 herramientas) y el bus de
+      eventos — pero **después** de lo de arriba, porque la reingeniería
+      ordena la casa y esto arregla que la casa funcione.
+
+Lo que salió bien y no hay que tocar: `fs_list` contó 15 y acertó; el
+`mkdir` en ruta absoluta funcionó a la primera; el permiso se pidió y se
+respetó.
+
 ## A medias ahora mismo
 
 - **Contador de tokens** (ROADMAP #5): estima por caracteres, no cuenta con
