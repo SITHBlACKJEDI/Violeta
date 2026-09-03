@@ -93,7 +93,7 @@
         const banco = G('banco');
         if (banco) {
             banco.dataset.sitio = d.banco;
-            banco.hidden = d.banco === 'oculto';
+            banco.hidden = (d.banco === 'oculto' || d.banco === 'replegado');
         }
         recordar('paneles', JSON.stringify(d));
         pintarOpciones(d);
@@ -104,8 +104,10 @@
                 valores: [['izquierda', 'A la izquierda'], ['centro', 'En el centro'],
                           ['derecha', 'A la derecha']] },
         banco: { destino: 'op-banco', titulo: 'banco',
-                 valores: [['derecha', 'A la derecha'], ['izquierda', 'A la izquierda'],
-                           ['abajo', 'Debajo del chat'], ['oculto', 'Apagado']] },
+                 valores: [['derecha', 'Dentro, derecha'], ['izquierda', 'Dentro, izquierda'],
+                           ['fuera-der', 'Fuera, derecha'], ['fuera-izq', 'Fuera, izquierda'],
+                           ['abajo', 'Debajo del chat'], ['replegado', 'Replegado'],
+                           ['oculto', 'Apagado']] },
     };
 
     function pintarOpciones(d) {
@@ -246,14 +248,14 @@
 
         // El banco: mover y cerrar desde su propia cabecera, que es donde se
         // busca cuando estorba.
-        const SITIOS = ['derecha', 'izquierda', 'abajo'];
+        const SITIOS = ['derecha', 'izquierda', 'fuera-der', 'fuera-izq', 'abajo'];
         G('banco-mover')?.addEventListener('click', () => {
             const d = disposicion();
             const i = SITIOS.indexOf(d.banco);
             aplicar({ ...d, banco: SITIOS[(i + 1) % SITIOS.length] });
         });
-        G('banco-cerrar')?.addEventListener('click', () =>
-            aplicar({ ...disposicion(), banco: 'oculto' }));
+        // El cerrar del banco lo lleva promptiador.js: repliega a la
+        // pestaña y recuerda dónde estaba para volver ahí.
 
         document.querySelectorAll('#pieles-modal, #paneles-modal, #skills-modal')
             .forEach(m => m.addEventListener('click', e => {
@@ -265,6 +267,10 @@
             }
         });
     }
+
+    // promptiador.js repliega y despliega el banco; necesita repintar estas
+    // opciones para que el botón marcado sea el de verdad.
+    window.violetaPintarPaneles = pintarOpciones;
 
     ponerPiel(recordado('piel', PIEL_POR_DEFECTO));
     aplicar(disposicion());

@@ -136,29 +136,33 @@
     }
 
     // El aviso de memoria: aparece cuando los dos modelos no caben, y SE VA
-    // SOLO cuando deja de aplicar. Se quedó en pantalla diciendo "quedan
-    // 3,8 GB" cuando ya había 19,8 y Violeta estaba dormida — un letrero que
-    // no se entera de que el problema se acabó es peor que no ponerlo.
+    // SOLO cuando deja de aplicar.
     //
-    // Y se puede cerrar. Pero cerrarlo calla ESE aviso, no la próxima vez:
-    // si el texto cambia porque cambió la situación, vuelve a salir.
-    let calladoPara = null;
+    // CERRARLO CALLA LA SITUACIÓN, NO EL TEXTO. La primera versión guardaba la
+    // frase exacta y volvía a enseñarla si cambiaba... y el texto lleva los GB
+    // libres dentro, que cambian cada poco: 4,2 · 3,5 · 3,2. Alfa le daba a la
+    // X, el aviso se iba, y a los veinte segundos volvía con otro número. Su
+    // conclusión —razonable— fue que la X no funcionaba.
+    //
+    // Ahora se calla la CONDICIÓN. Vuelve a hablar solo cuando la situación
+    // cambia de verdad: que quepan otra vez, o que se duerma.
+    let callado = false;
 
     function pintarAviso(mem) {
         if (!mem || mem.caben) {
             aviso.hidden = true;
-            calladoPara = null;      // se acabó: la próxima vez se avisa otra vez
+            callado = false;     // se acabó el problema: la próxima vez se avisa
             return;
         }
-        const texto = (mem.motivo + ' ' + mem.consejo).trim();
-        if (texto === calladoPara) { aviso.hidden = true; return; }
-        avisoTexto.textContent = texto;
-        aviso.hidden = false;
+        // El texto se actualiza aunque esté callado, para que al reaparecer no
+        // enseñe una cifra vieja.
+        avisoTexto.textContent = (mem.motivo + ' ' + mem.consejo).trim();
+        aviso.hidden = callado;
     }
 
     document.getElementById('aviso-memoria-cerrar')
         ?.addEventListener('click', function () {
-            calladoPara = avisoTexto.textContent.trim();
+            callado = true;
             aviso.hidden = true;
         });
 

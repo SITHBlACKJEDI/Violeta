@@ -156,6 +156,10 @@
             </div>
 
             <div class="input-area">
+                <!-- Alfa escribe prompts largos: tirando de aqui crece hacia
+                     arriba en vez de tener que leerlos por una rendija. -->
+                <div class="tirador-prompt" id="tirador-prompt"
+                     title="Tira para agrandar la caja"></div>
                 <div class="input-wrapper">
                     <textarea id="user-input" class="user-input" placeholder="Escribe tu mensaje... (o usa /help para comandos de terminal)" rows="1"></textarea>
                     <button id="btn-adjuntar" class="btn-adjuntar" title="Adjuntar un archivo">
@@ -188,13 +192,18 @@
                         <span id="cuenta-palabras">0 palabras</span>
                         <span class="regla-tope" id="regla-tope"></span>
                     </div>
-                    <div class="regla-der">
-                        <div class="interruptores" id="interruptores"></div>
+                    <!-- El contexto va al CENTRO. Estaba en el extremo
+                         derecho, debajo de los botones y medio escondido, y
+                         es el numero que mas se mira mientras se trabaja. -->
+                    <div class="regla-centro">
                         <button class="contexto" id="contexto" type="button"
                                 title="Contexto del modelo">
                             <span class="barra-ctx"><i id="barra-ctx-llena"></i></span>
                             <span id="contexto-texto">—</span>
                         </button>
+                    </div>
+                    <div class="regla-der">
+                        <div class="interruptores" id="interruptores"></div>
                     </div>
                 </div>
 
@@ -360,6 +369,16 @@
              trabaja, así que ahora tiene su propio sitio y Alfa lo coloca
              donde quiera: pegado a la derecha, a la izquierda, abajo del
              chat, o apagado. -->
+        <div class="resizer resizer-banco" id="resizer-banco"></div>
+
+        <!-- Replegado no deja un hueco negro: se convierte en esta pestaña.
+             Al pulsarla vuelve a la ULTIMA posicion donde estaba, no a una
+             por defecto. -->
+        <button class="banco-pestana" id="banco-pestana" title="Banco de trabajo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 6l-4.5 4.5a3.5 3.5 0 1 0 5 5L19 11"/><path d="M4 20l5-5"/></svg>
+            Banco de trabajo
+        </button>
+
         <section class="banco banco-flotante" id="banco" data-sitio="derecha" hidden>
             <div class="section-header banco-cab">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 6l-4.5 4.5a3.5 3.5 0 1 0 5 5L19 11"/><path d="M4 20l5-5"/></svg>
@@ -370,8 +389,8 @@
                 <button class="banco-btn" id="banco-limpiar" title="Vaciar">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
                 </button>
-                <button class="banco-btn" id="banco-cerrar" title="Cerrar el banco">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+                <button class="banco-btn" id="banco-cerrar" title="Replegar a una pestaña">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
                 </button>
             </div>
             <div class="banco-cuerpo" id="banco-cuerpo">
@@ -726,6 +745,7 @@
     <script src="/js/app.js?v=__VERSION__"></script>
     <script src="/js/barra.js?v=__VERSION__"></script>
     <script src="/js/pieles.js?v=__VERSION__"></script>
+    <script src="/js/promptiador.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
     <script src="/js/tareas.js?v=__VERSION__"></script>
 

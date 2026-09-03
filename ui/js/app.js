@@ -1323,6 +1323,9 @@ userInput?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 });
 userInput?.addEventListener('input', () => {
+    // Si Alfa la ha estirado tirando del borde, manda el. El autoajuste le
+    // devolvia la caja a 150px en cuanto escribia una letra mas.
+    if (userInput.dataset.estirada) return;
     userInput.style.height = 'auto';
     userInput.style.height = Math.min(userInput.scrollHeight, 150) + 'px';
 });
@@ -2198,6 +2201,49 @@ COMANDOS['/motor'] = {
 // ==========================================================================
 let burbujaViva = null, colaChat = '', tecleoChat = null, textoChat = '';
 
+// AUTO-DESPLAZARSE SOLO SI YA ESTABAS ABAJO.
+//
+// Cada tic de la escritura en vivo hacia `scrollTop = scrollHeight`. Si Alfa
+// subia a leer mientras Violeta seguia escribiendo --una tabla larga tarda
+// minutos-- lo devolvia abajo cada pocos milisegundos. Su conclusion fue que
+// la aplicacion se bugueaba y no le dejaba desplazarse, y tenia razon.
+//
+// Ahora: si estas abajo, te sigue; si has subido, te deja en paz y aparece un
+// boton para volver cuando quieras.
+const MARGEN_ABAJO = 60;
+
+function pegadoAbajo(el) {
+    return el.scrollHeight - el.scrollTop - el.clientHeight < MARGEN_ABAJO;
+}
+
+function irAbajo(el, forzar) {
+    if (forzar || pegadoAbajo(el)) {
+        el.scrollTop = el.scrollHeight;
+        botonVolverAbajo(false);
+    } else {
+        botonVolverAbajo(true);
+    }
+}
+
+function botonVolverAbajo(mostrar) {
+    let b = document.getElementById('volver-abajo');
+    if (!b && mostrar) {
+        b = document.createElement('button');
+        b.id = 'volver-abajo';
+        b.className = 'volver-abajo';
+        b.title = 'Ir al final';
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg> sigue escribiendo';
+        b.addEventListener('click', () => {
+            // Aqui SI suave: es un gesto deliberado de Alfa, no el
+            // seguimiento automatico.
+            chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
+            botonVolverAbajo(false);
+        });
+        chatMessages.parentElement.appendChild(b);
+    }
+    if (b) b.hidden = !mostrar;
+}
+
 function abrirBurbuja() {
     if (burbujaViva) return;
     const div = document.createElement('div');
@@ -2217,7 +2263,7 @@ function abrirBurbuja() {
         textoChat += colaChat.slice(0, cuantos);
         colaChat = colaChat.slice(cuantos);
         burbujaViva.textContent = textoChat;
-        chatMessages.scrollTop = chatMessages.scrollHeight;
+        irAbajo(chatMessages);
     }, PASO_MS);
 }
 
@@ -2242,7 +2288,7 @@ function cerrarBurbuja(extra, limpio) {
     colaChat = '';
     const el = burbujaViva;
     burbujaViva = null;
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+    irAbajo(chatMessages);
     return el;
 }
 
