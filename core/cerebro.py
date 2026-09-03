@@ -1,0 +1,392 @@
+"""Qué cerebro lleva Violeta puesto ahora mismo.
+
+Alfa le preguntó en el chat qué modelo era y no supo contestar. Es de las cosas
+que más delatan a una aplicación: la que está corriendo el modelo debería ser
+la primera en saber cuál es.
+
+Y no es solo cortesía. De aquí salen cuatro cosas que hacen falta:
+
+    QUIÉN ES        para que pueda contestarlo, y para que note si cambias
+                    de modelo a mitad de una sesión de tres horas
+    CUÁNTO CABE     el contexto real del modelo, que es el denominador del
+                    contador de tokens
+    QUÉ SABE HACER  ver imágenes, razonar, usar herramientas — para enseñar
+                    solo los interruptores que ese modelo tiene de verdad.
+                    Un ojo apagado en un modelo sin visión es una promesa
+                    falsa
+    SI CABE         cuánta memoria ocupa, para avisar antes de que dos
+                    modelos se peleen por la RAM
+
+DE DÓNDE SALE. Se le pregunta a quien lo está sirviendo, nunca se adivina por
+el nombre:
+
+    Ollama      /api/show da context_length y `capabilities`, que es una lista
+                explícita: ['completion', 'vision', 'tools', 'thinking']
+    llama.cpp   /props da n_ctx y la ruta del .gguf que tiene cargado
+
+Un nombre de archivo no dice si un modelo ve imágenes. El servidor sí.
+"""
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import requests
+
+ESPERA = 6
+
+# Cuanto vale una respuesta antes de volver a preguntar. El prompt se arma en
+# CADA mensaje, y sin esto la suite de tests paso de 9 a 68 segundos: cada
+# construccion salia a la red dos veces. Diez segundos es de sobra para que
+# Alfa cambie de modelo en el selector y lo note al mensaje siguiente.
+VIGENCIA = 10.0
+_ULTIMA: tuple[float, dict] | None = None
+
+# Lo que se guarda entre preguntas. Preguntarle a Ollama por cada mensaje es
+# una ida y vuelta que no aporta: un modelo no cambia de capacidades solo.
+_CACHE: dict[str, dict] = {}
+
+OLLAMA = "http://localhost:11434"
+LLAMACPP = "http://localhost:8080"
+
+# Contexto por defecto cuando el servidor no lo dice. Conservador a propósito:
+# pasarse de largo corta la respuesta a mitad; quedarse corto solo desaprovecha.
+CONTEXTO_SUPUESTO = 8192
+
+
+def _de_ollama(modelo: str) -> dict:
+    r = requests.post(f"{OLLAMA}/api/show", json={"model": modelo}, timeout=ESPERA)
+    d = r.json()
+    info = d.get("model_info") or {}
+    # La clave del contexto lleva el nombre de la familia delante
+    # ('qwen35.context_length'), asi que se busca por el sufijo.
+    contexto = next((v for k, v in info.items()
+                     if k.endswith("context_length") and isinstance(v, int)), 0)
+    det = d.get("details") or {}
+    return {
+        "modelo": modelo,
+        "servidor": "Ollama",
+        "contexto": contexto or CONTEXTO_SUPUESTO,
+        "contexto_seguro": bool(contexto),
+        "capacidades": list(d.get("capabilities") or []),
+        "tamano": det.get("parameter_size", ""),
+        "familia": det.get("family", ""),
+        "cuantizacion": det.get("quantization_level", ""),
+    }
+
+
+def _de_llamacpp(modelo: str) -> dict:
+    """Ficha de llama.cpp. Lo publica TODO, solo que repartido.
+
+    La primera version dio capacidades vacias porque busque una lista al
+    estilo de Ollama y no la hay. Esta todo, en tres sitios distintos:
+
+        modalities          {'vision': False, 'video': False, 'audio': False}
+        chat_template_caps  supports_tools, supports_preserve_reasoning...
+        /v1/models meta     n_ctx_train, n_params, size
+
+    Nunca se adivina por el nombre del archivo: un .gguf no dice si ve
+    imagenes, y el servidor si.
+    """
+    d = requests.get(f"{LLAMACPP}/props", timeout=ESPERA).json()
+    ajustes = d.get("default_generation_settings") or {}
+    contexto = ajustes.get("n_ctx") or d.get("n_ctx") or 0
+    ruta = d.get("model_path") or ""
+
+    capacidades = ["completion"]
+    caps = d.get("chat_template_caps") or {}
+    if caps.get("supports_tools") or caps.get("supports_tool_calls"):
+        capacidades.append("tools")
+    if caps.get("supports_preserve_reasoning") or caps.get("supports_reasoning_effort"):
+        capacidades.append("thinking")
+    if (d.get("modalities") or {}).get("vision"):
+        capacidades.append("vision")
+
+    # El maximo del modelo frente a lo que este arranque esta sirviendo. Alfa
+    # lanza llama-server a mano con -c, y saber que tiene 32K puestos de los
+    # 262K que aguanta es justo lo que necesita para decidir si relanzarlo.
+    maximo = 0
+    tamano = ""
+    try:
+        m = requests.get(f"{LLAMACPP}/v1/models", timeout=ESPERA).json()
+        meta = (m.get("data") or [{}])[0].get("meta") or {}
+        maximo = meta.get("n_ctx_train") or 0
+        params = meta.get("n_params") or 0
+        if params:
+            tamano = f"{params / 1e9:.0f}B"
+    except Exception:
+        pass
+
+    return {
+        "modelo": modelo or d.get("model_alias") or Path(ruta).stem,
+        "servidor": "llama.cpp",
+        "contexto": contexto or CONTEXTO_SUPUESTO,
+        "contexto_seguro": bool(contexto),
+        "contexto_maximo": maximo,
+        "capacidades": capacidades,
+        "tamano": tamano,
+        "familia": "",
+        "archivo": Path(ruta).name if ruta else "",
+        "dormido": bool(d.get("is_sleeping")),
+    }
+
+
+def describir(backend: str, modelo: str, refrescar: bool = False) -> dict:
+    """Ficha del modelo. Vacía y con `error` si su servidor no contesta."""
+    clave = f"{backend}::{modelo}"
+    if not refrescar and clave in _CACHE:
+        return dict(_CACHE[clave])
+    ficha = {"modelo": modelo, "servidor": backend, "contexto": CONTEXTO_SUPUESTO,
+             "contexto_seguro": False, "capacidades": [], "error": ""}
+    try:
+        if backend == "llamacpp":
+            ficha = _de_llamacpp(modelo)
+        elif backend and backend.startswith("ollama"):
+            ficha = _de_ollama(modelo)
+    except Exception as e:
+        ficha["error"] = f"{type(e).__name__}: {e}"[:120]
+        ficha["vivo"] = False
+        return ficha          # un fallo NO se cachea: puede estar arrancando
+    ficha["vivo"] = True
+    ficha["backend"] = backend
+    _CACHE[clave] = dict(ficha)
+    return ficha
+
+
+def _ruta_seleccion() -> Path:
+    base = os.environ.get("VIOLETA_DATA_DIR")
+    return (Path(base) if base else Path(__file__).parent.parent / "data") / "model_selections.json"
+
+
+def par_valido(backend: str, modelo: str) -> bool:
+    """Que ese modelo exista de verdad en ese backend.
+
+    En disco habia `agent_backend: llamacpp` con `agent_model:
+    qwen3-coder:30b`, que es un modelo de Ollama. Ese par no existe en ninguna
+    parte, y no falla al guardarse: falla la primera vez que Alfa le pide algo
+    al agente, cuando ya no se ve de donde vino. Se guardan por separado
+    --backend por un lado, modelo por otro-- asi que se pueden desparejar
+    cambiando solo uno.
+    """
+    if not backend or not modelo:
+        return False
+    try:
+        if backend == "llamacpp":
+            r = requests.get(f"{LLAMACPP}/v1/models", timeout=3)
+            return modelo in [m["id"] for m in (r.json().get("data") or [])]
+        if backend.startswith("ollama"):
+            r = requests.get(f"{OLLAMA}/api/tags", timeout=3)
+            return modelo in [m["name"] for m in (r.json().get("models") or [])]
+    except Exception:
+        return False   # el servidor no contesta: no se puede prometer que valga
+    return True
+
+
+def _pesa_ollama(modelo: str) -> float:
+    """Cuantos GB ocupa un modelo de Ollama, segun Ollama."""
+    try:
+        r = requests.get(f"{OLLAMA}/api/tags", timeout=3)
+        for m in (r.json().get("models") or []):
+            if m.get("name") == modelo:
+                return round((m.get("size") or 0) / 2**30, 1)
+    except Exception:
+        pass
+    return 0.0
+
+
+def diagnostico() -> dict:
+    """Si los dos cerebros caben a la vez, y que hacer si no.
+
+    EL PROBLEMA MEDIDO el 2026-09-02. Con llama-server sirviendo Qwen3.6
+    ocupaba 22 GB y quedaban 0,6 GB libres. Ollama NO PODIA MANTENER
+    CARGADO qwen3.5, asi que lo descargaba en cuanto terminaba, y el
+    siguiente mensaje del chat volvia a leerlo entero del disco.
+
+    Cada mensaje pagaba una carga completa:
+
+        chat por Ollama, modelo expulsado cada vez      62 s
+        chat por llama.cpp, modelo ya en memoria        16 s
+
+    Cuatro veces mas lento por repartir la memoria entre dos runtimes que no
+    se hablan. Y sin decir una palabra: Alfa solo veia que Violeta iba lenta,
+    y una vez un timeout de 300 segundos que parecia un error de red.
+
+    LA REGLA: un runtime a la vez. Si llama.cpp esta sirviendo y no queda
+    sitio, el chat va tambien por llama.cpp -- un modelo en memoria, sin
+    turnarse.
+    """
+    from .reposo import memoria
+    m = memoria()
+    libre = m.get("libre_gb") or 0
+
+    llamacpp_vivo = False
+    try:
+        requests.get(f"{LLAMACPP}/v1/models", timeout=2).raise_for_status()
+        llamacpp_vivo = True
+    except Exception:
+        pass
+
+    if not llamacpp_vivo:
+        return {"caben": True, "llamacpp_vivo": False, "libre_gb": libre,
+                "motivo": "", "consejo": ""}
+
+    guardado = {}
+    try:
+        import json
+        guardado = json.loads(_ruta_seleccion().read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    modelo_chat = guardado.get("chat_model") or "qwen3.5:9b"
+    hace_falta = _pesa_ollama(modelo_chat)
+
+    # Margen de 1,5 GB: entrar justo significa entrar y expulsar otra cosa.
+    caben = libre > hace_falta + 1.5
+    if caben:
+        return {"caben": True, "llamacpp_vivo": True, "libre_gb": libre,
+                "hace_falta_gb": hace_falta, "motivo": "", "consejo": ""}
+    return {
+        "caben": False, "llamacpp_vivo": True, "libre_gb": libre,
+        "hace_falta_gb": hace_falta,
+        "motivo": (f"llama.cpp tiene la memoria ocupada y quedan {libre} GB "
+                   f"libres. {modelo_chat} necesita {hace_falta} GB, asi que "
+                   f"Ollama lo descarga despues de cada mensaje y el siguiente "
+                   f"vuelve a leerlo del disco entero."),
+        "consejo": ("Mientras llama.cpp este sirviendo, el chat va tambien por "
+                    "llama.cpp: un solo modelo en memoria y cuatro veces mas "
+                    "rapido. Para volver a usar el modelo pequeño en el chat, "
+                    "para llama-server."),
+    }
+
+
+def seleccion_activa() -> dict:
+    """El par chat/agente que rige AHORA. La unica fuente de verdad.
+
+    Estaba en dos sitios --el endpoint del servidor calculaba el par por
+    defecto, y este modulo leia el archivo-- y las dos versiones se
+    contradecian en cuanto el archivo no existia. Ahora lo decide esta
+    funcion y el endpoint la llama.
+
+    El agente arranca con LO MEJOR QUE HAYA VIVO, no con lo que yo escribiera
+    aqui: Qwen3.6 por llama.cpp si su servidor esta levantado, y si no, Ollama,
+    que siempre esta. Cuando Violeta se instale, esto decidira que cerebro usa
+    en la maquina de quien la compre sin que tenga que saber nada de esto.
+    """
+    global _ULTIMA
+    if _ULTIMA and time.monotonic() - _ULTIMA[0] < VIGENCIA:
+        return dict(_ULTIMA[1])
+
+    guardado = {}
+    try:
+        import json
+        guardado = json.loads(_ruta_seleccion().read_text(encoding="utf-8"))
+    except Exception:
+        pass
+
+    if par_valido(guardado.get("agent_backend"), guardado.get("agent_model")):
+        _ULTIMA = (time.monotonic(), dict(guardado))
+        return guardado
+
+    agente = {"agent_backend": "ollama_local", "agent_model": "qwen3-coder:30b"}
+    try:
+        r = requests.get(f"{LLAMACPP}/v1/models", timeout=2)
+        modelos = [m["id"] for m in (r.json().get("data") or [])]
+        if modelos:
+            agente = {"agent_backend": "llamacpp", "agent_model": modelos[0]}
+    except Exception:
+        pass
+    chat = {"chat_backend": guardado.get("chat_backend") or "ollama_local",
+            "chat_model": guardado.get("chat_model") or "qwen3.5:9b"}
+
+    # Si no caben los dos, el chat se muda al runtime que ya tiene el modelo
+    # cargado. Repartir la memoria entre dos runtimes que no se hablan hace que
+    # cada mensaje pague una carga completa: 62 s frente a 16 s, medido.
+    if agente["agent_backend"] == "llamacpp":
+        d = diagnostico()
+        if not d["caben"]:
+            chat = {"chat_backend": "llamacpp",
+                    "chat_model": agente["agent_model"],
+                    "chat_mudado": d["motivo"]}
+
+    par = {**chat, **agente}
+    _ULTIMA = (time.monotonic(), dict(par))
+    return par
+
+
+def _seleccion() -> dict:
+    return seleccion_activa()
+
+
+def estado(refrescar: bool = False) -> dict:
+    """Los dos cerebros a la vez: el del chat y el del agente."""
+    s = _seleccion()
+    return {
+        "chat": describir(s.get("chat_backend", ""), s.get("chat_model", ""), refrescar),
+        "agente": describir(s.get("agent_backend", ""), s.get("agent_model", ""), refrescar),
+    }
+
+
+# --- Lo que se le cuenta a ella ------------------------------------------
+
+_NOMBRES = {"vision": "ver imágenes", "tools": "usar herramientas",
+            "thinking": "razonar antes de contestar",
+            "completion": "escribir texto", "embedding": "medir parecidos"}
+
+
+def _frase(f: dict, papel: str) -> str:
+    if not f.get("vivo"):
+        return f"{papel}: {f.get('modelo') or 'ninguno'} (su servidor no responde ahora mismo)"
+    partes = [f"{papel}: {f['modelo']} por {f['servidor']}"]
+    if f.get("tamano"):
+        partes.append(f["tamano"])
+    if f.get("contexto_seguro"):
+        partes.append(f"{f['contexto']:,} tokens de contexto".replace(",", "."))
+    caps = [_NOMBRES.get(c, c) for c in f.get("capacidades", []) if c != "completion"]
+    if caps:
+        partes.append("sabe " + ", ".join(caps))
+    return " · ".join(partes)
+
+
+def aviso_memoria() -> str:
+    """Lo que se le enseña a Alfa cuando el chat se ha mudado de runtime.
+
+    Cambiarle el modelo por debajo sin decirselo es de las cosas que hacen que
+    una aplicacion parezca embrujada: pregunta que modelo es, sale otro, y no
+    hay explicacion en ninguna parte.
+    """
+    d = diagnostico()
+    if d["caben"]:
+        return ""
+    return d["motivo"] + " " + d["consejo"]
+
+
+def bloque_prompt() -> str:
+    """El párrafo que se le mete en el prompt para que sepa quién la mueve.
+
+    Va en el prompt y no como herramienta a propósito: preguntarle "¿qué
+    modelo eres?" no debería costar una vuelta entera del modelo llamando a
+    una herramienta para averiguar algo que ya se sabe antes de empezar.
+    """
+    e = estado()
+    return (
+        "TU CEREBRO AHORA MISMO (dato real, léelo de aquí; no lo adivines "
+        "ni digas que no puedes saberlo):\n"
+        f"  {_frase(e['chat'], 'En el chat')}\n"
+        f"  {_frase(e['agente'], 'En modo agente')}\n"
+        "Si Alfa te pregunta qué modelo eres, contéstale con esto. Puede "
+        "cambiarlo cuando quiera desde el selector, así que si te lo pregunta "
+        "otra vez más tarde, vuelve a mirar aquí: puede no ser el mismo."
+    )
+
+
+def huella() -> str:
+    """Identifica el par puesto. Si cambia, es que Alfa cambió de modelo."""
+    e = estado()
+    return f"{e['chat'].get('modelo','')}|{e['agente'].get('modelo','')}"
+
+
+def olvidar() -> None:
+    """Se llama cuando Alfa cambia de modelo: lo de antes ya no vale."""
+    global _ULTIMA
+    _CACHE.clear()
+    _ULTIMA = None

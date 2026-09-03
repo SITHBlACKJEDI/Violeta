@@ -656,6 +656,151 @@ body {
     50% { opacity: 0.5; box-shadow: 0 0 10px var(--accent-green); }
 }
 
+/* ==========================================================================
+   LA REGLA DE LA BARRA DE ESCRIBIR
+   Alfa: "es importantisimo" saber el tope ANTES de pegar un texto largo, no
+   enterarse cuando ya ha fallado. Izquierda lo que llevas escrito, derecha lo
+   que de verdad se agota: el contexto del modelo.
+   ========================================================================== */
+.regla {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 6px 4px 0;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.03em;
+    color: var(--text-dim);
+    min-height: 22px;
+}
+
+.regla-izq, .regla-der { display: flex; align-items: center; gap: 8px; }
+.regla-sep { opacity: 0.4; }
+
+.regla-tope { color: var(--accent-secondary); }
+.regla.cerca .regla-izq { color: #ffb000; }
+.regla.pasado .regla-izq { color: #ff4d6d; }
+
+/* El contexto: barra + numero. La barra se lee de un vistazo; el numero
+   sirve cuando quieres saber exactamente cuanto queda. */
+.contexto {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 3px 8px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    cursor: default;
+    transition: border-color 0.2s ease;
+}
+.barra-ctx {
+    display: block;
+    width: 46px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+}
+.barra-ctx i {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: var(--accent-secondary);
+    transition: width 0.35s ease, background 0.35s ease;
+}
+.contexto.medio .barra-ctx i { background: #ffb000; }
+.contexto.medio { border-color: #ffb000; color: #ffb000; }
+.contexto.lleno .barra-ctx i { background: #ff4d6d; }
+.contexto.lleno { border-color: #ff4d6d; color: #ff4d6d; }
+
+/* Los interruptores del modelo. Solo se pintan los que el servidor CONFIRMA
+   que ese modelo tiene: un ojo apagado en un modelo sin vision es una promesa
+   falsa, y de esas vive la desconfianza. */
+.interruptores { display: flex; align-items: center; gap: 5px; }
+.interruptor {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 3px 7px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+.interruptor:hover { border-color: var(--accent-secondary); color: var(--accent-secondary); }
+.interruptor[aria-pressed="true"] {
+    background: rgba(5, 217, 232, 0.14);
+    border-color: var(--accent-secondary);
+    color: var(--accent-secondary);
+}
+.interruptor svg { width: 12px; height: 12px; }
+.interruptor:focus-visible { outline: 2px solid var(--accent-secondary); outline-offset: 1px; }
+
+/* Aviso de que los dos modelos no caben juntos. */
+.aviso-memoria {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 4px 8px;
+    padding: 8px 11px;
+    border: 1px solid #ffb000;
+    border-left-width: 3px;
+    border-radius: 5px;
+    background: rgba(255, 176, 0, 0.09);
+    color: #ffb000;
+    font-size: 11.5px;
+    line-height: 1.5;
+}
+.aviso-memoria svg { flex: none; margin-top: 2px; }
+
+/* Lo adjuntado, antes de enviarlo. */
+.adjuntos { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 4px 0; }
+.adjunto {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-dim);
+    background: var(--bg-elevated, transparent);
+}
+.adjunto b { color: var(--accent-secondary); font-weight: 500; }
+.adjunto button {
+    background: none; border: none; cursor: pointer; padding: 0;
+    color: var(--text-dim); display: flex; line-height: 1;
+}
+.adjunto button:hover { color: #ff4d6d; }
+
+.btn-adjuntar {
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    border-radius: 6px;
+    transition: color 0.16s ease, transform 0.16s ease;
+}
+.btn-adjuntar:hover { color: var(--accent-secondary); transform: translateY(-1px); }
+.btn-adjuntar:active { transform: translateY(0) scale(0.94); }
+.btn-adjuntar:focus-visible { outline: 2px solid var(--accent-secondary); outline-offset: 1px; }
+.input-wrapper.arrastrando { outline: 2px dashed var(--accent-secondary); outline-offset: 3px; }
+
 /* EL INTERRUPTOR DE LA RAM.
    Despierta es discreto: no hay que invitar a pulsarlo. Dormida es imposible
    de no ver, porque una Violeta dormida que parece despierta es peor que no

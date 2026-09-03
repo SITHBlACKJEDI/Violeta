@@ -32,6 +32,10 @@ SIN_CABLE = {
     "chat-messages", "sessions-list", "cli-output", "banco-cuerpo",
     "memory-list", "biblio-lista", "tab-lista", "evolution-list",
     "avatar-canvas", "cerebros-panel", "memory-form",
+    # La regla de la barra: el JS los rellena, no se pulsan.
+    "regla", "regla-tope", "cuenta-caracteres", "cuenta-palabras",
+    "contexto-texto", "barra-ctx-llena", "interruptores", "adjuntos",
+    "aviso-memoria", "aviso-memoria-texto",
 }
 
 
@@ -76,6 +80,10 @@ PANELES = [
                        "model-select", "agent-backend-select",
                        "agent-model-select", "user-input", "send-btn",
                        "btn-toggle-cli"]),
+    ("BARRA", ["cuenta-caracteres", "cuenta-palabras", "regla-tope",
+               "contexto", "barra-ctx-llena", "interruptores",
+               "btn-adjuntar", "adjuntar-input", "adjuntos",
+               "aviso-memoria"]),
     ("CENTRO · CLI", ["btn-select-project", "cli-tercio", "cli-mitad",
                       "cli-todo", "btn-cli-clear", "btn-cli-close",
                       "cli-input"]),

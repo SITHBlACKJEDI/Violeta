@@ -121,6 +121,17 @@ def build_system_prompt(
     """
     parts = []
 
+    # Qué modelo la está moviendo. Va lo PRIMERO y como dato, no como
+    # herramienta: Alfa le preguntó en el chat qué modelo era y contestó que no
+    # podía saberlo. Averiguar algo que ya se sabe antes de empezar no puede
+    # costar una vuelta entera del modelo. Entre try porque si un servidor no
+    # contesta, Violeta tiene que seguir hablando igual.
+    try:
+        from .cerebro import bloque_prompt
+        parts.append(bloque_prompt())
+    except Exception:
+        pass
+
     parts.append("""REGLAS BASE:
 1. Responde en español a menos que te pidan otro idioma.
 1b. NO saludes en cada mensaje. El "¡Hola, ALFA!" va en el primero de la

@@ -135,9 +135,32 @@
                 </div>
             </div>
 
+            <!-- AVISO DE MEMORIA. Cuando llama.cpp ocupa la RAM, Ollama no
+                 puede mantener cargado el modelo del chat y lo relee del disco
+                 en CADA mensaje: 62 s frente a 16 s, medido. El chat se muda
+                 al runtime que ya tiene el modelo dentro, y eso se DICE.
+                 Cambiar el modelo por debajo en silencio hace que la
+                 aplicacion parezca embrujada. -->
+            <div class="aviso-memoria" id="aviso-memoria" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
+                </svg>
+                <span id="aviso-memoria-texto"></span>
+            </div>
+
             <div class="input-area">
                 <div class="input-wrapper">
                     <textarea id="user-input" class="user-input" placeholder="Escribe tu mensaje... (o usa /help para comandos de terminal)" rows="1"></textarea>
+                    <button id="btn-adjuntar" class="btn-adjuntar" title="Adjuntar un archivo">
+                        <!-- No es el clip de siempre: es una carpeta abriendose.
+                             Alfa pidio que se distinguiera de todas las demas. -->
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h7A1.5 1.5 0 0 1 19 10v1"/>
+                            <path d="M3.4 11h17.2a1 1 0 0 1 .96 1.28l-1.9 6.5A1.5 1.5 0 0 1 18.22 20H5.1a1.5 1.5 0 0 1-1.44-1.08l-1.9-6.5A1 1 0 0 1 2.72 11z"/>
+                        </svg>
+                        <input type="file" id="adjuntar-input" multiple hidden
+                               accept=".txt,.md,.json,.csv,.py,.js,.html,.css,.log,.yml,.yaml,.xml,.png,.jpg,.jpeg,.webp,.gif,.pdf">
+                    </button>
                     <button id="send-btn" class="send-btn" title="Enviar">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2L15 22L11 13M22 2L2 9L11 13"/></svg>
                     </button>
@@ -145,6 +168,30 @@
                         <span>&gt;_</span>
                     </button>
                 </div>
+
+                <!-- LA REGLA DE LA BARRA. Alfa: "es importantisimo" saber el
+                     tope antes de pegar un texto largo, no despues de que
+                     falle. Izquierda: lo que llevas escrito. Derecha: cuanto
+                     contexto le queda al modelo, que es lo que de verdad se
+                     agota (68% de 65K tras seis tareas, dato suyo). -->
+                <div class="regla" id="regla">
+                    <div class="regla-izq">
+                        <span id="cuenta-caracteres">0 caracteres</span>
+                        <span class="regla-sep">·</span>
+                        <span id="cuenta-palabras">0 palabras</span>
+                        <span class="regla-tope" id="regla-tope"></span>
+                    </div>
+                    <div class="regla-der">
+                        <div class="interruptores" id="interruptores"></div>
+                        <button class="contexto" id="contexto" type="button"
+                                title="Contexto del modelo">
+                            <span class="barra-ctx"><i id="barra-ctx-llena"></i></span>
+                            <span id="contexto-texto">—</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="adjuntos" id="adjuntos" hidden></div>
             </div>
 
             <!-- SEPARADOR: el terminal era una franja fija de 380px. Ahora se
@@ -536,6 +583,7 @@
     <script src="/js/markdown.js?v=__VERSION__"></script>
     <script src="/js/avatar.js?v=__VERSION__"></script>
     <script src="/js/app.js?v=__VERSION__"></script>
+    <script src="/js/barra.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
     <script src="/js/tareas.js?v=__VERSION__"></script>
 

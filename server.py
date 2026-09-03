@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.19.0"
+STATIC_VERSION = "2.20.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -391,41 +391,29 @@ class ModelSelectionsRequest(BaseModel):
     agent_model: Optional[str] = ""
 
 
+@app.get("/api/cerebro")
+async def cerebro_estado(refrescar: bool = False):
+    """Ficha de los dos cerebros: modelo, contexto y que sabe hacer.
+
+    De aqui salen tres cosas de la interfaz: el rotulo que dice que modelo
+    lleva puesto, el denominador del contador de tokens, y QUE INTERRUPTORES
+    ENSEÑAR. Un ojo de vision apagado en un modelo que no ve imagenes es una
+    promesa falsa, asi que solo se pintan los que el servidor confirma.
+    """
+    from core.cerebro import estado, diagnostico
+    return {**estado(refrescar=refrescar), "memoria": diagnostico()}
+
+
 @app.get("/api/model-selections")
 async def get_model_selections():
-    """Devuelve las selecciones de modelo guardadas."""
-    if MODEL_SELECTIONS_FILE.exists():
-        try:
-            return json.loads(MODEL_SELECTIONS_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            pass
-    # La pareja, elegida por lo que CABE y no solo por lo que puntua.
-    # Medido el 2026-09-01 en la maquina de Alfa (32 GB RAM, 8 GB VRAM):
-    #
-    #   qwen3.5:9b       5,5 GB   100% GPU        no toca la RAM
-    #   qwen3-coder:30b   19 GB   67% CPU/33% GPU ~13 GB de RAM
-    #
-    # Por eso el chat es el pequeño: vive entero en la tarjeta y deja la RAM
-    # para el agente. Al reves —qwen3-coder en el chat— iba a 1,2s por respuesta
-    # pero no dejaba sitio al agente, y un agente que no cabe es no tener
-    # agente.
-    #
-    # Aun asi los dos NO conviven: al cargar el agente, Ollama expulsa el chat.
-    # Se turnan, y cada cambio cuesta unos 30s de recarga. Con 64 GB cabrian a
-    # la vez (hay dos ranuras libres).
-    #
-    # El agente va por Ollama y no por llama.cpp a proposito: mismo 7/7 en la
-    # bateria de criterio, es no razonante, y no hay que levantar un servidor
-    # a mano antes de pedirle nada.
-    #
-    # Verificado de punta a punta: "crea el archivo prueba_agente.txt con el
-    # texto: funciona" -> archivo creado, contenido correcto, 83 segundos.
-    return {
-        "chat_backend": "ollama_local",
-        "chat_model": "qwen3.5:9b",
-        "agent_backend": "ollama_local",
-        "agent_model": "qwen3-coder:30b",
-    }
+    """El par chat/agente que rige. Lo decide core.cerebro, no esta funcion.
+
+    Estaba calculado aqui Y leido en core/cerebro.py, y las dos versiones se
+    contradecian en cuanto el archivo no existia: el chat decia un modelo y la
+    ficha del modelo decia otro. Una sola fuente.
+    """
+    from core.cerebro import seleccion_activa
+    return seleccion_activa()
 
 
 @app.post("/api/model-selections")
@@ -450,6 +438,14 @@ async def save_model_selections(req: ModelSelectionsRequest):
             data[campo] = valor
     MODEL_SELECTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     MODEL_SELECTIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Lo que Violeta sabia de su propio cerebro acaba de dejar de ser verdad.
+    # Sin esto, Alfa cambia de modelo y ella sigue diciendo el anterior hasta
+    # que caduque la cache -- justo el fallo que estamos arreglando.
+    try:
+        from core.cerebro import olvidar
+        olvidar()
+    except Exception:
+        pass
     return {"success": True}
 
 
