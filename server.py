@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.25.0"
+STATIC_VERSION = "2.26.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -389,6 +389,41 @@ class ModelSelectionsRequest(BaseModel):
     chat_model: Optional[str] = ""
     agent_backend: Optional[str] = "llamacpp"
     agent_model: Optional[str] = ""
+
+
+# ---- AVISOS -----------------------------------------------------------
+# La franja de encima del promptiador. No es un letrero: es un buzon, y
+# Violeta tambien cuelga los suyos. Ver core/avisos.py.
+
+class AvisoRequest(BaseModel):
+    texto: str
+    tipo: Optional[str] = "violeta"
+    titulo: Optional[str] = ""
+    id: Optional[str] = ""
+
+
+@app.get("/api/avisos")
+async def avisos_listar():
+    from core.avisos import resumen
+    return resumen()
+
+
+@app.post("/api/avisos")
+async def avisos_poner(req: AvisoRequest):
+    from core.avisos import poner
+    return poner(req.texto, req.tipo, req.id, req.titulo)
+
+
+@app.delete("/api/avisos/{ident}")
+async def avisos_callar(ident: str):
+    from core.avisos import callar
+    return callar(ident)
+
+
+@app.delete("/api/avisos")
+async def avisos_limpiar():
+    from core.avisos import quitar_todos
+    return quitar_todos()
 
 
 # ---- LAS HABILIDADES DE VIOLETA (skills) ------------------------------

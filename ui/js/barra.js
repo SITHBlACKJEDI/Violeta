@@ -22,8 +22,6 @@
     const ctxTexto = document.getElementById('contexto-texto');
     const ctxBarra = document.getElementById('barra-ctx-llena');
     const interruptores = document.getElementById('interruptores');
-    const aviso = document.getElementById('aviso-memoria');
-    const avisoTexto = document.getElementById('aviso-memoria-texto');
     if (!caja || !regla) return;
 
     let cerebro = null;
@@ -132,39 +130,10 @@
         pintarInterruptores();
         contar();
 
-        pintarAviso(cerebro.memoria);
     }
 
-    // El aviso de memoria: aparece cuando los dos modelos no caben, y SE VA
-    // SOLO cuando deja de aplicar.
-    //
-    // CERRARLO CALLA LA SITUACIÓN, NO EL TEXTO. La primera versión guardaba la
-    // frase exacta y volvía a enseñarla si cambiaba... y el texto lleva los GB
-    // libres dentro, que cambian cada poco: 4,2 · 3,5 · 3,2. Alfa le daba a la
-    // X, el aviso se iba, y a los veinte segundos volvía con otro número. Su
-    // conclusión —razonable— fue que la X no funcionaba.
-    //
-    // Ahora se calla la CONDICIÓN. Vuelve a hablar solo cuando la situación
-    // cambia de verdad: que quepan otra vez, o que se duerma.
-    let callado = false;
-
-    function pintarAviso(mem) {
-        if (!mem || mem.caben) {
-            aviso.hidden = true;
-            callado = false;     // se acabó el problema: la próxima vez se avisa
-            return;
-        }
-        // El texto se actualiza aunque esté callado, para que al reaparecer no
-        // enseñe una cifra vieja.
-        avisoTexto.textContent = (mem.motivo + ' ' + mem.consejo).trim();
-        aviso.hidden = callado;
-    }
-
-    document.getElementById('aviso-memoria-cerrar')
-        ?.addEventListener('click', function () {
-            callado = true;
-            aviso.hidden = true;
-        });
+    // El aviso de memoria se fue a avisos.js: ahora es uno mas de la
+    // franja, con su identidad y su X, como pidio Alfa.
 
     caja.addEventListener('input', contar);
     // Lo gastado cambia con cada respuesta, no con cada tecla.

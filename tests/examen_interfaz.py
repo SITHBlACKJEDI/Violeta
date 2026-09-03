@@ -35,7 +35,7 @@ SIN_CABLE = {
     # La regla de la barra: el JS los rellena, no se pulsan.
     "regla", "regla-tope", "cuenta-caracteres", "cuenta-palabras",
     "contexto-texto", "barra-ctx-llena", "interruptores", "adjuntos",
-    "aviso-memoria", "aviso-memoria-texto",
+    "avisos",
     # Los rellena el JS al abrir su ventana.
     "pieles-rejilla", "op-chat", "op-banco", "op-visibles", "skills-lista",
     "banco-cuerpo",
@@ -123,7 +123,7 @@ PANELES = [
     ("BARRA", ["cuenta-caracteres", "cuenta-palabras", "regla-tope",
                "contexto", "barra-ctx-llena", "interruptores",
                "btn-adjuntar", "adjuntar-input", "adjuntos",
-               "aviso-memoria"]),
+               "avisos"]),
     ("CENTRO · CLI", ["btn-select-project", "cli-tercio", "cli-mitad",
                       "cli-todo", "btn-cli-clear", "btn-cli-close",
                       "cli-input"]),

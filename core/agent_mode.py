@@ -278,6 +278,20 @@ AGENT_TOOLS = [
         "requires_confirm": True,
     },
     {
+        "name": "avisar",
+        "description": ("Cuelga un aviso en la franja de encima de donde Alfa "
+                        "escribe, que es el sitio mas visible. Para lo que "
+                        "tiene que ver AUNQUE NO ESTE MIRANDO el chat: que "
+                        "terminaste algo largo, que encontraste un problema, "
+                        "que un dato que vigilaba cambio. No la uses para "
+                        "contestarle --eso es 'responder'--: un aviso es para "
+                        "lo que sigue importando cuando la conversacion pasa."),
+        "args": {"texto": "corto, se lee de un vistazo",
+                 "tipo": "info | aviso | alerta | violeta",
+                 "titulo": "opcional, dos o tres palabras"},
+        "requires_confirm": False,
+    },
+    {
         "name": "skill_ver",
         "description": ("Que habilidades tienes aprendidas y para que sirve "
                         "cada una. Una habilidad es un procedimiento que Alfa "
@@ -709,6 +723,10 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             from .codigo import ejecutar as _py_ejecutar
             r = _py_ejecutar(args.get("codigo") or args.get("code") or "",
                              cwd=cwd, limite=int(args.get("limite", 30)))
+        elif action == "avisar":
+            from .avisos import poner as _av_poner
+            r = _av_poner(args.get("texto", ""), args.get("tipo", "violeta"),
+                          args.get("id", ""), args.get("titulo", ""))
         elif action == "skill_ver":
             from .skills import listar as _sk_listar, resumen as _sk_resumen
             r = {"success": True, "skills": _sk_listar(), **_sk_resumen()}
@@ -795,6 +813,8 @@ def step_to_human(step: dict) -> str:
     if action == "python_run":
         primera = (args.get("codigo") or args.get("code") or "").strip().split(chr(10))[0]
         return f"🐍 Ejecutar Python: {primera[:70]}"
+    if action == "avisar":
+        return f"🔔 Avisar: {str(args.get('texto', '?'))[:60]}"
     if action == "skill_ver":
         return "⭐ Ver sus habilidades aprendidas"
     if action == "skill_crear":
@@ -933,6 +953,8 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         if r.get("aviso"):
             trozos.append(f"(aviso) {r['aviso']}")
         return chr(10).join(trozos) if trozos else "El codigo corrio sin dar salida."
+    if action == "avisar":
+        return f"Aviso colgado: {r.get('aviso', {}).get('texto', '')}"
     if action == "skill_ver":
         sk = r.get("skills", [])
         if not sk:
@@ -1518,6 +1540,8 @@ def result_to_human(action: str, result: dict) -> str:
             return f"= {str(r['valor'])[:100]}"
         salida = (r.get("salida") or "").replace(chr(10), " ")
         return salida[:100] if salida else "sin salida"
+    if action == "avisar":
+        return "aviso colgado"
     if action == "skill_ver":
         return f"{r.get('activas', 0)} de {r.get('total', 0)} habilidades activas"
     if action == "skill_crear":

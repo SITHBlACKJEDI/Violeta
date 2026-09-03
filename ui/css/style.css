@@ -3203,3 +3203,72 @@ body::after {
 .volver-abajo:hover { background: var(--bg-active); }
 @keyframes asomar { from { opacity: 0; transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .volver-abajo { animation: none; } }
+
+/* ==========================================================================
+   LA FRANJA DE AVISOS
+   El sitio más visible de la aplicación. Cuatro tipos, y el color significa
+   algo: info es neutro, aviso es "ojo", alerta es "para", violeta es ella
+   hablando. Nunca decorativo.
+   ========================================================================== */
+.avisos {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 4px 8px;
+    max-height: 190px;
+    overflow-y: auto;
+}
+.avisos[hidden] { display: none; }
+
+.aviso {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 8px 11px;
+    border: 1px solid var(--border);
+    border-left-width: 3px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    animation: aviso-entra 0.2s ease;
+}
+@keyframes aviso-entra { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .aviso { animation: none; } }
+
+.aviso > svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.aviso-cuerpo { flex: 1; min-width: 0; }
+.aviso-cuerpo b {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+}
+
+.aviso--info    { border-color: var(--accent-secondary); color: var(--accent-secondary);
+                  background: color-mix(in srgb, var(--accent-secondary) 9%, transparent); }
+.aviso--aviso   { border-color: #ffb000; color: #ffb000;
+                  background: rgba(255, 176, 0, 0.09); }
+.aviso--alerta  { border-color: #ff4d6d; color: #ff4d6d;
+                  background: rgba(255, 77, 109, 0.09); }
+.aviso--violeta { border-color: var(--accent-primary); color: var(--accent-primary);
+                  background: color-mix(in srgb, var(--accent-primary) 9%, transparent); }
+
+/* La X. Área de clic generosa: era de 16px y había que apuntar. */
+.aviso-cerrar {
+    flex: none;
+    background: none;
+    border: none;
+    padding: 4px;
+    margin: -4px -4px 0 0;
+    color: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+    display: flex;
+    border-radius: 4px;
+    transition: opacity 0.15s ease, background 0.15s ease;
+}
+.aviso-cerrar svg { width: 12px; height: 12px; }
+.aviso-cerrar:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+.aviso-cerrar:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }

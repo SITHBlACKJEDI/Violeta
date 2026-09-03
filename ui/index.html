@@ -136,24 +136,15 @@
                 </div>
             </div>
 
-            <!-- AVISO DE MEMORIA. Cuando llama.cpp ocupa la RAM, Ollama no
-                 puede mantener cargado el modelo del chat y lo relee del disco
-                 en CADA mensaje: 62 s frente a 16 s, medido. El chat se muda
-                 al runtime que ya tiene el modelo dentro, y eso se DICE.
-                 Cambiar el modelo por debajo en silencio hace que la
-                 aplicacion parezca embrujada. -->
-            <div class="aviso-memoria" id="aviso-memoria" hidden>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
-                </svg>
-                <span id="aviso-memoria-texto"></span>
-                <button class="aviso-cerrar" id="aviso-memoria-cerrar"
-                        title="Cerrar este aviso" aria-label="Cerrar este aviso">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                        <path d="M18 6L6 18M6 6l12 12"/>
-                    </svg>
-                </button>
-            </div>
+            <!-- LA FRANJA DE AVISOS. No es un letrero: es un buzon.
+                 Empezo con uno solo --el de la memoria-- cableado a mano, y
+                 Alfa lo dijo: aqui van a hacer falta muchos, de la aplicacion
+                 y DE LA PROPIA VIOLETA, y todos con su X.
+                 Cada aviso es un elemento con su identidad, y la X cierra ESE.
+                 La version anterior recordaba el TEXTO del aviso callado, y
+                 el texto llevaba los GB libres dentro: cambiaba el numero y
+                 el aviso volvia. Parecia que el boton no servia. -->
+            <div class="avisos" id="avisos"></div>
 
             <div class="input-area">
                 <!-- Alfa escribe prompts largos: tirando de aqui crece hacia
@@ -746,6 +737,7 @@
     <script src="/js/barra.js?v=__VERSION__"></script>
     <script src="/js/pieles.js?v=__VERSION__"></script>
     <script src="/js/promptiador.js?v=__VERSION__"></script>
+    <script src="/js/avisos.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
     <script src="/js/tareas.js?v=__VERSION__"></script>
 
