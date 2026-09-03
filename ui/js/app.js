@@ -1805,15 +1805,22 @@ async function runAgentInstruction(instruction) {
                 return;
             }
 
-            if (data.status === 'parse_failed') {
-                cliPrint(`❌ ${data.error}`, 'cli-err');
+            // Fallo: se dice el motivo y se acaba. `error` y `parse_failed`
+            // van juntos porque para Alfa son lo mismo: no salio.
+            if (data.status === 'parse_failed' || data.status === 'error') {
+                cliPrint(`❌ ${data.error || 'terminó sin decir por qué'}`, 'cli-err');
                 avatarSet('error', 3000);
                 return;
             }
 
             // El backend terminó: nada más que aprobar.
+            // Sin los `??` salia "🏁 Terminado · undefined pasos · undefined"
+            // cuando el bucle moria por una salida que no rellenaba los
+            // campos. El backend ya los rellena siempre; esto es el cinturon.
             if (data.status !== 'needs_confirm') {
-                cliPrint(`🏁 Terminado · ${data.steps_executed} pasos · ${data.model_used}`, 'cli-dim');
+                const pasos = data.steps_executed ?? 0;
+                const modelo = data.model_used || 'modelo desconocido';
+                cliPrint(`🏁 Terminado · ${pasos} paso${pasos === 1 ? '' : 's'} · ${modelo}`, 'cli-dim');
                 return;
             }
 

@@ -60,6 +60,20 @@ def generate_openai_tools(agent_tools: list) -> list:
 from core.reposo import RespetaReposo
 
 
+# EL TIEMPO DE ESPERA SALE DEL TECHO DE TOKENS, NO AL REVES.
+#
+# Estaba en 180s, un numero puesto cuando el techo eran 2048 tokens. Al subir
+# el techo a 8192 --para que quepa un archivo de verdad-- la cuenta cambio:
+# 8192 tokens a los 26 tok/s que da Qwen3.6 en esta maquina son 315 segundos
+# solo de generacion, mas el prompt. Con 180s la peticion moria SIEMPRE justo
+# cuando el modelo estaba escribiendo lo importante.
+#
+# El 2026-09-02, con el techo ya subido, el juego de serpiente de Alfa fallo
+# por esto: "Timeout: llama.cpp no respondio en 180s". 900 deja margen para
+# el techo entero a la mitad de esa velocidad.
+ESPERA_LARGA = 900
+
+
 class LlamacppBackend(RespetaReposo):
     """Backend para llama.cpp server con /v1/chat/completions (OpenAI-compatible).
 
@@ -68,7 +82,7 @@ class LlamacppBackend(RespetaReposo):
     """
 
     def __init__(self, model_path: str = "", base_url: str = "http://localhost:8080",
-                 timeout: int = 180):
+                 timeout: int = 900):
         self.model_path = model_path
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
@@ -249,7 +263,10 @@ class LlamacppBackend(RespetaReposo):
         payload = {
             "prompt": full_prompt,
             "temperature": temperature,
-            "n_predict": 2048,
+            # 2048 no da para escribir un archivo de verdad: el contenido
+            # entero viaja dentro de `args.content` del JSON. Ver la nota de
+            # TECHO_AGENTE en ollama_backend.py.
+            "n_predict": 8192,
             "stream": False,
         }
 

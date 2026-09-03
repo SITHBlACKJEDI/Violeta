@@ -35,9 +35,35 @@ TECHO_TOKENS = 1536
 CORTES = ["\nUsuario:", "\nVioleta:"]
 
 
-def opciones(temperature: float) -> dict:
+# EL AGENTE NECESITA MUCHO MAS AIRE QUE EL CHAT.
+#
+# El techo de 1536 lo puse para el CHAT, contra un razonamiento que no cerraba.
+# Aplicaba tambien al agente, y ahi es letal: cuando el modelo escribe un
+# archivo, el contenido entero viaja dentro de `args.content` del JSON. Un
+# juego de serpiente son 300 lineas, unos 5.000 tokens. El JSON se cortaba a
+# los 1536, el parser fallaba, y el bucle moria sin decir por que.
+#
+# El 2026-09-02 Alfa le pidio ese juego y la carpeta quedo vacia. No es que el
+# modelo no supiera: es que no le cabia la respuesta.
+TECHO_AGENTE = 8192
+
+# CUANTO SE ESPERA SALE DEL TECHO, NO DE UN NUMERO SUELTO.
+#
+# La llamada del agente esperaba 120 segundos, puestos cuando el techo eran
+# 1536 tokens. Con 8192, un modelo lento tarda mucho mas que eso solo en
+# generar, y la peticion moria justo cuando estaba escribiendo lo importante.
+# A 15 tokens/s --lo que da un modelo modesto en una maquina normal-- 8192
+# tokens son 546 segundos. 900 deja margen sin dejar a Alfa esperando para
+# siempre si algo se cuelga de verdad.
+ESPERA_AGENTE = 900
+ESPERA_CHAT = 120
+
+
+def opciones(temperature: float, agente: bool = False) -> dict:
     """Las opciones de generacion, con freno, en un solo sitio."""
-    return {"temperature": temperature, "num_predict": TECHO_TOKENS, "stop": CORTES}
+    return {"temperature": temperature,
+            "num_predict": TECHO_AGENTE if agente else TECHO_TOKENS,
+            "stop": CORTES}
 
 
 # Dejar que Ollama SEPARE el razonamiento en su propio campo.
@@ -77,10 +103,10 @@ MANTENER_CARGADO = "20m"
 
 
 def _cuerpo(modelo: str, prompt: str, system: str, temperature: float,
-            stream: bool) -> dict:
+            stream: bool, agente: bool = False) -> dict:
     cuerpo = {"model": modelo, "prompt": prompt, "system": system,
               "stream": stream, "keep_alive": MANTENER_CARGADO,
-              "options": opciones(temperature)}
+              "options": opciones(temperature, agente)}
     if PENSAR and modelo not in _SIN_PENSAR:
         cuerpo["think"] = True
     return cuerpo
@@ -176,14 +202,20 @@ class OllamaBackend(RespetaReposo):
         if self._en_reposo():
             return self._aviso_reposo()
         url = f"{self.base_url}/api/generate"
-        payload = _cuerpo(self.model, prompt, system, temperature, stream=False)
+        # El agente pide temperatura baja (0.4) y pasa por aqui con `grammar`
+        # declarado; el chat va a 0.7 sin gramatica. Es la señal que ya existe
+        # para distinguirlos sin cambiar el contrato de todos los backends.
+        es_agente = temperature <= 0.5
+        payload = _cuerpo(self.model, prompt, system, temperature,
+                          stream=False, agente=es_agente)
+        espera = ESPERA_AGENTE if es_agente else ESPERA_CHAT
 
         try:
-            resp = requests.post(url, json=payload, timeout=120)
+            resp = requests.post(url, json=payload, timeout=espera)
             if _rechaza_pensar(resp):
                 _SIN_PENSAR.add(self.model)
                 payload.pop("think", None)
-                resp = requests.post(url, json=payload, timeout=120)
+                resp = requests.post(url, json=payload, timeout=espera)
             resp.raise_for_status()
             data = resp.json()
             content = data.get("response", "")

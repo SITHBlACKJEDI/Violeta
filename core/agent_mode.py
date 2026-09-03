@@ -1034,6 +1034,33 @@ def run_agent_loop(
     def _huella(accion, args) -> tuple:
         return (accion, json.dumps(args or {}, sort_keys=True))
 
+    def terminar(status: str, error: str = "", **extra) -> dict:
+        """La ÚNICA salida del bucle. Siempre avisa y siempre lleva lo mismo.
+
+        El 2026-09-02 Alfa le pidió un juego de serpiente y el terminal dijo
+        `🏁 Terminado · undefined pasos · undefined`. Dos de las salidas de
+        error devolvían un dict sin `steps_executed` ni `model_used` y sin
+        emitir ningún evento: la interfaz no tenía qué pintar y el fallo se
+        quedó sin explicar. Un bucle que muere en silencio es peor que uno
+        que falla, porque no se puede arreglar lo que no deja rastro.
+        """
+        if error:
+            emitir("error", {"error": error, "status": status})
+        else:
+            emitir("fin", {"respuesta": extra.get("final_answer", ""),
+                           "pasos": len(history), "status": status})
+        return {
+            "success": status != "error",
+            "status": status,
+            "error": error,
+            "history": history,
+            "steps_executed": len(history),
+            "backend_used": (router.active_backend.__class__.__name__
+                             if router.active_backend else None),
+            "model_used": getattr(router, "active_model", None),
+            **extra,
+        }
+
     final_answer = None
 
     # Los pasos ya dados, para no repetirlos. Y arranca CON LO QUE YA SE HIZO,
@@ -1093,14 +1120,11 @@ def run_agent_loop(
                 prompt_user, base_system, tools=openai_tools, temperature=0.4
             )
             if not result.get("success"):
-                return {
-                    "success": False,
-                    # El status es OBLIGATORIO: sin el, quien nos llama no
-                    # distingue "fallo" de "termino bien y no dijo nada".
-                    "status": "error",
-                    "error": f"Modelo fallo en paso {step_num + 1}: {result.get('error')}",
-                    "history": history,
-                }
+                # El status es OBLIGATORIO: sin el, quien nos llama no
+                # distingue "fallo" de "termino bien y no dijo nada".
+                return terminar("error",
+                                f"El modelo falló en el paso {step_num + 1}: "
+                                f"{result.get('error')}")
 
             # Convertir tool_calls a formato steps
             tool_calls = result.get("tool_calls", [])
@@ -1145,14 +1169,11 @@ def run_agent_loop(
             grammar = None
             result = router.generate(prompt_user, base_system, 0.4, grammar=grammar)
             if not result.get("success"):
-                return {
-                    "success": False,
-                    # El status es OBLIGATORIO: sin el, quien nos llama no
-                    # distingue "fallo" de "termino bien y no dijo nada".
-                    "status": "error",
-                    "error": f"Modelo fallo en paso {step_num + 1}: {result.get('error')}",
-                    "history": history,
-                }
+                # El status es OBLIGATORIO: sin el, quien nos llama no
+                # distingue "fallo" de "termino bien y no dijo nada".
+                return terminar("error",
+                                f"El modelo falló en el paso {step_num + 1}: "
+                                f"{result.get('error')}")
 
             # Usar el parser v2 con saneador de backslashes
             parse_result = parse_agent_response_v2(result.get("content", ""))
@@ -1195,16 +1216,18 @@ def run_agent_loop(
                 continue
             else:
                 # Máximo de reintentos alcanzado
-                return {
-                    "success": True,
-                    "status": "parse_failed",
-                    "error": f"No se pudo parsear la respuesta del modelo después de {max_parse_retries} reintentos",
-                    "raw_response": result.get("content", "")[:2000],
-                    "history": history,
-                    "steps_executed": len(history),
-                    "backend_used": router.active_backend.__class__.__name__ if router.active_backend else None,
-                    "model_used": router.active_model,
-                }
+                # Casi siempre es una respuesta CORTADA, no un modelo tonto:
+                # si el JSON llego al techo de tokens a mitad de un
+                # `content`, no hay nada que parsear. Se dice en castellano.
+                cortada = len(result.get("content", "")) > 0
+                return terminar(
+                    "parse_failed",
+                    ("No pude entender la respuesta del modelo tras "
+                     f"{max_parse_retries} intentos"
+                     + (". Parece cortada a mitad: puede que lo que intentaba "
+                        "escribir no quepa en una sola respuesta." if cortada
+                        else ".")),
+                    raw_response=result.get("content", "")[:2000])
         
         parse_retries = 0  # Reset retry counter on successful parse
 

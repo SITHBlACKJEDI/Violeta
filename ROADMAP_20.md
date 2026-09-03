@@ -30,15 +30,26 @@ para reanudar tras un permiso dentro de una misma instrucción.
 - [ ] «Esa carpeta», «el juego», «lo de antes» resuelven a lo que fue
 - [ ] Prueba fija: dos instrucciones encadenadas por referencia
 
-### 0b. Techo de tokens por modo ⬜
+### 0b. Techo de tokens por modo ✅
 `TECHO_TOKENS = 1536` es un freno del chat que aplica al agente. Un archivo
 de 300 líneas dentro de `args.content` no cabe: el JSON se corta, el parser
 falla, el bucle muere. **Hoy el agente no puede escribir ningún archivo
 real.**
 
-- [ ] `num_predict` alto en agente, 1536 solo en chat
+- [x] `num_predict` alto en agente, 1536 solo en chat
 - [ ] Detectar truncado y decírselo al modelo: «escribe el archivo en partes»
-- [ ] Prueba fija: el Snake, tal cual lo pidió Alfa. El archivo existe, pesa
+
+**HECHO, y hacían falta DOS arreglos.** Subir el techo a 8192 destapó el
+siguiente límite: 8192 tokens a 26 tok/s son 315 segundos, y el tiempo de
+espera eran 180 en llama.cpp y **120 en Ollama**. La petición moría justo
+cuando el modelo escribía lo importante. Ahora la espera sale del techo, no
+de un número suelto.
+
+**Comprobado con el prompt de Alfa tal cual:** `serpiente.html`, 28 KB, en la
+carpeta que pidió. Y no solo existe — se abre, se dibuja, cero errores de
+consola, con inicio, pausa, reiniciar, tres dificultades, selector de
+velocidad, puntos y récord. 413 s, 4 pasos.
+- [x] Prueba fija: el Snake, tal cual lo pidió Alfa. El archivo existe, pesa
       más de 5 KB, se abre
 
 ---
@@ -80,7 +91,7 @@ hablan. Ahora, si no caben, el chat se muda al runtime que ya tiene el modelo
 dentro — y lo dice en un aviso, porque cambiar el modelo por debajo en silencio
 hace que la aplicación parezca embrujada.
 
-### 3. El terminal muere sin decir por qué 🔶
+### 3. El terminal muere sin decir por qué ✅
 El `network error` **ya está resuelto**: era el par descuadrado
 `llamacpp + qwen3-coder:30b` en disco — llama-server recibía un modelo que no
 tenía. `cerebro.par_valido()` lo impide desde hoy.
@@ -90,9 +101,14 @@ undefined`. **Cuatro salidas del bucle no emiten `fin`.** Rompe la regla 6 del
 SPEC: dejar rastro.
 
 - [x] `network error`: causa encontrada y cerrada
-- [ ] Una sola salida del bucle, `terminar(motivo)`, que siempre emite `fin`
-- [ ] El motivo llega a la interfaz en castellano: «me corté a mitad de la
+- [x] Una sola salida del bucle, `terminar(motivo)`, que siempre emite `fin`
+- [x] El motivo llega a la interfaz en castellano: «me corté a mitad de la
       respuesta», «el modelo no contestó», no `undefined`
+
+**HECHO.** Y sirvió de inmediato: al reintentar el Snake, el fallo salió como
+*«El modelo falló en el paso 1: Timeout: llama.cpp no respondió en 180s»* en
+vez de `undefined`. Eso es lo que permitió encontrar el segundo problema en
+un minuto en vez de a ciegas.
 
 ---
 
