@@ -1,0 +1,218 @@
+/* ==========================================================================
+   LAS PIELES DE VIOLETA
+   ==========================================================================
+   Una piel es SOLO este bloque de variables. Ni una regla de layout, ni un
+   tamaño, ni una posición: si una piel necesitara cambiar la estructura, no
+   sería una piel, sería otra aplicación.
+
+   Eso es lo que hace que Alfa pueda crear las suyas, intercambiarlas y —como
+   quiere— venderlas: son treinta líneas de texto que se mandan por correo.
+
+   CÓMO SE AÑADE UNA
+   -----------------
+   Copiar un bloque, cambiarle el nombre en `[data-piel="..."]`, retocar los
+   colores, y añadir su ficha a PIELES en ui/js/pieles.js. Nada más.
+
+   LAS VARIABLES, POR SI ALGUIEN ESCRIBE UNA
+   -----------------------------------------
+   bg-deep       el fondo de más atrás, el más oscuro (o el más claro)
+   bg-primary    el fondo del área de trabajo
+   bg-secondary  burbujas, campos
+   bg-tertiary   realces suaves
+   bg-panel      los paneles laterales
+   bg-hover      al pasar por encima
+   bg-active     lo seleccionado
+   accent-primary    el color de marca. El que se ve primero
+   accent-secondary  el de los datos y lo técnico
+   accent-tertiary   el tercero, para acentos raros
+   accent-green      "va bien"       accent-yellow  "ojo"
+   text-primary  el texto que se lee     text-secondary  el de apoyo
+   text-dim      rótulos y unidades      border  las líneas
+   ========================================================================== */
+
+
+/* ─── 1 · NEÓN ────────────────────────────────────────────── la de siempre
+   La primera cara de Violeta. Cyberpunk de rosa y cian sobre negro casi puro.
+   Tiene carácter; su límite es que a quien no está en ese mundo le dice
+   "esto no es para ti". */
+[data-piel="neon"] {
+    --bg-deep: #05050a;      --bg-primary: #0a0a12;   --bg-secondary: #0e0e1a;
+    --bg-tertiary: #121220;  --bg-panel: #0c0c18;     --bg-hover: #1a1a2e;
+    --bg-active: #1e1e35;
+    --accent-primary: #ff2a6d;   --accent-secondary: #05d9e8;
+    --accent-tertiary: #d300c5;  --accent-green: #01ff70;  --accent-yellow: #f5f532;
+    --text-primary: #e0e0f0;  --text-secondary: #7a7a9a;  --text-dim: #4a4a6a;
+    --border: #1a1a30;
+    --border-glow: rgba(5, 217, 232, 0.3);
+    --shadow-glow: 0 0 20px rgba(5, 217, 232, 0.1);
+    --radio: 8px;  --linea: 1px;
+}
+
+/* ─── 2 · NOCTURNO ─────────────────────────────── la que no descarta nadie
+   Azul de medianoche con UN solo acento cálido. Sin edad y sin gremio: se la
+   enseñas a un ejecutivo o a un chaval de dieciséis y ninguno piensa que no
+   va con él. Donde Neón usa cuatro colores peleándose, aquí trabaja uno. */
+[data-piel="nocturno"] {
+    --bg-deep: #0a0d12;      --bg-primary: #0d1117;   --bg-secondary: #141a22;
+    --bg-tertiary: #1b2531;  --bg-panel: #11161d;     --bg-hover: #1b2531;
+    --bg-active: #22303f;
+    --accent-primary: #f0883e;   --accent-secondary: #7ea6c8;
+    --accent-tertiary: #a5a2ff;  --accent-green: #56d364;  --accent-yellow: #e3b341;
+    --text-primary: #e6edf3;  --text-secondary: #9fb0c0;  --text-dim: #63748a;
+    --border: #1f2833;
+    --border-glow: rgba(240, 136, 62, 0.25);
+    --shadow-glow: 0 2px 16px rgba(0, 0, 0, 0.4);
+    --radio: 12px;  --linea: 1px;
+}
+
+/* ─── 3 · FÓSFORO ──────────────────────────────────── terminal de verdad
+   Verde fósforo sobre negro. La estética de la que venía Alfa con Pi Agent.
+   A quien le gusta le gusta muchísimo; y todo en monoespaciada cansa la vista
+   en textos largos, que es lo que Violeta escribe. */
+[data-piel="fosforo"] {
+    --bg-deep: #080b08;      --bg-primary: #0c0f0c;   --bg-secondary: #0f130f;
+    --bg-tertiary: #162017;  --bg-panel: #0a0d0a;     --bg-hover: #162017;
+    --bg-active: #1d2a1e;
+    --accent-primary: #4ade80;   --accent-secondary: #86efac;
+    --accent-tertiary: #fbbf24;  --accent-green: #4ade80;  --accent-yellow: #fbbf24;
+    --text-primary: #c8e6c9;  --text-secondary: #7fa382;  --text-dim: #4f6b52;
+    --border: #1d291e;
+    --border-glow: rgba(74, 222, 128, 0.35);
+    --shadow-glow: 0 0 14px rgba(74, 222, 128, 0.12);
+    --radio: 0px;  --linea: 1px;
+}
+
+/* ─── 4 · ESTUDIO ────────────────────────────────────────── papel y filete
+   Clara, editorial, con morado apagado. La más elegante para leer y la peor
+   para trabajar de noche: el papel a las once quema. */
+[data-piel="estudio"] {
+    --bg-deep: #EFECE5;      --bg-primary: #FBFAF7;   --bg-secondary: #FFFFFF;
+    --bg-tertiary: #F4F2EE;  --bg-panel: #F4F2EE;     --bg-hover: #EAE6DE;
+    --bg-active: #E3DCD0;
+    --accent-primary: #6B3FA0;   --accent-secondary: #0F6E5C;
+    --accent-tertiary: #A8562B;  --accent-green: #2F7D32;  --accent-yellow: #A8730B;
+    --text-primary: #1B1A17;  --text-secondary: #57544D;  --text-dim: #8B877E;
+    --border: #DFDBD2;
+    --border-glow: rgba(107, 63, 160, 0.22);
+    --shadow-glow: 0 1px 3px rgba(0, 0, 0, 0.07);
+    --radio: 3px;  --linea: 1px;
+}
+
+/* ─── 5 · TINTA ──────────────────────────────────── la que aprueba un jefe
+   Blanca, azul corporativo, cero brillo. No ofende a nadie y no enamora a
+   nadie: eso es a la vez su mérito y su problema. Vale si algún día se
+   venden licencias a empresas. */
+[data-piel="tinta"] {
+    --bg-deep: #EDF1F7;      --bg-primary: #FFFFFF;   --bg-secondary: #FFFFFF;
+    --bg-tertiary: #F7F8FA;  --bg-panel: #F7F8FA;     --bg-hover: #EDF1F7;
+    --bg-active: #DEE7F5;
+    --accent-primary: #1D4ED8;   --accent-secondary: #0F766E;
+    --accent-tertiary: #7C3AED;  --accent-green: #15803D;  --accent-yellow: #A16207;
+    --text-primary: #14181F;  --text-secondary: #4B5563;  --text-dim: #8A94A3;
+    --border: #E4E7EC;
+    --border-glow: rgba(29, 78, 216, 0.2);
+    --shadow-glow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    --radio: 5px;  --linea: 1px;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LAS CINCO AVANZADAS
+   Alfa las pidió "para desarrolladores e ingenieros muy avanzados". Lo que
+   eso significa en la práctica: más densidad, menos decoración, y el color
+   usado para SIGNIFICAR algo —un estado, un tipo de dato— en vez de para
+   adornar. Todas son oscuras porque se trabaja de noche.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ─── 6 · MATRIZ ───────────────────────────────────────────── la lluvia
+   Verde sobre negro absoluto, sin una sola curva. El acento secundario es
+   blanco puro: en Matrix lo que importa se ve blanco antes de volverse
+   verde. Densidad máxima, cero brillo salvo en lo activo. */
+[data-piel="matriz"] {
+    --bg-deep: #000000;      --bg-primary: #010401;   --bg-secondary: #041004;
+    --bg-tertiary: #071807;  --bg-panel: #000200;     --bg-hover: #0a220a;
+    --bg-active: #0d2f0d;
+    --accent-primary: #00ff41;   --accent-secondary: #e8ffe8;
+    --accent-tertiary: #008f11;  --accent-green: #00ff41;  --accent-yellow: #9dff00;
+    --text-primary: #b8ffb8;  --text-secondary: #4faf50;  --text-dim: #2a6b2c;
+    --border: #0d2f0d;
+    --border-glow: rgba(0, 255, 65, 0.45);
+    --shadow-glow: 0 0 22px rgba(0, 255, 65, 0.16);
+    --radio: 0px;  --linea: 1px;
+}
+
+/* ─── 7 · TRON ──────────────────────────────────────────── la rejilla
+   Cian eléctrico sobre negro azulado, con ámbar SOLO para lo que reclama
+   atención — en TRON el naranja es el bando contrario, no un adorno. Líneas
+   finas y esquinas de un grado: la rejilla se lee, no se decora. */
+[data-piel="tron"] {
+    --bg-deep: #000306;      --bg-primary: #020a12;   --bg-secondary: #04121d;
+    --bg-tertiary: #071c2b;  --bg-panel: #010810;     --bg-hover: #0a2536;
+    --bg-active: #0e3247;
+    --accent-primary: #6fe9ff;   --accent-secondary: #00c8ff;
+    --accent-tertiary: #ff9d2f;  --accent-green: #6fe9ff;  --accent-yellow: #ff9d2f;
+    --text-primary: #d6f6ff;  --text-secondary: #6d9db3;  --text-dim: #3c6478;
+    --border: #0d3348;
+    --border-glow: rgba(111, 233, 255, 0.5);
+    --shadow-glow: 0 0 18px rgba(0, 200, 255, 0.2);
+    --radio: 1px;  --linea: 1px;
+}
+
+/* ─── 8 · NEUROMANTE ───────────────────────────── consola sucia de los 80
+   Magenta y ámbar sobre gris carbón. No es cyberpunk limpio de película: es
+   el de la novela, con el cromo rayado. El fondo NO es negro sino gris
+   sucio, que es lo que lo separa de las otras oscuras. */
+[data-piel="neuromante"] {
+    --bg-deep: #121013;      --bg-primary: #17141a;   --bg-secondary: #1e1a22;
+    --bg-tertiary: #262030;  --bg-panel: #141118;     --bg-hover: #2a2334;
+    --bg-active: #352b42;
+    --accent-primary: #ff4fa3;   --accent-secondary: #ffb238;
+    --accent-tertiary: #9d7cff;  --accent-green: #5ddba4;  --accent-yellow: #ffb238;
+    --text-primary: #ded6e4;  --text-secondary: #9b8fa6;  --text-dim: #6b6076;
+    --border: #2c2536;
+    --border-glow: rgba(255, 79, 163, 0.3);
+    --shadow-glow: 0 0 20px rgba(157, 124, 255, 0.14);
+    --radio: 2px;  --linea: 1px;
+}
+
+/* ─── 9 · REPLICANTE ──────────────────────────────── ámbar entre la lluvia
+   Blade Runner: ámbar cálido y humo sobre verde-azulado muy oscuro. La única
+   piel donde el acento principal es un color CÁLIDO sobre un fondo frío, y
+   por eso es la que más "atmósfera" tiene sin gritar. */
+[data-piel="replicante"] {
+    --bg-deep: #050a0b;      --bg-primary: #0a1214;   --bg-secondary: #101b1e;
+    --bg-tertiary: #17262a;  --bg-panel: #081113;     --bg-hover: #1a2c31;
+    --bg-active: #22383e;
+    --accent-primary: #ffa348;   --accent-secondary: #5fd3c4;
+    --accent-tertiary: #ff6b4a;  --accent-green: #5fd3c4;  --accent-yellow: #ffcf70;
+    --text-primary: #e8ddd0;  --text-secondary: #a2968a;  --text-dim: #6b6259;
+    --border: #1c2f34;
+    --border-glow: rgba(255, 163, 72, 0.3);
+    --shadow-glow: 0 0 26px rgba(255, 163, 72, 0.1);
+    --radio: 4px;  --linea: 1px;
+}
+
+/* ─── 10 · CERO ──────────────────────────────────── ingeniería sin adorno
+   Gris sobre gris. El único color de toda la piel es el de ESTADO: verde
+   funciona, ámbar ojo, rojo roto. Todo lo demás es tipografía y espacio.
+   Es la más difícil de hacer bien y la que mejor envejece: cuando llevas
+   ocho horas mirando una pantalla, el color que no significa nada estorba. */
+[data-piel="cero"] {
+    --bg-deep: #0b0b0c;      --bg-primary: #121213;   --bg-secondary: #17171a;
+    --bg-tertiary: #1e1e21;  --bg-panel: #0f0f11;     --bg-hover: #1e1e21;
+    --bg-active: #26262b;
+    --accent-primary: #d4d4d8;   --accent-secondary: #a1a1aa;
+    --accent-tertiary: #71717a;  --accent-green: #4ade80;  --accent-yellow: #facc15;
+    --text-primary: #e4e4e7;  --text-secondary: #a1a1aa;  --text-dim: #6b6b73;
+    --border: #232327;
+    --border-glow: rgba(212, 212, 216, 0.22);
+    --shadow-glow: none;
+    --radio: 3px;  --linea: 1px;
+}
+
+
+/* ─── Lo que las pieles pueden mover además del color ────────────────────
+   `--radio` y `--linea` los usan los componentes nuevos. Los viejos todavía
+   llevan sus valores escritos a mano; se van pasando aquí según se tocan
+   (ver REINGENIERIA.md §5: 164 colores literales pendientes). */
+.app { border-radius: 0; }

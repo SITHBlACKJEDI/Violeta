@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.21.0"
+STATIC_VERSION = "2.22.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -389,6 +389,47 @@ class ModelSelectionsRequest(BaseModel):
     chat_model: Optional[str] = ""
     agent_backend: Optional[str] = "llamacpp"
     agent_model: Optional[str] = ""
+
+
+# ---- LAS HABILIDADES DE VIOLETA (skills) ------------------------------
+# Un procedimiento escrito, no codigo. Ver core/skills.py.
+#
+# Van en /api/habilidades y no en /api/skills porque ESE YA EXISTE, mas abajo,
+# y es otra cosa: la categoria de memoria donde se guardan las habilidades de
+# ALFA ("Python 95%, JavaScript 85%"). Dos cosas distintas con el mismo nombre
+# en ingles; en castellano se distinguen solas.
+
+class SkillRequest(BaseModel):
+    nombre: str
+    descripcion: Optional[str] = ""
+    instrucciones: str
+    disparadores: Optional[str] = ""
+    activa: Optional[bool] = True
+
+
+@app.get("/api/habilidades")
+async def skills_listar():
+    from core.skills import listar, resumen
+    return {"skills": listar(), **resumen()}
+
+
+@app.post("/api/habilidades")
+async def skills_guardar(req: SkillRequest):
+    from core.skills import guardar
+    return guardar(req.nombre, req.descripcion, req.instrucciones,
+                   req.disparadores, bool(req.activa))
+
+
+@app.delete("/api/habilidades/{nombre}")
+async def skills_borrar(nombre: str):
+    from core.skills import borrar
+    return borrar(nombre)
+
+
+@app.post("/api/habilidades/{nombre}/encender")
+async def skills_encender(nombre: str, req: dict = Body(default={})):
+    from core.skills import encender
+    return encender(nombre, bool(req.get("activa", True)))
 
 
 @app.get("/api/cerebro")

@@ -132,6 +132,17 @@ def build_system_prompt(
     except Exception:
         pass
 
+    # Las habilidades que APLICAN a lo que acaba de pedir, no todas. Meterlas
+    # todas ahogaria el contexto igual que lo ahogaban las catorce
+    # herramientas del servidor MCP: el mismo error con otra ropa.
+    try:
+        from .skills import bloque_prompt as _skills_bloque
+        bloque = _skills_bloque(conversation[-1500:] if conversation else "")
+        if bloque:
+            parts.append(bloque)
+    except Exception:
+        pass
+
     parts.append("""REGLAS BASE:
 1. Responde en español a menos que te pidan otro idioma.
 1b. NO saludes en cada mensaje. El "¡Hola, ALFA!" va en el primero de la

@@ -1,0 +1,97 @@
+{
+  "_": "Servidores MCP. Cada uno presta sus herramientas a Violeta como si fueran suyas. 'solo' limita cuales se le declaran: cada herramienta cuesta prompt, y un modelo pequeño con cuarenta opciones tantea. 'activo': false lo deja apuntado sin arrancarlo. Los de aqui son TODOS GRATIS y sin clave salvo donde se diga.",
+  "servidores": {
+    "archivos": {
+      "nombre": "Archivos",
+      "que_aporta": "Arbol de carpetas, mover ficheros, metadatos",
+      "comando": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "C:/AI"
+      ],
+      "solo": [
+        "directory_tree",
+        "move_file",
+        "get_file_info"
+      ],
+      "activo": true,
+      "gratis": true
+    },
+    "memoria": {
+      "nombre": "Memoria en grafo",
+      "que_aporta": "Relaciones entre cosas: 'que se de Gustavo' trae lo conectado a Gustavo",
+      "comando": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "activo": false,
+      "gratis": true
+    },
+    "pensar": {
+      "nombre": "Pensamiento por pasos",
+      "que_aporta": "Le obliga a descomponer un problema antes de actuar",
+      "comando": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ],
+      "activo": false,
+      "gratis": true
+    },
+    "git": {
+      "nombre": "Git",
+      "que_aporta": "Historial, diffs, ramas. Para quien programa, de lo mas util",
+      "comando": "uvx",
+      "args": [
+        "mcp-server-git",
+        "--repository",
+        "C:/AI/ESCARLATIA"
+      ],
+      "activo": false,
+      "gratis": true,
+      "necesita": "uv (pip install uv)"
+    },
+    "navegador": {
+      "nombre": "Navegador",
+      "que_aporta": "Abrir paginas de verdad y leerlas: lo que no puede web_leer",
+      "comando": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ],
+      "activo": false,
+      "gratis": true,
+      "aviso": "La primera vez descarga un navegador (~150 MB)"
+    },
+    "sqlite": {
+      "nombre": "Bases de datos SQLite",
+      "que_aporta": "Consultar cualquier .db del disco sin escribir SQL a mano",
+      "comando": "uvx",
+      "args": [
+        "mcp-server-sqlite",
+        "--db-path",
+        "C:/AI/datos.db"
+      ],
+      "activo": false,
+      "gratis": true,
+      "necesita": "uv"
+    },
+    "github": {
+      "nombre": "GitHub",
+      "que_aporta": "Issues, pull requests, buscar codigo en repos",
+      "comando": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-github"
+      ],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": ""
+      },
+      "activo": false,
+      "gratis": true,
+      "necesita": "un token personal de GitHub (gratis)"
+    }
+  }
+}

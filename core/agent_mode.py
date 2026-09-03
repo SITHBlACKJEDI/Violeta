@@ -278,6 +278,28 @@ AGENT_TOOLS = [
         "requires_confirm": True,
     },
     {
+        "name": "skill_ver",
+        "description": ("Que habilidades tienes aprendidas y para que sirve "
+                        "cada una. Una habilidad es un procedimiento que Alfa "
+                        "te enseño por escrito, no una herramienta."),
+        "args": {},
+        "requires_confirm": False,
+    },
+    {
+        "name": "skill_crear",
+        "description": ("Aprender un procedimiento y guardarlo para siempre. "
+                        "Usala cuando Alfa te explique COMO quiere que hagas "
+                        "algo y tenga pinta de repetirse: 'cuando revises "
+                        "codigo, hazlo asi', 'mis informes van siempre con "
+                        "este formato'. No es para guardar datos —eso es "
+                        "biblio_guardar—: es para guardar una FORMA DE HACER."),
+        "args": {"nombre": "corto y con guiones, ej: revisar-codigo",
+                 "descripcion": "una linea: para que sirve",
+                 "instrucciones": "los pasos, tal como los seguirias",
+                 "disparadores": "palabras que la activan, separadas por comas"},
+        "requires_confirm": True,
+    },
+    {
         "name": "mcp_servidores",
         "description": ("Que servidores MCP tienes enchufados y que "
                         "herramientas te dan. Usala si te preguntan de que "
@@ -687,6 +709,14 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
             from .codigo import ejecutar as _py_ejecutar
             r = _py_ejecutar(args.get("codigo") or args.get("code") or "",
                              cwd=cwd, limite=int(args.get("limite", 30)))
+        elif action == "skill_ver":
+            from .skills import listar as _sk_listar, resumen as _sk_resumen
+            r = {"success": True, "skills": _sk_listar(), **_sk_resumen()}
+        elif action == "skill_crear":
+            from .skills import guardar as _sk_guardar
+            r = _sk_guardar(args.get("nombre", ""), args.get("descripcion", ""),
+                            args.get("instrucciones", ""),
+                            args.get("disparadores", ""))
         elif action == "mcp_servidores":
             from .mcp import estado as _mcp_estado
             r = {"success": True, **_mcp_estado()}
@@ -765,6 +795,10 @@ def step_to_human(step: dict) -> str:
     if action == "python_run":
         primera = (args.get("codigo") or args.get("code") or "").strip().split(chr(10))[0]
         return f"🐍 Ejecutar Python: {primera[:70]}"
+    if action == "skill_ver":
+        return "⭐ Ver sus habilidades aprendidas"
+    if action == "skill_crear":
+        return f"⭐ Aprender: {args.get('nombre', '?')}"
     if action == "mcp_servidores":
         return "🔌 Ver que tiene enchufado por MCP"
     if action.startswith("mcp_"):
@@ -899,6 +933,20 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
         if r.get("aviso"):
             trozos.append(f"(aviso) {r['aviso']}")
         return chr(10).join(trozos) if trozos else "El codigo corrio sin dar salida."
+    if action == "skill_ver":
+        sk = r.get("skills", [])
+        if not sk:
+            return ("No tienes ninguna habilidad aprendida todavia. Si Alfa te "
+                    "explica como quiere que hagas algo, guardalo con skill_crear.")
+        lineas = [f"{r.get('activas', 0)} de {r.get('total', 0)} activas:"]
+        lineas += [f"  {'ON ' if x['activa'] else 'off'} {x['nombre']}: {x['descripcion']}"
+                   for x in sk]
+        return chr(10).join(lineas)
+    if action == "skill_crear":
+        s_ = r.get("skill", {})
+        return (f"{'Actualizada' if r.get('reemplazada') else 'Aprendida'}: "
+                f"{s_.get('nombre')}. Se activara cuando Alfa diga "
+                f"{', '.join(s_.get('disparadores') or ['su nombre'])}.")
     if action == "mcp_servidores":
         srv = r.get("servidores", [])
         if not srv:
@@ -1470,6 +1518,10 @@ def result_to_human(action: str, result: dict) -> str:
             return f"= {str(r['valor'])[:100]}"
         salida = (r.get("salida") or "").replace(chr(10), " ")
         return salida[:100] if salida else "sin salida"
+    if action == "skill_ver":
+        return f"{r.get('activas', 0)} de {r.get('total', 0)} habilidades activas"
+    if action == "skill_crear":
+        return f"aprendida: {r.get('skill', {}).get('nombre', '?')}"
     if action == "mcp_servidores":
         return (f"{r.get('activos', 0)} servidores MCP, "
                 f"{r.get('herramientas_totales', 0)} herramientas")

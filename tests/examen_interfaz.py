@@ -36,6 +36,9 @@ SIN_CABLE = {
     "regla", "regla-tope", "cuenta-caracteres", "cuenta-palabras",
     "contexto-texto", "barra-ctx-llena", "interruptores", "adjuntos",
     "aviso-memoria", "aviso-memoria-texto",
+    # Los rellena el JS al abrir su ventana.
+    "pieles-rejilla", "op-chat", "op-banco", "op-visibles", "skills-lista",
+    "banco-cuerpo",
 }
 
 
@@ -46,6 +49,24 @@ def ids_html():
     for m in re.finditer(r"<(\w+)[^>]*\bid=\"([^\"]+)\"", texto):
         etiqueta, ident = m.group(1), m.group(2)
         salida[ident] = etiqueta
+    return salida
+
+
+def enviados_por_formulario():
+    """Botones `type="submit"`: los cablea el `submit` del formulario.
+
+    `btn-skill-guardar` salió como BOTÓN MUERTO y funciona perfectamente:
+    nadie escucha su `click` porque el formulario escucha su `submit`, que
+    además es lo correcto — así también envía al pulsar Enter. Marcarlo en
+    rojo enseñaría a "arreglarlo" empeorándolo.
+    """
+    texto = HTML.read_text(encoding="utf-8")
+    salida = set()
+    for etiqueta in re.findall(r'<button[^>]*>', texto):
+        if 'type="submit"' in etiqueta:
+            m = re.search(r'id="([^"]+)"', etiqueta)
+            if m:
+                salida.add(m.group(1))
     return salida
 
 
@@ -63,13 +84,32 @@ def ids_creados_por_js():
 
 
 def ids_js():
-    """Todo id que el JavaScript busca, de cualquiera de las formas."""
+    """Todo id que el JavaScript busca, de cualquiera de las formas.
+
+    Incluidos los ayudantes. `pieles.js` define `const G = id =>
+    document.getElementById(id)` y luego usa `G('btn-pieles')`: buscando solo
+    `getElementById("...")` literal, el examen marcó como BOTONES MUERTOS
+    trece botones perfectamente cableados. Un examen con puntos ciegos avisa
+    en rojo de lo que funciona, y eso es peor que no medir.
+    """
     encontrados = set()
     for f in JS:
         texto = f.read_text(encoding="utf-8")
         encontrados |= set(re.findall(r"getElementById\(\s*[\"']([^\"']+)", texto))
         encontrados |= set(re.findall(r"querySelector(?:All)?\(\s*[\"']#([\w-]+)", texto))
         encontrados |= set(re.findall(r"\$\(\s*[\"']#([\w-]+)", texto))
+
+        # Los atajos: `const G = id => document.getElementById(id)` y sus
+        # variantes. Se busca cómo se llama el ayudante y luego sus llamadas.
+        atajos = re.findall(
+            r"(?:const|let|var)\s+(\w+)\s*=\s*\(?\s*\w+\s*\)?\s*=>\s*document\.getElementById",
+            texto)
+        atajos += re.findall(
+            r"function\s+(\w+)\s*\([^)]*\)\s*\{\s*return\s+document\.getElementById",
+            texto)
+        for atajo in set(atajos):
+            encontrados |= set(re.findall(
+                rf"\b{re.escape(atajo)}\(\s*[\"']([\w-]+)[\"']\s*\)", texto))
     return encontrados
 
 
@@ -94,6 +134,15 @@ PANELES = [
                     "bf-tipo", "bf-contenido", "bf-cancelar", "bf-guardar"]),
     ("TABLERO", ["tab-q", "tab-cerrar", "tn-texto", "tn-prioridad",
                  "tab-limpiar"]),
+    ("PIEL Y PANELES", ["btn-pieles", "pieles-rejilla", "btn-close-pieles",
+                        "btn-paneles", "op-chat", "op-banco", "op-visibles",
+                        "btn-restaurar-paneles", "btn-close-paneles",
+                        "banco-mover", "banco-cerrar", "banco-limpiar"]),
+    ("HABILIDADES", ["btn-skills", "skills-buscar", "btn-skill-nueva",
+                     "skill-form", "sk-nombre", "sk-descripcion",
+                     "sk-disparadores", "sk-instrucciones",
+                     "btn-skill-guardar", "btn-skill-cancelar",
+                     "skills-lista", "btn-close-skills"]),
     ("VENTANAS", ["btn-close-settings", "btn-save-config", "btn-add-evolution",
                   "btn-close-rename", "btn-confirm-rename", "btn-cancel-delete",
                   "btn-confirm-delete", "btn-confirm-name",
@@ -103,6 +152,7 @@ PANELES = [
 
 def main():
     html, js = ids_html(), ids_js()
+    js |= enviados_por_formulario()
     print(f"\n  EXAMEN DE INTERFAZ · {len(html)} ids en el HTML · "
           f"{len(js)} usados por el JS ({len(JS)} archivos)\n")
 
