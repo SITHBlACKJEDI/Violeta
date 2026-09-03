@@ -128,11 +128,36 @@ def _guardar(d: dict) -> None:
     ruta.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _parar_motores() -> list[str]:
+    """Para los motores que Violeta sabe arrancar, y devuelve cuáles paró.
+
+    Sin esto, "Liberar RAM" hacía la mitad de su trabajo: descargaba los
+    modelos de Ollama y dejaba llama-server con 16,6 GB. Alfa lo pulsó el
+    2026-09-02 y la memoria no bajó — la aplicación decía "dormida" y hasta
+    informaba de que quedaban 3,8 GB libres, o sea que veía el problema y no
+    lo tocaba.
+
+    Ollama sobrevive porque es un servicio del sistema y descarga sus modelos
+    sola; llama-server es un proceso que Violeta lanzó y que hay que parar.
+    """
+    parados = []
+    try:
+        from .motores import listar, parar as _parar
+        for clave in listar():
+            r = _parar(clave)
+            if r.get("success") and not r.get("ya_estaba"):
+                parados.append(r.get("clave", clave))
+    except Exception:
+        pass
+    return parados
+
+
 def dormir(motivo: str = "") -> dict:
     """Suelta todos los modelos y deja de cargar hasta nueva orden."""
     antes = memoria()
     tenia = cargados()
     soltados = [m["nombre"] for m in tenia if _soltar(m["nombre"])]
+    soltados += _parar_motores()
     _guardar({"dormida": True, "desde": datetime.now().isoformat(),
               "motivo": motivo})
 

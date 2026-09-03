@@ -216,9 +216,17 @@ def diagnostico() -> dict:
     sitio, el chat va tambien por llama.cpp -- un modelo en memoria, sin
     turnarse.
     """
-    from .reposo import memoria
+    from .reposo import memoria, dormida
     m = memoria()
     libre = m.get("libre_gb") or 0
+
+    # Dormida no hay nada que avisar: no se va a cargar ningún modelo, así que
+    # no hay pelea por la RAM. El aviso se quedaba en pantalla diciendo que
+    # quedaban 3,8 GB cuando ya había 19,8 y estaba dormida — un letrero que
+    # no se entera de que el problema se acabó.
+    if dormida():
+        return {"caben": True, "llamacpp_vivo": False, "libre_gb": libre,
+                "dormida": True, "motivo": "", "consejo": ""}
 
     llamacpp_vivo = False
     try:

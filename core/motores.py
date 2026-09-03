@@ -80,6 +80,102 @@ def _lanzar(ejecutable: str, args: list) -> None:
     )
 
 
+def _pid_en_puerto(puerto: int) -> int | None:
+    """Quién escucha en ese puerto. `netstat` está en todo Windows; psutil no."""
+    try:
+        salida = subprocess.run(
+            ["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True,
+            timeout=10, creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        ).stdout
+    except Exception:
+        return None
+    for linea in salida.splitlines():
+        partes = linea.split()
+        if len(partes) >= 5 and partes[3].upper() == "LISTENING":
+            direccion = partes[1]
+            if direccion.rsplit(":", 1)[-1] == str(puerto):
+                try:
+                    return int(partes[4])
+                except ValueError:
+                    return None
+    return None
+
+
+def _imagen_de(pid: int) -> str:
+    """El nombre del ejecutable de un PID, para no matar a quien no es."""
+    try:
+        salida = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, timeout=10,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        ).stdout.strip()
+    except Exception:
+        return ""
+    return salida.split(",")[0].strip('"') if "," in salida else ""
+
+
+def parar(clave: str) -> dict:
+    """Para un motor declarado y libera su memoria.
+
+    Alfa pulsó "Liberar RAM" el 2026-09-02 y el modelo seguía ocupando 16,6 GB:
+    `reposo` descargaba los modelos de Ollama pero llama-server es un PROCESO
+    APARTE que nadie tocaba. Violeta hasta informaba de que quedaban 3,8 GB
+    libres — detectaba el problema y no actuaba sobre él.
+
+    Este build de llama.cpp no tiene endpoint para dormirse (`/sleep` da 404,
+    la acción de slots da 501), así que la única forma de devolver la memoria
+    es parar el proceso. Se vuelve a levantar con `arrancar(clave)`.
+
+    SE IDENTIFICA POR PUERTO, NO POR NOMBRE. Matar todo lo que se llame
+    `llama-server.exe` mataría también el que Alfa tenga abierto para otra
+    cosa. El puerto lo declara el config, es de este motor, y además se
+    comprueba que el ejecutable del PID sea el declarado antes de tocarlo.
+    """
+    motor = _config().get(clave)
+    if not motor:
+        return {"success": False, "error": f"Motor desconocido: {clave}"}
+
+    nombre = motor.get("nombre", clave)
+    if not _responde(motor.get("salud", "")):
+        return {"success": True, "ya_estaba": True, "clave": clave,
+                "mensaje": f"{nombre} no estaba en marcha."}
+
+    puerto = motor.get("puerto")
+    pid = _pid_en_puerto(puerto) if puerto else None
+    if not pid:
+        return {"success": False,
+                "error": f"{nombre} responde pero no encuentro quién escucha "
+                         f"en el puerto {puerto}. No paro nada a ciegas."}
+
+    # Doble comprobación: el puerto dice quién es, el ejecutable lo confirma.
+    esperado = Path(motor.get("ejecutable", "")).name.lower()
+    imagen = _imagen_de(pid).lower()
+    if esperado and imagen and imagen != esperado:
+        return {"success": False,
+                "error": f"En el puerto {puerto} hay '{imagen}', no "
+                         f"'{esperado}'. No lo toco."}
+
+    try:
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/F", "/T"] if os.name == "nt"
+            else ["kill", "-9", str(pid)],
+            capture_output=True, timeout=15,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        )
+    except Exception as e:
+        return {"success": False, "error": f"No pude pararlo: {e}"}
+
+    # Soltar 16 GB no es instantáneo. Se comprueba, no se supone.
+    import time
+    for _ in range(10):
+        time.sleep(0.4)
+        if not _responde(motor.get("salud", ""), timeout=1.0):
+            return {"success": True, "ya_estaba": False, "clave": clave,
+                    "pid": pid, "mensaje": f"{nombre} parado."}
+    return {"success": False,
+            "error": f"Mandé parar {nombre} (PID {pid}) pero sigue respondiendo."}
+
+
 def arrancar(clave: str) -> dict:
     """Levanta un motor declarado, si no está ya vivo.
 

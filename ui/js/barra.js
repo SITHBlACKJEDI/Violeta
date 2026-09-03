@@ -132,17 +132,35 @@
         pintarInterruptores();
         contar();
 
-        // Cuando los dos modelos no caben, el chat se muda de runtime solo.
-        // Eso SE DICE: cambiarle el modelo por debajo sin avisar hace que la
-        // aplicación parezca embrujada.
-        const mem = cerebro.memoria;
-        if (mem && !mem.caben) {
-            avisoTexto.textContent = mem.motivo + ' ' + mem.consejo;
-            aviso.hidden = false;
-        } else {
-            aviso.hidden = true;
-        }
+        pintarAviso(cerebro.memoria);
     }
+
+    // El aviso de memoria: aparece cuando los dos modelos no caben, y SE VA
+    // SOLO cuando deja de aplicar. Se quedó en pantalla diciendo "quedan
+    // 3,8 GB" cuando ya había 19,8 y Violeta estaba dormida — un letrero que
+    // no se entera de que el problema se acabó es peor que no ponerlo.
+    //
+    // Y se puede cerrar. Pero cerrarlo calla ESE aviso, no la próxima vez:
+    // si el texto cambia porque cambió la situación, vuelve a salir.
+    let calladoPara = null;
+
+    function pintarAviso(mem) {
+        if (!mem || mem.caben) {
+            aviso.hidden = true;
+            calladoPara = null;      // se acabó: la próxima vez se avisa otra vez
+            return;
+        }
+        const texto = (mem.motivo + ' ' + mem.consejo).trim();
+        if (texto === calladoPara) { aviso.hidden = true; return; }
+        avisoTexto.textContent = texto;
+        aviso.hidden = false;
+    }
+
+    document.getElementById('aviso-memoria-cerrar')
+        ?.addEventListener('click', function () {
+            calladoPara = avisoTexto.textContent.trim();
+            aviso.hidden = true;
+        });
 
     caja.addEventListener('input', contar);
     // Lo gastado cambia con cada respuesta, no con cada tecla.
