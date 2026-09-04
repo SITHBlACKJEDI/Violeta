@@ -26,7 +26,13 @@ def delta_ollama(linea: bytes):
 # razonamiento que nunca cerraba— y la interfaz se quedo colgada escribiendo.
 # Una respuesta normal de Violeta gasta unos 500 tokens: esto deja 3x de aire.
 # Truncar una respuesta larguisima es malo; colgarse para siempre es peor.
-TECHO_TOKENS = 1536
+# ACTUALIZADO el 2026-09-03: 1536 se puso cuando el chat era omnicoder-9b,
+# que NO razona. Con qwen3.5:9b por defecto el techo incluye el razonamiento:
+# medido, gasto 619 tokens pensando solo para decir "hola", y con un prompt de
+# verdad --personalidad, memoria, habilidades-- se comia el presupuesto entero
+# y devolvia la respuesta VACIA. Alfa veia el chat en blanco tras 31 segundos.
+# 4096 deja sitio para pensar Y contestar, y sigue siendo un freno.
+TECHO_TOKENS = 4096
 
 # El historial se le inyecta al modelo como transcripcion literal
 # "Usuario: ... / Violeta: ...". Si sigue la transcripcion en vez de parar,
@@ -219,6 +225,32 @@ class OllamaBackend(RespetaReposo):
             resp.raise_for_status()
             data = resp.json()
             content = data.get("response", "")
+
+            # VACIA: reintentar SIN las secuencias de parada.
+            #
+            # El 2026-09-03 el chat devolvia respuestas en blanco tras 31
+            # segundos, y era un bucle que se alimentaba solo. El historial se
+            # le inyecta al modelo como transcripcion "Usuario: ... /
+            # Violeta: ...". Una respuesta vacia se guardaba en la sesion, asi
+            # que el modelo leia "Violeta: \nUsuario: ..." y aprendia que
+            # despues de su nombre no va nada. Entonces emitia `\nVioleta:` de
+            # entrada --que es una parada-- y devolvia vacio. Otra vacia mas al
+            # historial, y a la siguiente peor.
+            #
+            # Las paradas protegen de que el modelo siga la transcripcion
+            # inventandose el turno de Alfa, asi que no se quitan: se quitan
+            # SOLO en el reintento, cuando ya sabemos que con ellas no dijo
+            # nada. Medido: sin paradas, la misma peticion contesta bien.
+            if not (content or "").strip():
+                sin_paradas = dict(payload)
+                sin_paradas["options"] = {**payload.get("options", {}), "stop": []}
+                try:
+                    r2 = requests.post(url, json=sin_paradas, timeout=espera)
+                    r2.raise_for_status()
+                    content = r2.json().get("response", "") or content
+                except Exception:
+                    pass
+
             if isinstance(content, str):
                 content = content.encode('utf-8', errors='ignore').decode('utf-8')
             return {

@@ -524,13 +524,25 @@ class VioletaAgent:
             result["agent_final_answer"] = agent_final_answer
             result["agent_model_used"] = agent_model_used
 
-            self.sessions.add_message(
-                self.current_session["id"],
-                "assistant",
-                clean_content,
-                result.get("backend_used", ""),
-                result.get("model_used", ""),
-            )
+            # UN TURNO VACÍO NO SE GUARDA. Es la raíz de un bucle que se
+            # alimenta solo: el historial se le inyecta al modelo como
+            # transcripción "Usuario: ... / Violeta: ...", así que una
+            # respuesta en blanco le enseña que después de su nombre no va
+            # nada. El modelo imita el patrón, emite `\nVioleta:` —que es una
+            # secuencia de parada— y devuelve vacío otra vez. Cada vacía hace
+            # más probable la siguiente.
+            #
+            # El backend ya reintenta sin paradas cuando pasa; esto es el
+            # segundo cierre, para que si alguna vez vuelve a colarse una, no
+            # envenene la conversación entera.
+            if (clean_content or "").strip():
+                self.sessions.add_message(
+                    self.current_session["id"],
+                    "assistant",
+                    clean_content,
+                    result.get("backend_used", ""),
+                    result.get("model_used", ""),
+                )
 
         return result
 

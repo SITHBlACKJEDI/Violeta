@@ -34,7 +34,20 @@ agent = VioletaAgent()
 agent.router.register("ollama_local", OllamaBackend(model="qwen3.5:9b", cloud=False))
 agent.router.register("ollama_cloud", OllamaBackend(model="deepseek-v4-flash:cloud", cloud=True))
 agent.router.register("llamacpp", LlamacppBackend(base_url="http://localhost:8080"))
-agent.router.select("ollama_local", "carstenuhlig/omnicoder-9b:latest")
+
+# El router arranca con LO QUE DICE LA FUENTE DE VERDAD, no con un nombre
+# escrito aqui. Estaba fijado a `carstenuhlig/omnicoder-9b:latest` mientras
+# `/api/model-selections` y la ficha de cerebro.py decian `qwen3.5:9b`: una
+# peticion al chat sin modelo explicito la contestaba omnicoder, y Violeta
+# jurando que era qwen3.5. Es el mismo fallo de "no sabe que modelo es" que ya
+# arreglamos, entrando por otra puerta.
+try:
+    from core.cerebro import seleccion_activa as _sel
+    _s = _sel()
+    agent.router.select(_s.get("chat_backend", "ollama_local"),
+                        _s.get("chat_model", "qwen3.5:9b"))
+except Exception:
+    agent.router.select("ollama_local", "qwen3.5:9b")
 
 agent.start_session()
 
