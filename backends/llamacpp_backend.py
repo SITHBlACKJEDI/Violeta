@@ -298,19 +298,29 @@ class LlamacppBackend(RespetaReposo):
         }
 
     def health_check(self) -> bool:
+        """Mira el PUERTO antes de hablar HTTP.
+
+        Esta version probaba DOS endpoints con 5 segundos cada uno: con
+        llama-server apagado eran hasta 10 segundos, en un endpoint que la
+        interfaz llama al abrirse. Ver core/red.py.
+        """
+        from core.red import de_url
+        if not de_url(self.base_url):
+            return False
         try:
-            resp = requests.get(f"{self.base_url}/health", timeout=5)
-            return resp.status_code == 200
+            return requests.get(f"{self.base_url}/health", timeout=3).status_code == 200
         except Exception:
             try:
-                resp = requests.get(f"{self.base_url}/v1/models", timeout=5)
-                return resp.status_code == 200
+                return requests.get(f"{self.base_url}/v1/models", timeout=3).status_code == 200
             except Exception:
                 return False
 
     def list_models(self) -> list:
+        from core.red import de_url
+        if not de_url(self.base_url):
+            return []
         try:
-            resp = requests.get(f"{self.base_url}/v1/models", timeout=10)
+            resp = requests.get(f"{self.base_url}/v1/models", timeout=3)
             if resp.status_code == 200:
                 data = resp.json()
                 models = []

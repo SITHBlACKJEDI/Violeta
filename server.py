@@ -398,12 +398,12 @@ async def select_backend(req: BackendSelectRequest):
 
 
 @app.get("/api/backends/health")
-async def health_check():
+def health_check():
     return agent.router.health_check_all()
 
 
 @app.get("/api/backends/models")
-async def list_models():
+def list_models():
     """Devuelve los modelos REALES de cada backend (no lista fija)."""
     result = {}
     for name, backend in agent.router.backends.items():
@@ -501,7 +501,7 @@ async def skills_encender(nombre: str, req: dict = Body(default={})):
 
 
 @app.get("/api/cerebro")
-async def cerebro_estado(refrescar: bool = False):
+def cerebro_estado(refrescar: bool = False):
     """Ficha de los dos cerebros: modelo, contexto y que sabe hacer.
 
     De aqui salen tres cosas de la interfaz: el rotulo que dice que modelo

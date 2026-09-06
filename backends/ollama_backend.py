@@ -1,6 +1,8 @@
 """Ollama backend for Violeta - supports local and cloud."""
 
 import json
+import os
+
 import requests
 from typing import Optional
 
@@ -167,6 +169,9 @@ class OllamaBackend(RespetaReposo):
     ):
         self.model = model
         self.cloud = cloud
+        # La nube de Ollama necesita llave. Si no la hay, este backend no
+        # existe: se dice y no se pregunta. Ver health_check.
+        self.api_key = os.environ.get("OLLAMA_API_KEY", "").strip()
         if cloud:
             self.base_url = "https://api.ollama.com"
         else:
@@ -279,16 +284,38 @@ class OllamaBackend(RespetaReposo):
                 "backend_used": f"ollama_cloud" if self.cloud else "ollama_local",
             }
 
+    def _cabeceras(self) -> dict:
+        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+
     def health_check(self) -> bool:
+        """Mira el PUERTO antes de hablar HTTP.
+
+        Preguntarle a un servidor apagado con requests cuesta segundos, y esto
+        se pregunta al abrir la aplicacion para cada backend. Ver core/red.py.
+        """
+        from core.red import de_url
+        if self.cloud and not self.api_key:
+            # Sin llave, api.ollama.com contesta 401. La respuesta es la misma
+            # —no esta disponible— y preguntarselo cuesta un viaje por internet
+            # cada vez que se abre la aplicacion.
+            return False
+        if not de_url(self.base_url):
+            return False
         try:
-            resp = requests.get(f"{self.base_url}/api/tags", timeout=5)
-            return resp.status_code == 200
+            return requests.get(f"{self.base_url}/api/tags",
+                                headers=self._cabeceras(), timeout=3).status_code == 200
         except Exception:
             return False
 
     def list_models(self) -> list:
+        from core.red import de_url
+        if self.cloud and not self.api_key:
+            return []
+        if not de_url(self.base_url):
+            return []
         try:
-            resp = requests.get(f"{self.base_url}/api/tags", timeout=10)
+            resp = requests.get(f"{self.base_url}/api/tags",
+                                headers=self._cabeceras(), timeout=3)
             if resp.status_code == 200:
                 data = resp.json()
                 return [m["name"] for m in data.get("models", [])]

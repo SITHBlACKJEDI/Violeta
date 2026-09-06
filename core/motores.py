@@ -141,6 +141,10 @@ def _matar(pid: int, nombre: str, clave: str, motor: dict,
     except Exception as e:
         return {"success": False, "error": f"No pude pararlo: {e}"}
 
+    # Su puerto acaba de cerrarse: lo que la sonda recuerde ya no vale.
+    from core.red import olvidar
+    olvidar()
+
     # Soltar 16 GB no es instantáneo. Se comprueba, no se supone.
     import time
     for _ in range(10):
@@ -244,6 +248,9 @@ def arrancar(clave: str) -> dict:
         _lanzar(ejecutable, list(motor.get("args", [])))
     except Exception as e:
         return {"success": False, "error": f"No pude lanzarlo: {e}"}
+
+    from core.red import olvidar
+    olvidar()
 
     return {
         "success": True, "ya_estaba": False, "clave": clave,

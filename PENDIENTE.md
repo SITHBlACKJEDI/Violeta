@@ -1,0 +1,163 @@
+# Lo que queda
+
+**3 de septiembre de 2026.** Todo lo pendiente, en un sitio. Lo de arriba
+bloquea; lo de abajo puede esperar sin que duela.
+
+Cada línea dice **por qué está donde está**. Una lista sin motivos se
+reordena sola cada vez que alguien la mira.
+
+    ✅ hecho    🔶 a medias    ⬜ sin empezar    🧊 en remojo
+
+---
+
+## AHORA · lo que se nota cada vez que la usas
+
+### 1. Los 9 segundos de la aplicación ⬜
+Medido hoy: un mensaje tarda 16 s, de los cuales **7 son el modelo y 9 son
+Violeta**. `_build_context` ya baja a 0,17 s en caliente, así que están en
+otro sitio — el camino de streaming, guardar la sesión, o el parseo de
+memoria. Hay que perfilarlo con el servidor corriendo, no en un script.
+
+### 2. El contador de contexto dice un número que no es ⬜
+**Ollama sirve 4.096 tokens por defecto**, no los 262.144 que aguanta el
+modelo. La barra enseña el máximo del modelo, que no es lo que le están
+dando. Hay que enseñar **lo servido**, y poder subirlo (`num_ctx`).
+
+> Medido: subir `num_ctx` a 16384 con esta GPU lo hizo **más lento** (16,6 s
+> frente a 4,6 s) porque el KV cache se come la VRAM. O sea que no es solo
+> «ponlo más alto»: hay que decidirlo según lo que quepa.
+
+### 3. La primera respuesta tarda 45 segundos ⬜
+Es cargar el modelo en VRAM. Se puede precalentar al arrancar, en segundo
+plano, como ya se hace con MCP. El usuario no debería pagar eso.
+
+### 4. Que lo adjuntado llegue al modelo 🔶
+El botón, el arrastre y la lista funcionan. **El contenido no llega.** Texto
+al prompt; imágenes solo si el modelo ve.
+
+### 5. Contar tokens de verdad 🔶
+Ahora son ~4 caracteres estimados. Por eso el rótulo lleva `~`.
+
+---
+
+## SIGUIENTE · lo que le falta para trabajar en serio
+
+### 6. Memoria entre instrucciones del terminal ⬜
+Cada `$>` empieza de cero. «Dentro de esa carpeta que creaste» va a su cwd.
+Es el último de los dos que rompieron el juego de serpiente; el otro (el
+techo de tokens) ya está.
+
+### 7. Compactación automática de contexto ⬜
+Al 70%, resumir lo viejo y seguir. Sin esto una sesión larga se muere. Tus
+datos: 68% de 65K tras seis tareas.
+
+### 8. Verificación que EJECUTA ⬜
+Que antes de decir «hecho» intente arrancar lo que construyó. Sale del
+CustomTkinter que decía «100% funcional» y no abría.
+
+### 9. Reintentos ante fallos pasajeros ⬜
+Un corte de red no puede acabar una tarea de veinte minutos.
+
+### 10. Aprobar varios pasos de una vez ⬜
+Cada permiso corta el bucle. Ya bajó de 112 s a 43 s; esto baja más.
+
+---
+
+## INTERFAZ · lo que pediste y no está
+
+### 11. El avatar ⬜
+- Ventana **más ancha**, con el suelo tridimensional más marcado
+- **Selector de 5-6 aspectos**: el Tetratomo actual, Metatrón, flor de la
+  vida, Yggdrasil, y dos o tres mascotas (perro, gato, lobo, pájaro)
+- Que Violeta pregunte cuál prefieres
+
+### 12. Pestañas de chat ⬜
+Varias conversaciones abiertas como en el navegador. Clic derecho en el
+historial → abrir en pestaña.
+
+### 13. Una columna, dos modos ⬜
+Chat y agente dejan de pelearse la pantalla. El split pasa a ser **estado**:
+aparece solo mientras trabaja.
+
+### 14. Terminal de verdad dentro de Violeta ⬜
+Un terminal conectado a tu máquina, y **que Violeta lance los suyos** — como
+hace Antigravity: le pides algo, abre un terminal, escribe los comandos,
+pide permiso, y arranca lo que sea.
+
+### 15. Paneles al estilo Wave AI ⬜
+Mover, ampliar, reubicar como bloques. Hay que estudiar cómo lo resuelven
+ellos antes de copiar la idea a medias.
+
+### 16. Bloques de código con color y copiar ⬜
+Barato y se nota en cada respuesta.
+
+### 17. Editor de pieles ⬜
+Que el usuario cree la suya: colores, tipografías, **imágenes de fondo por
+panel**. Las diez que hay son el cimiento; falta la mesa de diseño.
+
+---
+
+## PRODUCTO · para poder venderla
+
+### 18. Detectar el hardware y sugerir modelos ⬜
+Que al instalarse mire RAM, GPU y CPU y **diga qué le va a ir bien a esa
+máquina**. Es lo que evita que alguien con un portátil normal se sienta
+estafado.
+
+### 19. Primera ejecución guiada ⬜
+Un modelo pequeño incluido que ayude a configurar y a aprender a usarla.
+
+### 20. Que cambie de modelo sola ⬜
+«Cámbiate al grande» y lo hace. Y que lo proponga cuando la tarea lo pida.
+
+### 21. Ejecutable ⬜
+PyInstaller. Cinco dependencias juegan a favor.
+
+### 22. Licencias ⬜
+Clave firmada, activación sin llamar a casa. Es un producto de privacidad.
+
+---
+
+## LO QUE TE DEBO Y NO HE HECHO
+
+### 23. Las 30 ideas innovadoras ⬜
+Las pediste para leerlas con calma. Requiere buscar en foros, Hugging Face,
+daily.dev y proyectos con muchas estrellas, y destilar lo que la gente pide
+y nadie ha hecho. Es un trabajo de una sesión entera, no un rato.
+
+### 24. MCP: los siete servidores, probados ⬜
+Están declarados en `data/mcp.example.json` — archivos, memoria en grafo,
+pensamiento por pasos, git, navegador, sqlite y github, **todos gratis**.
+Falta probarlos uno a uno y dejar los buenos activos.
+
+---
+
+## EN REMOJO
+
+Ni malas ni descartadas. **Hoy no tocan.**
+
+- Mercado de pieles entre usuarios
+- Estudio de gustos en aplicaciones agénticas
+- Que Pi corra dentro del terminal de Violeta
+- Obsidian *(decidido: no integrarse con Obsidian sino con su formato — un
+  vault es una carpeta de `.md` con `[[enlaces]]`, y eso ya lo sabe leer)*
+- Que se reprograme a sí misma sin supervisión — **no antes de que 8 y 9
+  estén**, o vende reembolsos
+
+---
+
+## HECHO HOY, para que no se pierda
+
+- Un **llama-server zombi** ocupaba 7,4 de los 8,2 GB de la GPU y `parar()`
+  lo daba por muerto porque no respondía. GPU liberada: 7.430 → 1.026 MiB
+- Probar si llama.cpp vive costaba **4 segundos** cuando estaba apagado, y se
+  pregunta varias veces por mensaje
+- Los servidores MCP se arrancaban **dentro del primer mensaje** (3,5 s)
+- El chat devolvía **respuestas en blanco**: las vacías se guardaban en la
+  sesión y le enseñaban al modelo a callarse
+- El router arrancaba con **otro modelo** del que decía la ficha
+
+---
+
+*Lo que se hace ahora, en orden, está en [ROADMAP_20.md](ROADMAP_20.md). Las
+ideas sin fecha, en [IDEAS.md](IDEAS.md). El estado, en [STATUS.md](STATUS.md).*
