@@ -37,12 +37,64 @@ def _config() -> dict:
         return {}
 
 
+def _alias(datos: dict) -> str:
+    """El nombre con el que ese motor publica su modelo (`--alias`).
+
+    Es una ETIQUETA, no una ruta: se puede enseñar. Hace falta porque un motor
+    apagado no puede decir que modelo sirve, y sin este nombre el modelo de
+    llama.cpp desaparecia del selector cada vez que el servidor no estaba
+    levantado. Alfa elegia Qwen3.6-35B-A3B, se apagaba llama-server, y la
+    aplicacion se pasaba sola a otro modelo sin decirselo.
+    """
+    args = list(datos.get("args") or [])
+    if "--alias" in args:
+        i = args.index("--alias")
+        if i + 1 < len(args):
+            return str(args[i + 1])
+    return ""
+
+
 def listar() -> dict:
     """Motores declarados, sin exponer rutas."""
     return {
-        clave: {k: v for k, v in datos.items() if k in CAMPOS_PUBLICOS}
+        clave: {**{k: v for k, v in datos.items() if k in CAMPOS_PUBLICOS},
+                "alias": _alias(datos)}
         for clave, datos in _config().items()
     }
+
+
+def contexto_declarado(alias: str) -> int:
+    """La ventana con la que se va a arrancar ese motor (`-c`).
+
+    En llama.cpp el contexto NO se pide por peticion como en Ollama: se fija
+    al lanzar el servidor. O sea que aqui no hay nada que medir ni negociar,
+    solo que leer — y leerlo es la unica forma de que el contador de Violeta
+    diga la verdad mientras el motor esta apagado.
+    """
+    for datos in _config().values():
+        if _alias(datos) != alias:
+            continue
+        args = list(datos.get("args") or [])
+        for bandera in ("-c", "--ctx-size"):
+            if bandera in args:
+                i = args.index(bandera)
+                if i + 1 < len(args):
+                    try:
+                        return int(args[i + 1])
+                    except ValueError:
+                        return 0
+    return 0
+
+
+def modelos_declarados() -> dict:
+    """{alias del modelo: clave del motor} de todo lo declarado.
+
+    Lo que se puede ELEGIR aunque ahora mismo no este encendido. Elegirlo y
+    arrancarlo son dos cosas distintas: la primera es del usuario, la segunda
+    la hace `arrancar(clave)`.
+    """
+    return {a: clave for clave, datos in _config().items()
+            if (a := _alias(datos))}
 
 
 def _responde(url: str, timeout: float = 2.5) -> bool:

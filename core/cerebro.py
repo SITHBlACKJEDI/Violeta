@@ -189,6 +189,13 @@ def describir(backend: str, modelo: str, refrescar: bool = False) -> dict:
         return dict(_CACHE[clave])
     ficha = {"modelo": modelo, "servidor": backend, "contexto": CONTEXTO_SUPUESTO,
              "contexto_seguro": False, "capacidades": [], "error": ""}
+    if backend == "llamacpp":
+        # llama.cpp fija el contexto AL ARRANCAR (`-c`), no por peticion. Con
+        # el motor apagado no hay a quien preguntarle, pero el numero esta
+        # escrito en data/motores.json: leerlo es mejor que suponer 8.192.
+        from core.motores import contexto_declarado
+        if (c := contexto_declarado(modelo)):
+            ficha["contexto"] = c
     try:
         if backend == "llamacpp":
             ficha = _de_llamacpp(modelo)
@@ -202,6 +209,17 @@ def describir(backend: str, modelo: str, refrescar: bool = False) -> dict:
     ficha["backend"] = backend
     _CACHE[clave] = dict(ficha)
     return ficha
+
+
+def _mayor_de_ollama() -> str:
+    """El modelo local mas grande. Solo se usa como ultimo recurso."""
+    try:
+        d = requests.get(f"{OLLAMA}/api/tags", timeout=3).json()
+        locales = [m for m in d.get("models", [])
+                   if not m["name"].endswith("-cloud")]
+        return max(locales, key=lambda m: m.get("size", 0))["name"] if locales else ""
+    except Exception:
+        return ""
 
 
 def _ruta_seleccion() -> Path:
@@ -224,9 +242,21 @@ def par_valido(backend: str, modelo: str) -> bool:
     try:
         if backend == "llamacpp":
             if not _llamacpp_vivo():
-                return False
+                # APAGADO NO ES INVALIDO.
+                #
+                # Esto devolvia False y la seleccion de Alfa se tiraba a la
+                # basura cada vez que llama-server no estaba levantado: elegia
+                # Qwen3.6-35B-A3B, apagaba el servidor, y Violeta se pasaba
+                # sola a otro modelo sin decir nada. Un motor declarado en
+                # data/motores.json es una eleccion legitima; lo que falta es
+                # arrancarlo, no cambiar de modelo a espaldas del usuario.
+                from core.motores import modelos_declarados
+                return modelo in modelos_declarados()
             r = requests.get(f"{LLAMACPP}/v1/models", timeout=3)
-            return modelo in [m["id"] for m in (r.json().get("data") or [])]
+            if modelo in [m["id"] for m in (r.json().get("data") or [])]:
+                return True
+            from core.motores import modelos_declarados
+            return modelo in modelos_declarados()
         if backend.startswith("ollama"):
             if not _ollama_vivo():
                 return False
@@ -346,23 +376,46 @@ def seleccion_activa() -> dict:
         _ULTIMA = (time.monotonic(), dict(guardado))
         return guardado
 
-    agente = {"agent_backend": "ollama_local", "agent_model": "qwen3-coder:30b"}
+    # SIN NADA GUARDADO, MANDA LO DECLARADO. NO UN NOMBRE ESCRITO AQUI.
+    #
+    # Aqui habia `qwen3-coder:30b` a pelo, y ese es el respaldo que se colaba
+    # una y otra vez: bastaba con que data/model_selections.json no existiera
+    # --lo borra `limpiar.py`-- o que llama-server estuviera apagado. Alfa veia
+    # el agente puesto en un modelo que no habia elegido y que contradice el
+    # SPEC, que dice Qwen3.6-35B-A3B por llama.cpp.
+    #
+    # Lo declarado en data/motores.json es la preferencia, este o no encendido.
+    agente = {}
     try:
-        if not _llamacpp_vivo():
-            raise ConnectionError("apagado")
-        r = requests.get(f"{LLAMACPP}/v1/models", timeout=2)
-        modelos = [m["id"] for m in (r.json().get("data") or [])]
-        if modelos:
-            agente = {"agent_backend": "llamacpp", "agent_model": modelos[0]}
+        if _llamacpp_vivo():
+            r = requests.get(f"{LLAMACPP}/v1/models", timeout=2)
+            modelos = [m["id"] for m in (r.json().get("data") or [])]
+            if modelos:
+                agente = {"agent_backend": "llamacpp", "agent_model": modelos[0]}
     except Exception:
         pass
+    if not agente:
+        from core.motores import modelos_declarados
+        declarados = list(modelos_declarados())
+        if declarados:
+            agente = {"agent_backend": "llamacpp", "agent_model": declarados[0],
+                      "agente_apagado": True}
+    if not agente:
+        # Ni encendido ni declarado: el mayor de Ollama, y se dice que es un
+        # apaño, no una preferencia.
+        agente = {"agent_backend": "ollama_local",
+                  "agent_model": _mayor_de_ollama() or "qwen3.5:9b",
+                  "agente_por_descarte": True}
     chat = {"chat_backend": guardado.get("chat_backend") or "ollama_local",
             "chat_model": guardado.get("chat_model") or "qwen3.5:9b"}
 
     # Si no caben los dos, el chat se muda al runtime que ya tiene el modelo
     # cargado. Repartir la memoria entre dos runtimes que no se hablan hace que
     # cada mensaje pague una carga completa: 62 s frente a 16 s, medido.
-    if agente["agent_backend"] == "llamacpp":
+    # Solo si llama.cpp esta VIVO. Mudar el chat a un servidor apagado deja a
+    # Alfa sin chat: el agente puede esperar a que arranque, una conversacion
+    # no.
+    if agente["agent_backend"] == "llamacpp" and not agente.get("agente_apagado"):
         d = diagnostico()
         if not d["caben"]:
             chat = {"chat_backend": "llamacpp",

@@ -38,6 +38,10 @@ let BACKEND_MODELS = {
     llamacpp: [],
 };
 
+// Los modelos que se pueden ELEGIR aunque su motor este apagado, con el
+// estado de cada uno. {alias: {motor, nombre, encendido, aviso}}
+let MODELOS_ESTADO = {};
+
 async function fetchBackendModels() {
     try {
         const resp = await fetch('/api/backends/models');
@@ -50,6 +54,32 @@ async function fetchBackendModels() {
     } catch (e) {
         console.error('fetchBackendModels', e);
     }
+    try {
+        MODELOS_ESTADO = await (await fetch('/api/modelos/estado')).json();
+    } catch (e) { MODELOS_ESTADO = {}; }
+}
+
+// Elegir un modelo cuyo motor esta apagado no es un error: es una eleccion
+// que necesita un arranque. Antes ese modelo ni siquiera salia en la lista,
+// asi que Alfa no podia volver a ponerlo sin tocar archivos.
+async function arrancarSiHaceFalta(modelo) {
+    const info = MODELOS_ESTADO[modelo];
+    if (!info || info.encendido) return;
+    const texto = info.aviso
+        ? `${info.nombre} esta apagado. ${info.aviso}
+
+¿Lo arranco?`
+        : `${info.nombre} esta apagado. ¿Lo arranco?`;
+    if (!confirm(texto)) return;
+    try {
+        const r = await (await fetch(`/api/motores/${info.motor}/arrancar`,
+                                     { method: 'POST' })).json();
+        if (window.Avisos) {
+            Avisos.poner(r.mensaje || r.error || 'Arrancando…',
+                         r.success ? 'violeta' : 'error', info.nombre,
+                         `motor-${info.motor}`);
+        }
+    } catch (e) { console.error('arrancar', e); }
 }
 
 // Categorías disponibles con su configuración
@@ -546,7 +576,12 @@ function pintarModelos(select, backend, elegido) {
     models.forEach(m => {
         const opt = document.createElement('option');
         opt.value = m;
-        opt.textContent = m.split('/').pop().split(':')[0].replace(/-cloud$/, '');
+        let nombre = m.split('/').pop().split(':')[0].replace(/-cloud$/, '');
+        // Que se VEA cual esta encendido. Un desplegable que ofrece dos cosas
+        // identicas y una falla al mandar es peor que no ofrecerla.
+        const info = MODELOS_ESTADO[m];
+        if (info && !info.encendido) nombre += ' · apagado';
+        opt.textContent = nombre;
         select.appendChild(opt);
     });
     if (elegido) select.value = elegido;
@@ -577,6 +612,7 @@ backendSelect.addEventListener('change', async () => {
     checkHealth();
 });
 modelSelect.addEventListener('change', async () => {
+    await arrancarSiHaceFalta(modelSelect.value);
     // Persistir el cambio de modelo inmediatamente
     try {
         await fetch('/api/backends/select', {
@@ -593,6 +629,9 @@ agentBackendSelect.addEventListener('change', async () => {
 });
 agentModelSelect.addEventListener('change', async () => {
     saveModelSelections();
+    // Se guarda SIEMPRE, arranque o no. La eleccion es de Alfa; encender el
+    // motor es una consecuencia, no una condicion.
+    await arrancarSiHaceFalta(agentModelSelect.value);
 });
 
 async function checkHealth() {

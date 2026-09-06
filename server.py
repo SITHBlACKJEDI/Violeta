@@ -404,14 +404,43 @@ def health_check():
 
 @app.get("/api/backends/models")
 def list_models():
-    """Devuelve los modelos REALES de cada backend (no lista fija)."""
+    """Los modelos de cada backend: los servidos Y los declarados.
+
+    UN MOTOR APAGADO NO PUEDE DECIR QUE MODELO SIRVE, y antes eso lo borraba
+    del selector. Alfa elegia Qwen3.6-35B-A3B por llama.cpp --lo que dice el
+    SPEC--, se apagaba llama-server, y el modelo desaparecia de la lista: no
+    podia ni volver a elegirlo. Lo declarado en data/motores.json se puede
+    elegir siempre; encenderlo es otra cosa, y la hace /api/motores/{clave}/arrancar.
+    """
     result = {}
     for name, backend in agent.router.backends.items():
-        if hasattr(backend, "list_models"):
-            result[name] = backend.list_models()
-        else:
-            result[name] = []
+        result[name] = backend.list_models() if hasattr(backend, "list_models") else []
+    from core.motores import modelos_declarados
+    servidos = set(result.get("llamacpp") or [])
+    result["llamacpp"] = list(result.get("llamacpp") or []) + [
+        alias for alias in modelos_declarados() if alias not in servidos]
     return result
+
+
+@app.get("/api/modelos/estado")
+def modelos_estado():
+    """Cual de los modelos que se pueden elegir esta encendido, y con que motor.
+
+    La lista de arriba no distingue «lo tengo delante» de «lo puedo arrancar».
+    Aqui esta esa diferencia, para que el selector lo diga en vez de fallar
+    cuando el usuario elige y manda.
+    """
+    from core.motores import listar, modelos_declarados
+    motores = listar()
+    vivos = set()
+    b = agent.router.backends.get("llamacpp")
+    if b and hasattr(b, "list_models"):
+        vivos = set(b.list_models())
+    return {alias: {"motor": clave,
+                    "nombre": motores.get(clave, {}).get("nombre", clave),
+                    "encendido": alias in vivos,
+                    "aviso": motores.get(clave, {}).get("aviso", "")}
+            for alias, clave in modelos_declarados().items()}
 
 
 # === SELECCIONES DE MODELO (persistencia) ===
