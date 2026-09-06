@@ -102,10 +102,20 @@ def _de_ollama(modelo: str) -> dict:
     contexto = next((v for k, v in info.items()
                      if k.endswith("context_length") and isinstance(v, int)), 0)
     det = d.get("details") or {}
+    # LO QUE DECLARA EL MODELO NO ES LO QUE SE LE SIRVE.
+    #
+    # qwen3.5 declara 262.144 y Violeta lo pintaba en el contador. `ollama ps`
+    # decia CONTEXT 4096. El contador enseñaba un denominador que nadie estaba
+    # dando: la barra iba al 2% con la ventana ya llena y el prompt ya cortado.
+    # El numero honesto es el que se PIDE, y quien lo decide es core/ficha.py.
+    from core.ficha import ventana
+    servido = ventana(modelo, declarada=contexto)
     return {
         "modelo": modelo,
         "servidor": "Ollama",
-        "contexto": contexto or CONTEXTO_SUPUESTO,
+        "contexto": servido,
+        "contexto_declarado": contexto or 0,
+        "contexto_agente": ventana(modelo, declarada=contexto, agente=True),
         "contexto_seguro": bool(contexto),
         "capacidades": list(d.get("capabilities") or []),
         "tamano": det.get("parameter_size", ""),

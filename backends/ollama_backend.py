@@ -67,11 +67,28 @@ ESPERA_AGENTE = 900
 ESPERA_CHAT = 120
 
 
-def opciones(temperature: float, agente: bool = False) -> dict:
-    """Las opciones de generacion, con freno, en un solo sitio."""
-    return {"temperature": temperature,
-            "num_predict": TECHO_AGENTE if agente else TECHO_TOKENS,
-            "stop": CORTES}
+def opciones(temperature: float, agente: bool = False,
+             modelo: str = "") -> dict:
+    """Las opciones de generacion, con freno, en un solo sitio.
+
+    LA VENTANA SE PIDE. NO SE DA POR SUPUESTA.
+    Sin `num_ctx`, Ollama sirve 4.096 tokens aunque el modelo declare 262.144,
+    y lo que sobra lo tira POR EL PRINCIPIO —o sea, el system— sin decir nada.
+    Medido el 2026-09-05: de un prompt de 9.921 tokens evaluo 2.050. Ver
+    core/ficha.py, que es quien sabe cuanto cabe en esta maquina.
+    """
+    from core.ficha import ventana
+    ctx = ventana(modelo, agente=agente) if modelo else None
+    o = {"temperature": temperature,
+         "num_predict": TECHO_AGENTE if agente else TECHO_TOKENS,
+         "stop": CORTES}
+    if ctx:
+        o["num_ctx"] = ctx
+        # Pedir mas tokens de salida de los que caben en la ventana no es
+        # ambicioso, es imposible: el techo lo marca la ventana menos el
+        # prompt. Se recorta aqui para que el numero que se manda sea real.
+        o["num_predict"] = min(o["num_predict"], max(512, ctx // 2))
+    return o
 
 
 # Dejar que Ollama SEPARE el razonamiento en su propio campo.
@@ -114,7 +131,7 @@ def _cuerpo(modelo: str, prompt: str, system: str, temperature: float,
             stream: bool, agente: bool = False) -> dict:
     cuerpo = {"model": modelo, "prompt": prompt, "system": system,
               "stream": stream, "keep_alive": MANTENER_CARGADO,
-              "options": opciones(temperature, agente)}
+              "options": opciones(temperature, agente, modelo)}
     if PENSAR and modelo not in _SIN_PENSAR:
         cuerpo["think"] = True
     return cuerpo

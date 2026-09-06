@@ -12,20 +12,35 @@ reordena sola cada vez que alguien la mira.
 
 ## AHORA · lo que se nota cada vez que la usas
 
-### 1. Los 9 segundos de la aplicación ⬜
+### 0. Adelgazar el bloque de herramientas ⬜ · **lo más rentable que queda**
+Son **2.691 tokens SIEMPRE puestos**, 108 líneas describiendo todas las
+herramientas en todas las vueltas. Es el 70% de lo que Ollama servía por
+defecto y sigue siendo el mayor gasto fijo del agente. Las habilidades ya
+hacen lo correcto —solo entran las que disparan, máximo 3—; las herramientas
+no. Bajarlo a ~800 tokens no cuesta velocidad: la regala.
+
+### 1. Los 9 segundos de la aplicación 🔶
+Los **15,3 segundos de abrir la página** ya están: eran sondas HTTP a
+servidores apagados dentro de endpoints `async` que congelaban el bucle de
+eventos de FastAPI entero. Ahora son **661 ms**. Quedan los 9 segundos por
+mensaje, que están en otro sitio.
 Medido hoy: un mensaje tarda 16 s, de los cuales **7 son el modelo y 9 son
 Violeta**. `_build_context` ya baja a 0,17 s en caliente, así que están en
 otro sitio — el camino de streaming, guardar la sesión, o el parseo de
 memoria. Hay que perfilarlo con el servidor corriendo, no en un script.
 
-### 2. El contador de contexto dice un número que no es ⬜
-**Ollama sirve 4.096 tokens por defecto**, no los 262.144 que aguanta el
-modelo. La barra enseña el máximo del modelo, que no es lo que le están
-dando. Hay que enseñar **lo servido**, y poder subirlo (`num_ctx`).
+### 2. El contador de contexto dice un número que no es ✅
+Estaba peor de lo que parecía: no era el rótulo, era que **Ollama servía 4.096
+tokens y tiraba lo que sobraba POR EL PRINCIPIO**, sin avisar. El system del
+agente son 2.853 tokens — el 70% de esa ventana. Demostrado con un prompt de
+9.921 tokens que empezaba por «la palabra secreta es TETRATOMO»:
 
-> Medido: subir `num_ctx` a 16384 con esta GPU lo hizo **más lento** (16,6 s
-> frente a 4,6 s) porque el KV cache se come la VRAM. O sea que no es solo
-> «ponlo más alto»: hay que decidirlo según lo que quepa.
+    sin num_ctx     -> evaluó 2.050 tokens    respondió "no"
+    num_ctx = 16384 -> evaluó 9.921 tokens    respondió "TETRATOMO"
+
+Ahora la ventana se **mide** por par (modelo, máquina) y se **pide**. Ver
+[core/ficha.py](core/ficha.py) y `python medir_modelo.py`. Falta que la barra
+de la interfaz enseñe también la del agente, que no es la misma.
 
 ### 3. La primera respuesta tarda 45 segundos ⬜
 Es cargar el modelo en VRAM. Se puede precalentar al arrancar, en segundo
@@ -156,6 +171,21 @@ Ni malas ni descartadas. **Hoy no tocan.**
 - El chat devolvía **respuestas en blanco**: las vacías se guardaban en la
   sesión y le enseñaban al modelo a callarse
 - El router arrancaba con **otro modelo** del que decía la ficha
+
+## HECHO EL 6, para que no se pierda
+
+- Abrir la página: **15.300 ms -> 661 ms**. `/api/backends/health` tardaba
+  8.686 ms y era `async def` con `requests.get` dentro: mientras esperaba, la
+  aplicación entera no atendía a nadie. Por eso se atascaban los separadores
+- `ollama_cloud` estaba registrado **sin llave**: no podía funcionar nunca y
+  costaba un viaje a internet en cada arranque
+- **Ollama servía 4.096 tokens y truncaba por el principio.** Demostrado y
+  arreglado: `core/ficha.py` mide y `opciones()` pide `num_ctx`
+- El techo de 8.192 del agente era **aritmética imposible** dentro de una
+  ventana de 4.096. Ahora `num_predict` nunca supera la ventana
+- qwen3-coder:30b son **19 GB en una tarjeta de 8**: corre al 67% en CPU
+  siempre. Medido: subirle la ventana de 4k a 12k **no le cuesta nada**
+  (22,3 / 21,3 / 22,4 tok/s), así que se le da la grande
 
 ---
 

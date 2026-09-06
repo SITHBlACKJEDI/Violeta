@@ -50,10 +50,36 @@ class TestTechoPorModo(unittest.TestCase):
         from backends.ollama_backend import opciones, TECHO_AGENTE
         self.assertEqual(opciones(0.4, agente=True)["num_predict"], TECHO_AGENTE)
 
-    def test_el_cuerpo_de_una_peticion_de_agente_lleva_el_techo_alto(self):
+    def test_el_cuerpo_lleva_LA_VENTANA_Y_UN_TECHO_QUE_CABE_EN_ELLA(self):
+        """El techo no puede ser mayor que la habitacion.
+
+        Este test pedia `num_predict == TECHO_AGENTE` a secas, y era una
+        aritmetica imposible: sin `num_ctx`, Ollama servia 4.096 tokens de
+        ventana y aqui se le pedian 8.192 de salida. El modelo no puede
+        escribir mas de lo que le cabe; el numero grande era decorativo.
+
+        Ahora se manda la ventana Y un techo recortado a lo que quepa dentro.
+        """
         from backends.ollama_backend import _cuerpo, TECHO_AGENTE
-        c = _cuerpo("m", "p", "s", 0.4, stream=False, agente=True)
-        self.assertEqual(c["options"]["num_predict"], TECHO_AGENTE)
+        o = _cuerpo("m", "p", "s", 0.4, stream=False, agente=True)["options"]
+        self.assertIn("num_ctx", o, "sin num_ctx, Ollama sirve 4.096 y trunca")
+        self.assertLessEqual(o["num_predict"], o["num_ctx"],
+                             "pedir mas salida que ventana es imposible")
+        self.assertLessEqual(o["num_predict"], TECHO_AGENTE)
+        self.assertGreater(o["num_predict"], 1536)
+
+    def test_la_ventana_por_defecto_le_cabe_al_system_del_agente(self):
+        """Los 4.096 de Ollama no le caben, y ese era el fallo de fondo.
+
+        Medido el 2026-09-05: el system del agente son 2.853 tokens —el 70% de
+        4.096— y dejaba 1.243 para la memoria, la tarea, cada resultado de
+        herramienta y la respuesta. Cuando se pasaba, Ollama tiraba tokens POR
+        EL PRINCIPIO: el agente se olvidaba de sus propias herramientas.
+        """
+        from core.ficha import VENTANA_POR_DEFECTO
+        system_del_agente = 2853
+        self.assertGreater(VENTANA_POR_DEFECTO, system_del_agente * 2,
+                           "el system no puede comerse la mitad de la ventana")
 
     def test_llamacpp_tambien_tiene_aire(self):
         fuente = (RAIZ / "backends" / "llamacpp_backend.py").read_text(encoding="utf-8")
@@ -66,6 +92,33 @@ class TestTechoPorModo(unittest.TestCase):
         tokens_de_un_snake = 5000
         self.assertGreater(TECHO_AGENTE, tokens_de_un_snake * 1.2,
                            "sin margen, el JSON se corta a mitad del content")
+
+    def test_UN_SNAKE_TODAVIA_NO_CABE_DE_VERDAD(self):
+        """La cuenta completa, que es la que manda. Este test DOCUMENTA UN
+        FALLO ABIERTO: falla el dia que se arregle, y ese dia hay que borrarlo.
+
+        El techo de 8.192 se subio el 2026-09-02 para que cupiera un Snake, y
+        no cupo, porque el techo no era el limite: lo era la ventana. La cuenta
+        de verdad es system + tarea + salida:
+
+            system del agente     2.853
+            la tarea y su vuelta    ~200
+            un Snake                5.000
+            ------------------------------
+                                  ~8.053  y la ventana por defecto son 8.192
+
+        Cabe por 139 tokens, o sea que no cabe: `num_predict` se recorta a la
+        mitad de la ventana (4.096) y un Snake son 5.000. Hay dos salidas y
+        las dos valen: subir la ventana a 12.288 —que en la 4060 Ti se sale a
+        la CPU y baja a 24 tok/s— o adelgazar el bloque de herramientas, que
+        son 2.691 tokens SIEMPRE puestos. La segunda es gratis.
+        """
+        from backends.ollama_backend import opciones
+        from core.ficha import VENTANA_POR_DEFECTO
+        salida = opciones(0.4, agente=True, modelo="modelo-sin-ficha")["num_predict"]
+        self.assertLess(salida, 5000,
+                        "si esto pasa, el Snake ya cabe: borra este test y "
+                        "actualiza PENDIENTE.md")
 
 
 class TestSiempreAvisa(unittest.TestCase):
