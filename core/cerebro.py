@@ -50,12 +50,50 @@ _CACHE: dict[str, dict] = {}
 OLLAMA = "http://localhost:11434"
 LLAMACPP = "http://localhost:8080"
 
+
+def _puerto_abierto(host: str, puerto: int, espera: float = 0.12) -> bool:
+    """¿Hay algo escuchando ahí? Es una pregunta de socket, no de HTTP.
+
+    Preguntarlo con `requests.get` costaba CUATRO SEGUNDOS cuando el servidor
+    estaba apagado: la librería reintenta y da vueltas antes de rendirse. Y
+    esto se pregunta en cada construcción del prompt, varias veces por
+    mensaje. El 2026-09-03, con llama-server parado, Alfa esperaba 40 segundos
+    por una respuesta que el modelo generaba en 12: los otros 28 eran esto.
+
+    Un socket a un puerto cerrado en localhost falla en milisegundos.
+
+    El tiempo de espera es 0,12 s y no mas: Windows no rechaza la conexion a
+    un puerto cerrado, se queda callado, asi que la sonda SIEMPRE agota el
+    plazo cuando el servidor esta apagado. Con 0,35 s eso eran 350 ms por
+    sonda, varias por mensaje. En localhost, lo que va a contestar contesta en
+    un milisegundo.
+    """
+    import socket
+    try:
+        with socket.create_connection((host, puerto), timeout=espera):
+            return True
+    except Exception:
+        return False
+
+
+# 127.0.0.1 y no "localhost": el nombre obliga a resolverlo, y en Windows eso
+# prueba primero ::1 (IPv6), espera, y luego IPv4. Medido: 700 ms por sonda
+# solo en eso. Con la IP son 2 ms.
+def _llamacpp_vivo() -> bool:
+    return _puerto_abierto("127.0.0.1", 8080)
+
+
+def _ollama_vivo() -> bool:
+    return _puerto_abierto("127.0.0.1", 11434)
+
 # Contexto por defecto cuando el servidor no lo dice. Conservador a propósito:
 # pasarse de largo corta la respuesta a mitad; quedarse corto solo desaprovecha.
 CONTEXTO_SUPUESTO = 8192
 
 
 def _de_ollama(modelo: str) -> dict:
+    if not _ollama_vivo():
+        raise ConnectionError("Ollama no esta escuchando en el 11434")
     r = requests.post(f"{OLLAMA}/api/show", json={"model": modelo}, timeout=ESPERA)
     d = r.json()
     info = d.get("model_info") or {}
@@ -89,6 +127,8 @@ def _de_llamacpp(modelo: str) -> dict:
     Nunca se adivina por el nombre del archivo: un .gguf no dice si ve
     imagenes, y el servidor si.
     """
+    if not _llamacpp_vivo():
+        raise ConnectionError("llama-server no esta escuchando en el 8080")
     d = requests.get(f"{LLAMACPP}/props", timeout=ESPERA).json()
     ajustes = d.get("default_generation_settings") or {}
     contexto = ajustes.get("n_ctx") or d.get("n_ctx") or 0
@@ -173,9 +213,13 @@ def par_valido(backend: str, modelo: str) -> bool:
         return False
     try:
         if backend == "llamacpp":
+            if not _llamacpp_vivo():
+                return False
             r = requests.get(f"{LLAMACPP}/v1/models", timeout=3)
             return modelo in [m["id"] for m in (r.json().get("data") or [])]
         if backend.startswith("ollama"):
+            if not _ollama_vivo():
+                return False
             r = requests.get(f"{OLLAMA}/api/tags", timeout=3)
             return modelo in [m["name"] for m in (r.json().get("models") or [])]
     except Exception:
@@ -186,6 +230,8 @@ def par_valido(backend: str, modelo: str) -> bool:
 def _pesa_ollama(modelo: str) -> float:
     """Cuantos GB ocupa un modelo de Ollama, segun Ollama."""
     try:
+        if not _ollama_vivo():
+            return 0.0
         r = requests.get(f"{OLLAMA}/api/tags", timeout=3)
         for m in (r.json().get("models") or []):
             if m.get("name") == modelo:
@@ -228,12 +274,7 @@ def diagnostico() -> dict:
         return {"caben": True, "llamacpp_vivo": False, "libre_gb": libre,
                 "dormida": True, "motivo": "", "consejo": ""}
 
-    llamacpp_vivo = False
-    try:
-        requests.get(f"{LLAMACPP}/v1/models", timeout=2).raise_for_status()
-        llamacpp_vivo = True
-    except Exception:
-        pass
+    llamacpp_vivo = _llamacpp_vivo()
 
     if not llamacpp_vivo:
         return {"caben": True, "llamacpp_vivo": False, "libre_gb": libre,
@@ -297,6 +338,8 @@ def seleccion_activa() -> dict:
 
     agente = {"agent_backend": "ollama_local", "agent_model": "qwen3-coder:30b"}
     try:
+        if not _llamacpp_vivo():
+            raise ConnectionError("apagado")
         r = requests.get(f"{LLAMACPP}/v1/models", timeout=2)
         modelos = [m["id"] for m in (r.json().get("data") or [])]
         if modelos:

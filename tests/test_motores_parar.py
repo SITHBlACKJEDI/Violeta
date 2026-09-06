@@ -46,13 +46,38 @@ class TestLoQueNoPara(BaseParar):
         self.assertFalse(r["success"])
         self.assertIn("desconocido", r["error"])
 
-    def test_si_no_esta_en_marcha_no_busca_a_quien_matar(self):
+    def test_si_no_hay_ningun_proceso_no_hace_nada(self):
+        """Ni escuchando en su puerto ni colgado por ahí: nada que matar."""
         with patch.object(motores, "_responde", return_value=False), \
-             patch.object(motores, "_pid_en_puerto") as buscar:
+             patch.object(motores, "_pid_en_puerto", return_value=None), \
+             patch.object(motores, "_pid_por_imagen", return_value=None), \
+             patch("subprocess.run") as correr:
             r = motores.parar("llamacpp")
         self.assertTrue(r["success"])
         self.assertTrue(r["ya_estaba"])
-        buscar.assert_not_called()
+        correr.assert_not_called()
+
+    def test_MATA_UN_ZOMBI(self):
+        """El fallo del 2026-09-03, exacto.
+
+        Un llama-server colgado: no escuchaba en su puerto, no contestaba a su
+        endpoint de salud, y ocupaba 7.430 de los 8.188 MiB de la GPU. `parar()`
+        miraba solo si respondía, decía "no estaba en marcha" y lo dejaba ahí
+        mientras Ollama peleaba por lo que quedaba.
+
+        Un proceso colgado es justo el que MÁS hay que matar.
+        """
+        imagenes = iter(["llama-server.exe"] + [""] * 12)
+        with patch.object(motores, "_responde", return_value=False), \
+             patch.object(motores, "_pid_en_puerto", return_value=None), \
+             patch.object(motores, "_pid_por_imagen", return_value=40804), \
+             patch.object(motores, "_imagen_de", lambda pid: next(imagenes)), \
+             patch("subprocess.run") as correr:
+            r = motores.parar("llamacpp")
+        self.assertTrue(r["success"], r)
+        self.assertTrue(r["zombi"])
+        self.assertIn("colgado", r["mensaje"])
+        correr.assert_called_once()
 
     def test_si_no_encuentra_el_pid_no_mata_a_ciegas(self):
         with patch.object(motores, "_responde", return_value=True), \
@@ -88,16 +113,18 @@ class TestLoQueNoPara(BaseParar):
              patch("subprocess.run"):
             r = motores.parar("llamacpp")
         self.assertFalse(r["success"])
-        self.assertIn("sigue respondiendo", r["error"])
+        self.assertIn("sigue vivo", r["error"])
 
 
 class TestCuandoSiPara(BaseParar):
 
     def test_para_y_lo_confirma(self):
-        respuestas = iter([True] + [False] * 12)   # vivo al mirar, muerto después
-        with patch.object(motores, "_responde", lambda *a, **k: next(respuestas)), \
+        # La imagen del PID: primero la suya, para la guarda de seguridad;
+        # después vacía, que es como se sabe que el proceso ya no existe.
+        imagenes = iter(["llama-server.exe"] + [""] * 12)
+        with patch.object(motores, "_responde", return_value=True), \
              patch.object(motores, "_pid_en_puerto", return_value=1234), \
-             patch.object(motores, "_imagen_de", return_value="llama-server.exe"), \
+             patch.object(motores, "_imagen_de", lambda pid: next(imagenes)), \
              patch("subprocess.run") as correr:
             r = motores.parar("llamacpp")
         self.assertTrue(r["success"], r)

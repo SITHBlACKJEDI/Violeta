@@ -101,6 +101,58 @@ def _pid_en_puerto(puerto: int) -> int | None:
     return None
 
 
+def _pid_por_imagen(imagen: str) -> int | None:
+    """Un proceso suyo que ya no escucha en ningun puerto: el zombi."""
+    if not imagen:
+        return None
+    try:
+        salida = subprocess.run(
+            ["tasklist", "/FI", f"IMAGENAME eq {imagen}", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, timeout=10,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        ).stdout.strip()
+    except Exception:
+        return None
+    for linea in salida.splitlines():
+        partes = [p.strip('"') for p in linea.split('","')]
+        if len(partes) >= 2 and partes[0].lower() == imagen.lower():
+            try:
+                return int(partes[1])
+            except ValueError:
+                continue
+    return None
+
+
+def _matar(pid: int, nombre: str, clave: str, motor: dict,
+           zombi: bool = False) -> dict:
+    """Mata el proceso y COMPRUEBA que se ha muerto."""
+    esperado = Path(motor.get("ejecutable", "")).name.lower()
+    imagen = _imagen_de(pid).lower()
+    if esperado and imagen and imagen != esperado:
+        return {"success": False,
+                "error": f"El PID {pid} es '{imagen}', no '{esperado}'. No lo toco."}
+    try:
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/F", "/T"] if os.name == "nt"
+            else ["kill", "-9", str(pid)],
+            capture_output=True, timeout=15,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        )
+    except Exception as e:
+        return {"success": False, "error": f"No pude pararlo: {e}"}
+
+    # Soltar 16 GB no es instantáneo. Se comprueba, no se supone.
+    import time
+    for _ in range(10):
+        time.sleep(0.4)
+        if _imagen_de(pid) == "":
+            return {"success": True, "ya_estaba": False, "clave": clave,
+                    "pid": pid, "zombi": zombi,
+                    "mensaje": f"{nombre} parado{' (estaba colgado)' if zombi else ''}."}
+    return {"success": False,
+            "error": f"Mandé parar {nombre} (PID {pid}) y sigue vivo."}
+
+
 def _imagen_de(pid: int) -> str:
     """El nombre del ejecutable de un PID, para no matar a quien no es."""
     try:
@@ -136,16 +188,27 @@ def parar(clave: str) -> dict:
         return {"success": False, "error": f"Motor desconocido: {clave}"}
 
     nombre = motor.get("nombre", clave)
-    if not _responde(motor.get("salud", "")):
-        return {"success": True, "ya_estaba": True, "clave": clave,
-                "mensaje": f"{nombre} no estaba en marcha."}
-
     puerto = motor.get("puerto")
     pid = _pid_en_puerto(puerto) if puerto else None
+
+    # NO se pregunta "¿responde?" para decidir si hay que pararlo. Se pregunta
+    # si hay un PROCESO. El 2026-09-03 habia un llama-server zombi: colgado,
+    # sin contestar a /v1/models, y ocupando 7.430 de los 8.188 MiB de la GPU.
+    # `parar()` miraba solo si respondia, decia "no estaba en marcha" y lo
+    # dejaba ahi comiendose la tarjeta mientras Ollama peleaba por lo que
+    # quedaba. Un proceso colgado es justo el que MAS hay que matar.
     if not pid:
-        return {"success": False,
-                "error": f"{nombre} responde pero no encuentro quién escucha "
-                         f"en el puerto {puerto}. No paro nada a ciegas."}
+        if _responde(motor.get("salud", "")):
+            return {"success": False,
+                    "error": f"{nombre} responde pero no encuentro quién escucha "
+                             f"en el puerto {puerto}. No paro nada a ciegas."}
+        # Ni proceso en el puerto ni respuesta: puede seguir habiendo un
+        # proceso suyo sin puerto (murio a medias). Se busca por ejecutable.
+        pid = _pid_por_imagen(Path(motor.get("ejecutable", "")).name)
+        if not pid:
+            return {"success": True, "ya_estaba": True, "clave": clave,
+                    "mensaje": f"{nombre} no estaba en marcha."}
+        return _matar(pid, nombre, clave, motor, zombi=True)
 
     # Doble comprobación: el puerto dice quién es, el ejecutable lo confirma.
     esperado = Path(motor.get("ejecutable", "")).name.lower()
@@ -155,25 +218,7 @@ def parar(clave: str) -> dict:
                 "error": f"En el puerto {puerto} hay '{imagen}', no "
                          f"'{esperado}'. No lo toco."}
 
-    try:
-        subprocess.run(
-            ["taskkill", "/PID", str(pid), "/F", "/T"] if os.name == "nt"
-            else ["kill", "-9", str(pid)],
-            capture_output=True, timeout=15,
-            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
-        )
-    except Exception as e:
-        return {"success": False, "error": f"No pude pararlo: {e}"}
-
-    # Soltar 16 GB no es instantáneo. Se comprueba, no se supone.
-    import time
-    for _ in range(10):
-        time.sleep(0.4)
-        if not _responde(motor.get("salud", ""), timeout=1.0):
-            return {"success": True, "ya_estaba": False, "clave": clave,
-                    "pid": pid, "mensaje": f"{nombre} parado."}
-    return {"success": False,
-            "error": f"Mandé parar {nombre} (PID {pid}) pero sigue respondiendo."}
+    return _matar(pid, nombre, clave, motor)
 
 
 def arrancar(clave: str) -> dict:

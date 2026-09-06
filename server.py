@@ -23,7 +23,7 @@ from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.26.0"
+STATIC_VERSION = "2.27.0"
 
 app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
 
@@ -50,6 +50,26 @@ except Exception:
     agent.router.select("ollama_local", "qwen3.5:9b")
 
 agent.start_session()
+
+
+# LOS SERVIDORES MCP SE ARRANCAN AL ARRANCAR, EN SEGUNDO PLANO.
+#
+# Se levantaban perezosamente, la primera vez que alguien pedia la lista de
+# herramientas... y esa lista se pide al construir el prompt, o sea DENTRO del
+# primer mensaje de Alfa. Medido con cProfile: 3,5 segundos de los 5,3 que
+# tardaba `_build_context` eran `npx` levantando el servidor de archivos.
+#
+# En un hilo aparte para que el servidor web este listo igual de rapido: si
+# MCP tarda, lo que se retrasa son sus herramientas, no Violeta entera.
+def _calentar_mcp():
+    try:
+        from core.mcp import servidores
+        servidores()
+    except Exception:
+        pass
+
+
+threading.Thread(target=_calentar_mcp, daemon=True).start()
 
 
 class ChatRequest(BaseModel):
