@@ -92,7 +92,11 @@ def version_estaticos() -> str:
             return STATIC_VERSION
         import hashlib
         h = hashlib.sha1(repr(marcas).encode()).hexdigest()[:10]
-        return f"{STATIC_VERSION}-{h}"
+        # El prefijo es la version de la app, la misma que dice /api/health.
+        # Llevaba "2.27.0" --la etiqueta vieja a mano-- y el critico del
+        # 2026-09-07 vio dos versiones distintas a dos centimetros: 2.6.0 en
+        # health y 2.27.0-... en los estaticos. Una sola fuente.
+        return f"{version_app()}-{h}"
     except Exception:
         return STATIC_VERSION
 

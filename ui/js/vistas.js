@@ -44,6 +44,16 @@
     // El laboratorio lee del disco y pregunta al motor: se pinta al ENTRAR,
     // no al cargar la pagina, porque si nadie mira no hace falta.
     if (nombre === 'laboratorio' && window.Laboratorio) window.Laboratorio.pintar();
+
+    // BIBLIOTECA Y TABLERO SE ABRIAN VACIOS. El critico del 2026-09-07 lo
+    // vio a la primera: insignia "6", lista con cero hijos, ni siquiera el
+    // estado vacio. La causa era mia y de la noche anterior: el
+    // stopImmediatePropagation de abajo se adelanta a biblioAbrir(true) y
+    // tabAbrir(true) para que no abran la ventana emergente... y esos dos
+    // eran justo los que llamaban a biblioCargar() y tabCargar(). Quite la
+    // ventana y me lleve los datos con ella. Se cargan aqui, al entrar.
+    if (nombre === 'biblioteca' && typeof biblioCargar === 'function') biblioCargar();
+    if (nombre === 'tablero' && typeof tabCargar === 'function') tabCargar();
     try { localStorage.setItem(RECUERDO, nombre); } catch (e) {}
   }
 
