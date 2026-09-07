@@ -1,104 +1,84 @@
-# La tanda del perro
+# Gauntlet Loop · 7 de septiembre de 2026
 
-**6 de septiembre de 2026, de 23:00 a medianoche.** Alfa se fue a sacar al
-lobo y dijo: «haz un checklist de las próximas 20 tareas y ejecútalas en
-automático... hoy eres la capitana del barco».
+**Página viva de progreso.** El protocolo pide una, y ésta es. Se actualiza mientras
+se trabaja; Alfa la abre cuando quiera sin interrumpir.
 
-Esto es lo que hay hecho, lo que quedó fuera y por qué. **Cada línea lleva
-cómo se comprobó**, porque una tarea sin verificación no está hecha, está
-dicha.
+Protocolo completo, con los prompts originales verbatim: memoria de Celestia
+`protocolo-gauntlet-loop`. Fuente: somethingbig.ai/gauntlet-loop.
 
 ---
 
-## Hecho y comprobado
+## El meta-prompt, relleno con nuestra meta
 
-| | Tarea | Cómo se comprobó |
-|---|---|---|
-| 1 | ✅ La versión de los estáticos se calcula sola | tocar un CSS cambia la huella: `2.27.0-a6c328d41b` → `-2c0a43bb73` |
-| 2 | ✅ El avatar ocupa y centra el panel | 247px de lienzo en 280 de panel, **17px izq / 16 der** |
-| 3 | ✅ Los botones 1/3 · mitad · completa | **317 / 475 / 810 px** exactos sobre 950 disponibles |
-| 4 | ✅ Copiar la respuesta completa (chat) | clic real → el botón pasa a «copiado» |
-| 5 | ✅ Copiar todo el modo agente | botón nuevo en su cabecera |
-| 6 | ✅ Copiar solo una tabla, **en Markdown** | devuelve las barras y el `---:` de alineación |
-| 7 | ✅ Copiar solo un bloque de código | `textContent` limpio, sin el marco |
-| 8 | ✅ Bloques de código con color | probado con el caso que rompe a los ingenuos |
-| 9 | ✅ Selector básica / media / máxima | 4.096 / 8.192 / 32.768, los tres distintos |
-| 10 | ✅ El selector dice lo que cuesta | «llama.cpp fija la ventana al arrancar…» |
-| 11 | ✅ El banco deja rastro de **todo** | 8 eventos simulados, plan incluido, fallos marcados |
-| 12 | ✅ Botón nuevo: **Laboratorio** | 2 fichas, 7 filas de curva, la huella de la máquina |
-| 13 | ✅ Pruebas de lo nuevo | **575 en verde** (eran 562) |
-| 14 | ✅ Cero errores de consola | las cuatro vistas recorridas, `errores: []` |
-| 15 | ✅ Historial de chat plegable | pliega, oculta la lista y vuelve; se recuerda |
-| 16 | ✅ Biblioteca y Tablero como vistas, no ventanas | ocupan los 1.088px del centro, laterales intactos |
-| 17 | ✅ IDEAS.md y PENDIENTE.md al día | — |
-| 18 | ✅ Commits con el porqué | 6 commits |
-| 19 | ✅ Arranca sola y responde | `Violeta.bat`, y ahora levanta llama.cpp también |
-| 20 | ✅ Este informe | lo estás leyendo |
+> **I want to run a Gauntlet Loop for this goal:**
+>
+> Que VIOLETA sea un agente local que **termina tareas reales de principio a fin
+> sin mentir sobre el resultado**, y que la persona que la usa entienda en todo
+> momento qué hizo, qué tocó y por qué — al nivel de Claude Code, OpenCode o Pi
+> Agent, corriendo en una RTX 4060 Ti de 8 GB sin conexión ni cuota.
 
----
+> **Possible references or quality bars:**
+>
+> Claude Code (el propio Claude Code de Alfa), OpenCode, Pi Agent. Para la
+> interfaz: Notion (paneles y vistas), Wave AI (bloques móviles). SPEC.md §2 y §9.
 
-## Lo que encontré sin buscarlo, y es lo más importante de la tanda
+### El listón elegido, en una frase
 
-**Estabas mirando una interfaz de hace días.** `server.py` tenía:
+**Para cada tarea agéntica, el listón es el artefacto que produce Claude Code con el
+mismo encargo, comparado a ciegas con el de Violeta; para la interfaz, capturas
+reales de Notion y de Claude Code; y para todo, la suite en verde y las reglas del
+SPEC §2, que ningún constructor puede relajar.**
 
-```python
-# Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.27.0"
-```
+Por qué sirve: es inspeccionable (dos archivos, dos capturas, un comando que corre o
+no), lo puedo producir yo misma como referencia, y es exactamente lo que Alfa lleva
+semanas citando como "cosas parecidas a Claude Code". No es alcanzable en 8 GB —y
+tampoco hace falta que lo sea: da dirección y evita parar en "bastante bien para
+ser IA".
 
-Nadie lo cambiaba nunca. Tu navegador servía el CSS y el JS de la caché bajo
-esa etiqueta, así que **arreglé el avatar y los botones del modo agente y no
-te llegaron**: los seguías viendo roto con el arreglo ya en el disco.
+### El prompt corto (estilo Matt, adaptado)
 
-Un paso manual que hay que recordar en cada cambio no es un paso: es un fallo
-esperando su turno. Ahora la etiqueta sale de la fecha de modificación de los
-propios estáticos.
+> Haz que Violeta termine tareas agénticas reales de principio a fin y cuente la
+> verdad sobre el resultado, al nivel de Claude Code en la misma tarea. Divide el
+> trabajo en las piezas más pequeñas que se puedan mejorar y juzgar por separado.
+> Para cada pieza, construye y después haz que un crítico con contexto limpio
+> —que no ha visto tus razones— ejecute el artefacto de verdad (la app corriendo,
+> el endpoint, la suite, el navegador) y lo compare a ciegas con el listón. Si
+> pierde, que nombre el mayor hueco y vuelve a la pieza. Las reglas del SPEC §2
+> son parte del listón, no se negocian. Mantén esta página viva. Sigue hasta que
+> la aceptación pase y la suite esté en verde, o hasta que Alfa pare.
 
-Y el segundo, del mismo tipo: los botones de repartir la pantalla **medio
-funcionaban**, que es peor que no funcionar. 1/3 daba 317px exactos pero
-«pantalla completa» pedía 810 y salían 377. El JS estaba bien; era
-`.cli-panel` sin declarar `flex`, con el `flex-shrink: 1` por defecto, y
-`.chat-messages` con `min-height: auto`. **Es la tercera vez que
-`min-height: auto` nos cuesta una tarde.**
+**Dos cosas que NO están en el prompt de Matt y sí en el nuestro, a propósito:**
+sin `ultracode` (este mes no hay presupuesto, y las rondas se pagan en minutos de
+GPU local), y con condición de parada escrita (una aceptación que pasa), porque un
+producto con fecha de venta no puede depender de que alguien esté "wowed".
 
 ---
 
-## Lo que dejé fuera, y por qué
+## Las piezas de hoy, cada una con su listón
 
-- **Un terminal de verdad dentro de Violeta.** Es de las grandes y no se hace
-  en una hora a solas: hay que decidir si se embebe un pty real o se sigue
-  con el bucle de comandos actual, y eso es una decisión tuya.
-- **Explorador de archivos en árbol.** Lo propuso Violeta y es buena idea,
-  pero necesita paginación y un guardián del sandbox propio; media tarde.
-- **Medir los tres modelos de llama.cpp.** `medir_modelo.py` solo sabe medir
-  Ollama, donde la ventana va por petición. En llama.cpp se fija al arrancar,
-  así que medir significa reescribir el preset y reiniciar el motor por cada
-  valor. Es trabajo real, no una bandera, y con la máquina para mí solo
-  habría tenido que cargar 20 GB varias veces mientras tú no estabas para
-  decirme que parara.
-- **Efectos nuevos del avatar** (guardando, contenta, emocionada). Los cinco
-  que hay funcionan y ya se ven bien; los nuevos son diseño, y el diseño de
-  cómo se pone contenta lo eliges tú.
+Matt dice «no prescribas la descomposición». Aquí sí la escribo, porque no es un
+juego de juguete: estas piezas ya estaban en PENDIENTE.md e IDEAS.md con sus motivos.
+Lo que el Gauntlet añade es **el crítico fresco que ejecuta**, en cada una.
 
----
+| | Pieza | Listón (lo que el crítico ejecuta) | Estado |
+|---|---|---|---|
+| 0 | **Despertar a Violeta y pasada crítica sobre lo de anoche** | Un crítico fresco abre la app, recorre las 4 vistas, pulsa los botones nuevos, y busca lo que yo no vi a medianoche | ⬜ |
+| 1 | **Que se conozca a sí misma** (`core/autoconocimiento.py`) | Preguntarle "¿qué botones tienes?" y "¿cuántas dependencias usas?" → responde con lo REAL, generado del código. Anoche dijo 9 dependencias nuevas y 13 botones que ya tiene | ⬜ |
+| 2 | **El crítico dentro de Violeta** (SPEC §6, verificación que EJECUTA) | Pedirle el Snake → antes de decir "hecho", una llamada aparte con contexto limpio ejecuta el archivo y juzga. Si no abre, no dice "hecho" | ⬜ |
+| 3 | **Registro de herramientas completo** (SPEC §5.1) | 28 de 28 en la tabla; `grep python_run` en agent_mode.py da 1, no 5; la suite en verde | ⬜ |
+| 4 | **Bus de eventos** (SPEC §5.2) | Una tarea terminada deja una línea en la bitácora sin que nadie la escriba | ⬜ |
+| 5 | **Bitácora como vista** | Botón en el panel izquierdo; se lee lo que la pieza 4 escribió | ⬜ |
+| 6 | **A/B a ciegas: Snake de Violeta vs Snake de Claude Code** | Los dos archivos servidos, un crítico fresco sin saber cuál es cuál, dice cuál gana y por qué. Es la primera medida real de la distancia al listón | ⬜ |
+| 7 | **Medir los tres modelos de llama.cpp** | `medir_modelo.py` aprende llama.cpp; el Laboratorio deja de decir "sin medir" | ⬜ |
+| 8 | **Suavizado de la ola** | Pasada fresca: nombres, docs, IDEAS/PENDIENTE al día, etiqueta | ⬜ |
 
-## Ideas para más botones del panel izquierdo
-
-Me pediste ideas «prácticas que den características muy buenas». Implementé la
-que creo mejor —el Laboratorio— y estas son las otras cinco, en orden de lo
-que darían por lo que cuestan. Están en `IDEAS.md` con su número.
-
-1. **Bitácora** — ya la escribe cada día y no hay dónde leerla. El endpoint
-   existe. Es la vista más barata de todas.
-2. **Memoria** — hoy está en el panel derecho, en cajitas de 40px. Como vista
-   se puede buscar, editar y borrar de verdad: es «lo que sabe de mí».
-3. **Habilidades** — donde le enseñas algo nuevo. Existe el módulo y el
-   botón está enterrado en la barra de abajo.
-4. **Explorador de archivos** — el árbol del sandbox, con vista previa. Es lo
-   que convierte «el agente tocó un archivo» en «yo veo el archivo».
-5. **Terminal** — la grande. Un terminal de verdad, y que Violeta lance los
-   suyos.
+Orden de valor: 0 → 1 → 2 → 6 → 3 → 4 → 5 → 7 → 8. La pieza 6 va antes que la 3
+porque **mide**: sin saber cuánto le falta a Violeta frente al listón, el resto es
+optimizar a ciegas.
 
 ---
 
-*Cuando esto se reparta entre IDEAS.md y PENDIENTE.md, este archivo se borra.*
+## Ronda a ronda
+
+*(se rellena mientras se trabaja: pieza, ronda, veredicto del crítico, hueco, arreglo)*
+
