@@ -47,8 +47,21 @@ _ULTIMA: tuple[float, dict] | None = None
 # una ida y vuelta que no aporta: un modelo no cambia de capacidades solo.
 _CACHE: dict[str, dict] = {}
 
-OLLAMA = "http://localhost:11434"
-LLAMACPP = "http://localhost:8080"
+# 127.0.0.1 Y NUNCA "localhost". Medido el 2026-09-06 en esta maquina:
+#
+#     GET http://localhost:8080/v1/models    2.014 ms
+#     GET http://127.0.0.1:8080/v1/models        2 ms
+#
+# Mil veces mas caro, en cada peticion. Windows resuelve "localhost" a ::1
+# primero, el servidor solo escucha en IPv4, y el intento fallido agota su
+# plazo antes de reintentar. Un turno de chat hacia cuatro peticiones a
+# servidores locales: ocho segundos regalados.
+#
+# Esto ya estaba aprendido y escrito en core/red.py y unas lineas mas abajo
+# en este mismo archivo, y aun asi las URLs decian localhost. Por eso hay una
+# prueba que lo vigila: tests/test_localhost.py
+OLLAMA = "http://127.0.0.1:11434"
+LLAMACPP = "http://127.0.0.1:8080"
 
 
 def _puerto_abierto(host: str, puerto: int, espera: float = 0.12) -> bool:

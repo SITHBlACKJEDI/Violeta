@@ -81,7 +81,20 @@ class LlamacppBackend(RespetaReposo):
     Soporta function calling nativo via el parametro tools de OpenAI.
     """
 
-    def __init__(self, model_path: str = "", base_url: str = "http://localhost:8080",
+    # 127.0.0.1 Y NUNCA "localhost". Medido el 2026-09-06 en esta maquina:
+    #
+    #     GET http://localhost:8080/v1/models    2.014 ms
+    #     GET http://127.0.0.1:8080/v1/models        2 ms
+    #
+    # Mil veces mas caro, en cada peticion. Windows resuelve "localhost" a ::1
+    # primero, el servidor solo escucha en IPv4, y el intento fallido agota su
+    # plazo antes de reintentar. Un turno de chat hacia cuatro peticiones a
+    # servidores locales: ocho segundos regalados.
+    #
+    # Esto ya estaba aprendido y escrito en core/red.py y unas lineas mas abajo
+    # en este mismo archivo, y aun asi las URLs decian localhost. Por eso hay una
+    # prueba que lo vigila: tests/test_localhost.py
+    def __init__(self, model_path: str = "", base_url: str = "http://127.0.0.1:8080",
                  timeout: int = 900):
         self.model_path = model_path
         self.base_url = base_url.rstrip("/")

@@ -181,7 +181,7 @@ class OllamaBackend(RespetaReposo):
     def __init__(
         self,
         model: str = "qwen3.5:latest",
-        base_url: str = "http://localhost:11434",
+        base_url: str = "http://127.0.0.1:11434",
         cloud: bool = False,
     ):
         self.model = model

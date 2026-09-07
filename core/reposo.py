@@ -42,7 +42,9 @@ from pathlib import Path
 import requests
 
 _POR_DEFECTO = Path(__file__).parent.parent / "data" / "reposo.json"
-OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+# 127.0.0.1 y no "localhost": el nombre cuesta 2 segundos por peticion en
+# Windows. Ver la nota en core/cerebro.py y tests/test_localhost.py.
+OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 ESPERA = 15
 
 

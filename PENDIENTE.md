@@ -27,18 +27,43 @@ Y movió el óptimo: a 2.400, `n-cpu-moe 28` se desplomaba a 12,9 tok/s; a
 
 ## AHORA · lo que se nota cada vez que la usas
 
-### 0. Adelgazar el bloque de herramientas ⬜ · **lo más rentable que queda**
-Son **2.691 tokens SIEMPRE puestos**, 108 líneas describiendo todas las
-herramientas en todas las vueltas. Es el 70% de lo que Ollama servía por
-defecto y sigue siendo el mayor gasto fijo del agente. Las habilidades ya
-hacen lo correcto —solo entran las que disparan, máximo 3—; las herramientas
-no. Bajarlo a ~800 tokens no cuesta velocidad: la regala.
+### 0. Adelgazar el bloque de herramientas 🧊 · **descartado: no ahorra nada**
+Lo puse como «lo más rentable que queda» y estaba equivocado. **llama.cpp
+cachea el prefijo del prompt.** Medido el 6 de septiembre:
 
-### 1. Los 9 segundos de la aplicación 🔶
-Los **15,3 segundos de abrir la página** ya están: eran sondas HTTP a
-servidores apagados dentro de endpoints `async` que congelaban el bucle de
-eventos de FastAPI entero. Ahora son **661 ms**. Quedan los 9 segundos por
-mensaje, que están en otro sitio.
+    vuelta 1:  12.635 ms de evaluación,      0 tokens en caché
+    vuelta 2:     278 ms,              3.139 de 3.153 en caché
+    vuelta 3:     294 ms
+
+Los 2.691 tokens cuestan 12,6 s **una vez** y 0,3 s después. Recortarlos no
+devuelve tiempo; devuelve sitio en la ventana, y de eso hay 32.768.
+
+Lo que SÍ importa de esto: **cualquier cosa variable cerca del principio del
+prompt tira la caché entera.** Hoy la conversación va al final (bien) pero la
+memoria está en el token 364, así que escribir en memoria invalida los 2.500
+de después. Eso es lo que hay que vigilar, no el tamaño.
+
+### 1. Los segundos de la aplicación ✅ · **eran `localhost`**
+No eran 9: eran **13,3**. Perfilado el 6 de septiembre, un turno de chat
+tardaba 16,2 s y el modelo solo ponía 2,9 de ellos.
+
+La causa, medida:
+
+    GET http://localhost:8080/v1/models    2.014 ms
+    GET http://127.0.0.1:8080/v1/models        2 ms
+
+Windows resuelve `localhost` a `::1` primero, el servidor solo escucha en
+IPv4, y el intento fallido agota su plazo. Un turno hacía cuatro peticiones a
+servidores locales: **ocho segundos regalados por mensaje.**
+
+    16,2 s  ->  4,3 s por turno
+    31 s    ->  18 s la suite de pruebas entera
+
+Y lo que más escuece: la lección estaba aprendida y **escrita** en
+`core/red.py` el 3 de septiembre, y tres días después las URLs seguían
+diciendo `localhost`. Ahora hay una prueba que lo vigila
+([tests/test_localhost.py](tests/test_localhost.py)), porque un comentario no
+impide que vuelva.
 Medido hoy: un mensaje tarda 16 s, de los cuales **7 son el modelo y 9 son
 Violeta**. `_build_context` ya baja a 0,17 s en caliente, así que están en
 otro sitio — el camino de streaming, guardar la sesión, o el parseo de
@@ -118,8 +143,17 @@ pide permiso, y arranca lo que sea.
 Mover, ampliar, reubicar como bloques. Hay que estudiar cómo lo resuelven
 ellos antes de copiar la idea a medias.
 
-### 16. Bloques de código con color y copiar ⬜
-Barato y se nota en cada respuesta.
+### 16. Copiar lo que Violeta responde ⬜ · **pedido el 6 de septiembre**
+Alfa copió una tabla del chat para pegármela y **llegó aplanada a
+tabuladores**: el renderizador la pinta como `<table>` de verdad —comprobado—
+pero copiar HTML a un campo de texto pierde la estructura. Por capas:
+
+- **Un botón para copiar la respuesta completa**, en chat y en modo agente.
+  Al portapapeles en Markdown, no en HTML: es lo que se puede volver a pegar
+  en cualquier sitio y sigue siendo una tabla.
+- **Después, copiar por trozos:** una tabla sola, un bloque de código solo,
+  un `.md` entero. Un botón por bloque, al pasar por encima.
+- Y de paso los bloques de código con color, que es la misma zona.
 
 ### 17. Editor de pieles ⬜
 Que el usuario cree la suya: colores, tipografías, **imágenes de fondo por

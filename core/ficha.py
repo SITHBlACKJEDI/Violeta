@@ -259,7 +259,7 @@ def _probar(modelo: str, ctx: int, base_url: str) -> dict:
 ESCALERA = (4096, 6144, 8192, 12288, 16384, 24576, 32768)
 
 
-def medir(modelo: str, base_url: str = "http://localhost:11434",
+def medir(modelo: str, base_url: str = "http://127.0.0.1:11434",
           escalera=ESCALERA, guardar_ficha: bool = True) -> dict:
     """Sube la escalera hasta que el modelo se sale de la GPU. Guarda la curva.
 

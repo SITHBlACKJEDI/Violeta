@@ -725,7 +725,10 @@ COMO_CONFIGURAR = {
     "brave": ("Quito el plan gratuito en febrero de 2026: hoy pide tarjeta y cobra "
               "por uso. Si la tienes: {\"brave_api_key\": \"...\"}"),
     "searxng": ("Coste cero para siempre, pero la hospedas tu (docker en WSL2). "
-                'Luego: {"searxng_url": "http://localhost:8888"}'),
+                # 127.0.0.1 y no localhost tambien en el consejo: si Alfa
+                # copia esto tal cual, cada busqueda le costaria 2 segundos
+                # de mas en Windows. Ver tests/test_localhost.py.
+                'Luego: {"searxng_url": "http://127.0.0.1:8888"}'),
     "wikipedia": "",
     "marginalia": "",
 }

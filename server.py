@@ -34,7 +34,7 @@ agent = VioletaAgent()
 # alli se guarda otro, la barra y el router dicen cosas distintas.
 agent.router.register("ollama_local", OllamaBackend(model="qwen3.5:9b", cloud=False))
 agent.router.register("ollama_cloud", OllamaBackend(model="deepseek-v4-flash:cloud", cloud=True))
-agent.router.register("llamacpp", LlamacppBackend(base_url="http://localhost:8080"))
+agent.router.register("llamacpp", LlamacppBackend(base_url="http://127.0.0.1:8080"))
 
 # El router arranca con LO QUE DICE LA FUENTE DE VERDAD, no con un nombre
 # escrito aqui. Estaba fijado a `carstenuhlig/omnicoder-9b:latest` mientras
