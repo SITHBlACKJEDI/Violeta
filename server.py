@@ -505,6 +505,73 @@ def list_models():
     return result
 
 
+class NivelContextoRequest(BaseModel):
+    modelo: str
+    nivel: str
+
+
+@app.get("/api/contexto")
+def contexto_niveles(modelo: str = ""):
+    """Los tres niveles de ventana de ese modelo, y cual esta puesto.
+
+    Alfa, 6 de septiembre: "necesito que pongas un selector de longitud de
+    contexto para los modelos, digamos longitud basica, longitud media y
+    maxima longitud... es importante para diversas tareas".
+
+    Los numeros salen de lo MEDIDO en esta maquina, no de proporciones
+    redondas: un selector que ofrezca 4K/32K/128K esta ofreciendo tres cosas
+    de las que dos pueden no caber. Ver core/ficha.py.
+
+    `cuesta` es lo que hay que decirle en el boton, porque los dos motores no
+    lo cobran igual: en Ollama la ventana va en cada peticion y cambiarla es
+    gratis; en llama.cpp se fija al arrancar el servidor, asi que cambiarla
+    obliga a recargar el modelo.
+    """
+    from core.cerebro import seleccion_activa
+    from core.ficha import niveles, nivel_elegido
+    from core.motores import modelos_declarados
+
+    sel = seleccion_activa()
+    modelo = modelo or sel.get("chat_model") or ""
+    declarada = 0
+    try:
+        from core.cerebro import describir
+        declarada = describir(sel.get("chat_backend", ""), modelo).get("contexto_maximo") or 0
+    except Exception:
+        pass
+    de_llamacpp = modelo in modelos_declarados()
+    from core.motores import contexto_declarado
+    return {
+        "modelo": modelo,
+        "niveles": niveles(modelo, declarada,
+                           probada=contexto_declarado(modelo)),
+        "nivel": nivel_elegido(modelo),
+        "motor": "llamacpp" if de_llamacpp else "ollama",
+        "cuesta": ("recarga el modelo, uno o dos minutos" if de_llamacpp
+                   else "gratis, se nota en el mensaje siguiente"),
+    }
+
+
+@app.post("/api/contexto")
+def contexto_elegir(req: NivelContextoRequest):
+    """Guarda el nivel. NO reinicia el motor por su cuenta.
+
+    En llama.cpp la ventana se fija al arrancar, asi que el nivel nuevo entra
+    cuando el motor se reinicie. Reiniciarlo aqui, sin avisar, seria tirar el
+    modelo que Alfa tiene cargado a mitad de una conversacion.
+    """
+    from core.ficha import elegir_nivel
+    from core.motores import modelos_declarados
+    r = elegir_nivel(req.modelo, req.nivel)
+    if not r.get("success"):
+        raise HTTPException(status_code=400, detail=r["error"])
+    if req.modelo in modelos_declarados():
+        r["hay_que_reiniciar"] = True
+        r["aviso"] = ("En llama.cpp la ventana se fija al arrancar: el cambio "
+                      "entra al reiniciar el motor.")
+    return r
+
+
 @app.get("/api/modelos/estado")
 def modelos_estado():
     """Cual de los modelos que se pueden elegir esta encendido, y con que motor.

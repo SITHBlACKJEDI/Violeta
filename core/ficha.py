@@ -151,6 +151,16 @@ def ventana(modelo: str, declarada: int = 0, agente: bool = False) -> int:
     lo que aguanta la arquitectura y no lo que aguanta la tarjeta.
     """
     f = de(modelo) or {}
+
+    # EL NIVEL QUE ALFA ELIGIO MANDA SOBRE LO QUE YO CALCULE.
+    # El selector de longitud de contexto (basica/media/maxima) existe porque
+    # unas tareas quieren velocidad y otras quieren sitio, y eso lo sabe quien
+    # esta trabajando, no una regla. Si no ha elegido, deciden las medidas.
+    if f.get("nivel") in NIVELES:
+        from core.motores import contexto_declarado
+        return int(niveles(modelo, declarada,
+                           probada=contexto_declarado(modelo))[f["nivel"]])
+
     if agente and f.get("ventana_agente"):
         return int(f["ventana_agente"])
     if not agente and f.get("ventana_chat"):
@@ -206,6 +216,83 @@ def _ventana_para_agente(curva: list, ventana_chat: int) -> int:
     # que al menos es un numero que se sabe que la maquina aguanta.
     validos = [p["ctx"] for p in curva if not p.get("error")]
     return max(validos) if validos else ventana_chat
+
+
+# ------------------------------------------------------------- los niveles
+
+# Los tres niveles que pidió Alfa el 6 de septiembre: «un selector de longitud
+# de contexto para los modelos, digamos longitud básica, longitud media y
+# máxima longitud».
+#
+# NO SON NÚMEROS REDONDOS. Un selector que ofrezca 4K / 32K / 128K está
+# ofreciendo tres cosas de las que dos pueden no caber en la máquina. Los tres
+# niveles salen de la curva MEDIDA de cada par (modelo, máquina):
+#
+#   básica  la más rápida que se midió
+#   media   el punto donde se paga algo de velocidad por bastante ventana
+#   máxima  la mayor que la máquina aguantó sin fallar
+#
+# Sin ficha se cae a proporciones del contexto declarado, que es lo único que
+# se sabe de un modelo que nunca se ha medido aquí.
+NIVELES = ("basica", "media", "maxima")
+
+
+def niveles(modelo: str, declarada: int = 0, probada: int = 0) -> dict:
+    """{nivel: tokens} para ese modelo, aquí.
+
+    Devuelve siempre los tres, y siempre valores que esta máquina ha aguantado
+    si hay medida. Nunca por debajo de VENTANA_POR_DEFECTO en el nivel máximo:
+    con menos, el agente no cabe ni en su propio system.
+    """
+    f = de(modelo) or {}
+    curva = [p["ctx"] for p in f.get("curva", []) if not p.get("error")]
+    if curva:
+        curva = sorted(set(curva))
+        basica = curva[0]
+        maxima = curva[-1]
+        # La media es la rapida del chat, pero SIEMPRE estrictamente entre las
+        # otras dos. Sin esto, qwen3-coder:30b --cuya ventana rapida ES la
+        # mayor que se midio-- daba media y maxima iguales: dos opciones
+        # identicas no son un selector, son un boton que no hace nada.
+        entre = [c for c in curva if basica < c < maxima]
+        preferida = f.get("ventana_chat") or 0
+        if entre:
+            media = preferida if preferida in entre else entre[len(entre) // 2]
+        else:
+            media = basica
+    elif probada:
+        # `probada` es una ventana que se SABE que funciona: en llama.cpp es
+        # el `ctx-size` del preset, con el que el servidor ya ha arrancado.
+        # No hay que ser prudente con un numero que ya se cumplio.
+        techo = int(probada)
+        basica = max(2048, techo // 8)
+        media = max(4096, techo // 4)
+        maxima = techo
+    else:
+        techo = min(int(declarada) or VENTANA_MAXIMA_A_CIEGAS,
+                    VENTANA_MAXIMA_A_CIEGAS)
+        basica = max(2048, techo // 4)
+        media = max(4096, techo // 2)
+        maxima = techo
+    return {"basica": int(basica), "media": int(media), "maxima": int(maxima)}
+
+
+def nivel_elegido(modelo: str) -> str:
+    """El nivel que Alfa dejó puesto para ese modelo. 'media' por defecto."""
+    f = de(modelo) or {}
+    n = f.get("nivel")
+    return n if n in NIVELES else "media"
+
+
+def elegir_nivel(modelo: str, nivel: str) -> dict:
+    """Guarda el nivel en la ficha del modelo. No arranca ni para nada."""
+    if nivel not in NIVELES:
+        return {"success": False, "error": f"Nivel desconocido: {nivel}"}
+    f = dict(de(modelo) or {})
+    f["nivel"] = nivel
+    guardar(modelo, f)
+    return {"success": True, "modelo": modelo, "nivel": nivel,
+            "tokens": niveles(modelo)[nivel]}
 
 
 # ---------------------------------------------------------------- medir

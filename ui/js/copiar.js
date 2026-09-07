@@ -111,6 +111,11 @@
   /* ------------------------------------------------- bloques de un mensaje */
 
   function ponerEnBloques(raiz) {
+    // El color va aqui y no en markdown.js porque markdown.js escapa el texto
+    // antes de nada: el resaltador necesita el codigo de verdad, y en el DOM
+    // `textContent` lo devuelve. Ver ui/js/codigo.js.
+    if (window.Codigo) window.Codigo.pintarTodo(raiz);
+
     raiz.querySelectorAll('pre').forEach(function (pre) {
       if (pre.dataset.copiar) return;
       pre.dataset.copiar = '1';
