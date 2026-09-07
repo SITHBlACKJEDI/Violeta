@@ -1,0 +1,333 @@
+"""Lo que Violeta sabe de sí misma, GENERADO DEL CÓDIGO. Nunca escrito a mano.
+
+POR QUÉ EXISTE
+--------------
+El 6 de septiembre de 2026 Alfa le preguntó a Violeta qué debería tener una
+aplicación agéntica como ella. Recomendó nueve dependencias nuevas —chroma-db,
+faiss, pydantic, jsonschema, Jinja2, Textual, Rich, prompt_toolkit,
+llama-cpp-python— cuando la primera regla no negociable del proyecto son CINCO
+dependencias y ni una más. Dibujó una estructura `violeta_app/models/tools/`
+que no es la suya. Y de veinte botones que propuso, trece ya existían.
+
+No era falta de inteligencia. Era que NADA LE DECÍA QUÉ ES. Describía una
+aplicación que había leído en alguna parte, no la que la estaba ejecutando.
+
+POR QUÉ NO SE ESCRIBE A MANO
+----------------------------
+Un manual de sus botones escrito a mano envejece en una semana, y una Violeta
+que se describe con un manual viejo miente igual que una que se inventa la
+descripción: con la misma seguridad. Todo lo que hay aquí se LEE del repo en el
+momento de preguntar:
+
+    requirements.txt      -> las dependencias
+    ui/index.html         -> los botones, los ids, las vistas
+    server.py             -> los endpoints y para qué sirve cada uno
+    el bloque de tools    -> las herramientas del agente
+    data/motores.json     -> los modelos que puede cargar
+    SPEC.md §2            -> las reglas que no negocia
+    las carpetas del repo -> su estructura real
+
+Si mañana alguien añade un botón, la ficha lo sabe sin que nadie la toque. Y
+hay pruebas que fallan si la ficha y la realidad se separan: ver
+tests/test_autoconocimiento.py.
+
+DOS TAMAÑOS, POR EL COSTE
+-------------------------
+`ficha_corta()` son ~250 tokens y va en el prompt del chat, porque es donde
+Violeta dijo las tonterías y el chat no tiene herramientas. Es ESTÁTICA
+mientras no cambien los archivos, así que llama.cpp la cachea con el resto del
+prefijo: cuesta una vez y después nada.
+
+`consultar(tema)` es el detalle —los 71 botones con su rótulo, los 103
+endpoints— y no va en el prompt: va detrás de una herramienta que el agente
+llama cuando le preguntan. Meter eso en cada mensaje sería pagar dos mil tokens
+por una pregunta que se hace una vez al mes.
+"""
+from __future__ import annotations
+
+import os
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+RAIZ = Path(__file__).parent.parent
+
+_FUENTES = {
+    "requisitos": RAIZ / "requirements.txt",
+    "interfaz": RAIZ / "ui" / "index.html",
+    "servidor": RAIZ / "server.py",
+    "spec": RAIZ / "SPEC.md",
+    "motores": RAIZ / "data" / "motores.json",
+    # La seleccion de modelo tambien: cambia sin que cambie ningun otro
+    # archivo, y la ficha la nombra. Sin esto, Alfa cambiaba de modelo y la
+    # ficha seguia diciendo el viejo hasta que alguien tocara la interfaz.
+    "seleccion": RAIZ / "data" / "model_selections.json",
+}
+
+TEMAS = ("dependencias", "botones", "vistas", "endpoints", "herramientas",
+         "modelos", "reglas", "estructura", "todo")
+
+
+# ----------------------------------------------------------------- lectura
+
+def _leer(clave: str) -> str:
+    try:
+        return _FUENTES[clave].read_text(encoding="utf-8")
+    except Exception:
+        return ""
+
+
+def dependencias() -> list[str]:
+    """Los nombres de requirements.txt, sin versiones ni comentarios."""
+    out = []
+    for linea in _leer("requisitos").splitlines():
+        linea = linea.split("#", 1)[0].strip()
+        if not linea:
+            continue
+        out.append(re.split(r"[<>=!~\[; ]", linea, 1)[0].strip().lower())
+    return out
+
+
+class _Botones(HTMLParser):
+    """Saca cada <button> con la etiqueta que una persona leería.
+
+    La etiqueta, por orden de preferencia: `title`, `aria-label`, el texto
+    dentro. Los botones que solo tienen un icono y ninguna de las tres son
+    botones que tampoco entiende el usuario, y aquí salen como «(sin rótulo)»:
+    que se vea es la mitad de arreglarlo.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.botones: list[dict] = []
+        self._abierto: dict | None = None
+        self._texto: list[str] = []
+        self._vistas: set[str] = set()
+        self._paneles: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("data-vista"):
+            self._vistas.add(a["data-vista"])
+        if tag == "aside" and a.get("id"):
+            self._paneles.append(a["id"])
+        if tag == "button":
+            self._abierto = {"id": a.get("id", ""), "title": a.get("title", ""),
+                             "aria": a.get("aria-label", "")}
+            self._texto = []
+
+    def handle_data(self, data):
+        if self._abierto is not None:
+            t = data.strip()
+            if t:
+                self._texto.append(t)
+
+    def handle_endtag(self, tag):
+        if tag == "button" and self._abierto is not None:
+            b = self._abierto
+            rotulo = b["title"] or b["aria"] or " ".join(self._texto).strip()
+            # "Biblioteca 0": el 0 es el contador de al lado, no el nombre.
+            rotulo = re.sub(r"\s+\d+$", "", rotulo)
+            self.botones.append({"id": b["id"], "rotulo": rotulo or "(sin rótulo)"})
+            self._abierto = None
+
+
+def _interfaz() -> _Botones:
+    p = _Botones()
+    try:
+        p.feed(_leer("interfaz"))
+    except Exception:
+        pass
+    return p
+
+
+def botones() -> list[dict]:
+    return _interfaz().botones
+
+
+def vistas() -> list[str]:
+    return sorted(_interfaz()._vistas)
+
+
+def paneles() -> list[str]:
+    return _interfaz()._paneles
+
+
+_DECORADOR = re.compile(
+    r'^@app\.(get|post|put|delete|patch)\("([^"]+)"[^\n]*\n'
+    r'(?:async )?def (\w+)\([^\n]*\n'
+    r'(?:\s+"""([^\n"]*))?', re.M)
+
+
+def endpoints() -> list[dict]:
+    """Método, ruta y la primera línea del docstring, del propio server.py."""
+    out = []
+    for m in _DECORADOR.finditer(_leer("servidor")):
+        metodo, ruta, nombre, doc = m.groups()
+        out.append({"metodo": metodo.upper(), "ruta": ruta,
+                    "que": (doc or "").strip().rstrip(".")})
+    return out
+
+
+def herramientas() -> list[str]:
+    """Las del bloque que lee el modelo: la fuente de verdad de hoy."""
+    try:
+        from core.agent_mode import build_tools_block
+        bloque = build_tools_block(str(RAIZ))
+        return re.findall(r"^  - ([a-z_]+)\(", bloque, re.M)
+    except Exception:
+        return []
+
+
+def modelos() -> dict:
+    try:
+        from core.motores import modelos_declarados
+        from core.cerebro import seleccion_activa
+        sel = seleccion_activa()
+        return {"llamacpp": sorted(modelos_declarados()),
+                "chat": sel.get("chat_model", ""),
+                "agente": sel.get("agent_model", "")}
+    except Exception:
+        return {"llamacpp": [], "chat": "", "agente": ""}
+
+
+def reglas() -> list[str]:
+    """Las nueve de SPEC §2, leídas del SPEC. Solo el título en negrita."""
+    texto = _leer("spec")
+    i = texto.find("## 2 ")
+    if i < 0:
+        return []
+    j = texto.find("\n---", i)
+    trozo = texto[i:j if j > 0 else None]
+    return [r.strip().rstrip(".") for r in
+            re.findall(r"^\d+\.\s+\*\*([^*]+)\*\*", trozo, re.M)]
+
+
+def estructura() -> list[str]:
+    """Las carpetas reales del repo, para que no se invente `violeta_app/`."""
+    fuera = {"__pycache__", ".git", "node_modules", "memory", "docs",
+             "ModelsInventary", "PrimeraCreacionDvioleta"}
+    try:
+        return sorted(p.name + "/" for p in RAIZ.iterdir()
+                      if p.is_dir() and p.name not in fuera
+                      and not p.name.startswith("."))
+    except Exception:
+        return []
+
+
+# ------------------------------------------------------------------ fichas
+
+_CACHE: dict = {"marcas": None, "corta": ""}
+
+
+def _marcas() -> tuple:
+    out = []
+    for p in _FUENTES.values():
+        try:
+            out.append(p.stat().st_mtime_ns)
+        except Exception:
+            out.append(0)
+    return tuple(out)
+
+
+def ficha_corta() -> str:
+    """Lo que va en el prompt del chat. Unos 250 tokens. Se cachea por mtime."""
+    marcas = _marcas()
+    if _CACHE["marcas"] == marcas and _CACHE["corta"]:
+        return _CACHE["corta"]
+
+    deps = dependencias()
+    b = botones()
+    v = vistas()
+    h = herramientas()
+    m = modelos()
+    r = reglas()
+    e = estructura()
+
+    lineas = [
+        "QUÉ ERES (leído de tu propio código ahora mismo; si te preguntan por ti, "
+        "responde con ESTO y no con lo que sepas de otras aplicaciones):",
+        f"- Aplicación local: Python + FastAPI + JavaScript sin frameworks ni "
+        f"empaquetador. Carpetas: {' '.join(e)}",
+        f"- {len(deps)} dependencias y ni una más: {', '.join(deps)}.",
+        f"- {len(b)} botones en la interfaz, {len(v)} vistas del centro "
+        f"({', '.join(v)}), {len(paneles())} paneles laterales.",
+        f"- {len(h)} herramientas en modo agente (archivos, web, shell, python, "
+        f"biblioteca, tareas, habilidades, MCP).",
+    ]
+    if m["llamacpp"]:
+        lineas.append(f"- Modelos locales por llama.cpp: {', '.join(m['llamacpp'])}. "
+                      f"Chat: {m['chat'] or '?'}. Agente: {m['agente'] or '?'}.")
+    if r:
+        lineas.append(f"- {len(r)} reglas que no negocias: " + "; ".join(r) + ".")
+    lineas.append("- Para el detalle de cualquier cosa tuya, en modo agente usa la "
+                  "herramienta violeta_que_tengo.")
+
+    texto = "\n".join(lineas)
+    _CACHE["marcas"] = marcas
+    _CACHE["corta"] = texto
+    return texto
+
+
+def consultar(tema: str = "todo") -> str:
+    """El detalle, para la herramienta. Texto plano, compacto."""
+    tema = (tema or "todo").strip().lower()
+    if tema not in TEMAS:
+        return (f"No conozco el tema '{tema}'. Puedo contarte de: "
+                + ", ".join(TEMAS) + ".")
+    partes = []
+
+    if tema in ("dependencias", "todo"):
+        d = dependencias()
+        partes.append(f"DEPENDENCIAS ({len(d)}): " + ", ".join(d)
+                      + ". Son las únicas; añadir una necesita un motivo escrito en SPEC §2.")
+
+    if tema in ("estructura", "todo"):
+        partes.append("ESTRUCTURA: " + " ".join(estructura())
+                      + " — core/ es la lógica, backends/ los motores de modelos, "
+                        "ui/ la interfaz, tests/ las pruebas, data/ tus datos (no se versiona).")
+
+    if tema in ("vistas", "todo"):
+        partes.append(f"VISTAS DEL CENTRO ({len(vistas())}): " + ", ".join(vistas())
+                      + ". PANELES: " + ", ".join(paneles()) + ".")
+
+    if tema in ("botones", "todo"):
+        b = botones()
+        con = [x for x in b if x["rotulo"] != "(sin rótulo)"]
+        lineas = [f"BOTONES ({len(b)}, {len(con)} con rótulo legible):"]
+        for x in con:
+            lineas.append(f"  · {x['rotulo']}" + (f"  [#{x['id']}]" if x["id"] else ""))
+        sin = len(b) - len(con)
+        if sin:
+            lineas.append(f"  · ({sin} más solo con icono, sin título ni aria-label)")
+        partes.append("\n".join(lineas))
+
+    if tema in ("herramientas", "todo"):
+        h = herramientas()
+        partes.append(f"HERRAMIENTAS DEL AGENTE ({len(h)}): " + ", ".join(h))
+
+    if tema in ("endpoints", "todo"):
+        e = endpoints()
+        lineas = [f"ENDPOINTS ({len(e)}):"]
+        for x in e:
+            lineas.append(f"  {x['metodo']:<6} {x['ruta']}" + (f"  — {x['que']}" if x["que"] else ""))
+        partes.append("\n".join(lineas))
+
+    if tema in ("modelos", "todo"):
+        m = modelos()
+        partes.append("MODELOS por llama.cpp: " + (", ".join(m["llamacpp"]) or "ninguno declarado")
+                      + f". Puesto en chat: {m['chat'] or '?'}; en agente: {m['agente'] or '?'}."
+                        " La curva medida de cada uno está en la vista Laboratorio.")
+
+    if tema in ("reglas", "todo"):
+        r = reglas()
+        partes.append(f"REGLAS QUE NO NEGOCIAS (SPEC §2, {len(r)}):\n"
+                      + "\n".join(f"  {i}. {x}" for i, x in enumerate(r, 1)))
+
+    return "\n\n".join(partes)
+
+
+def refrescar() -> None:
+    """Tira la caché. La usan las pruebas y quien edite la interfaz en caliente."""
+    _CACHE["marcas"] = None
+    _CACHE["corta"] = ""

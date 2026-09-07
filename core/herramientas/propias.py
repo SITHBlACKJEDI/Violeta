@@ -9,9 +9,9 @@ Durante la migración (REINGENIERIA.md §1) solo están las familias ya movidas.
 aquí se despacha por aquí; lo que aún no, sigue por donde iba.
 """
 from . import registrar
-from . import archivos
+from . import archivos, identidad
 
-for _h in archivos.TODAS:
+for _h in (*archivos.TODAS, *identidad.TODAS):
     registrar(_h, reemplazar=True)
 
-MIGRADAS = {h.nombre for h in archivos.TODAS}
+MIGRADAS = {h.nombre for h in (*archivos.TODAS, *identidad.TODAS)}

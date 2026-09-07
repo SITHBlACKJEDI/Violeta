@@ -156,6 +156,19 @@ def build_system_prompt(
    permiso ni digas que lo has hecho. Emite el bloque [AGENTE], que es quien
    lo hace de verdad y ya pide confirmación antes de tocar nada.""")
 
+    # QUE ES, LEIDO DE SU PROPIO CODIGO. Va ANTES de la personalidad y la
+    # memoria a proposito, por dos razones. La primera: es estatico mientras
+    # no cambien los archivos, y todo lo estatico va delante de lo variable
+    # para que llama.cpp lo cachee con el resto del prefijo. La segunda: el
+    # 2026-09-06 Violeta recomendo nueve dependencias nuevas y trece botones
+    # que ya tenia, porque nada le decia que es. Esto se lo dice. Ver
+    # core/autoconocimiento.py. Si falla, el chat sigue: no puede tumbarlo.
+    try:
+        from .autoconocimiento import ficha_corta
+        parts.append(ficha_corta())
+    except Exception:
+        pass
+
     if personality_context:
         parts.append(f"TU PERSONALIDAD (combinación de tu base + lo que has aprendido):\n{personality_context}")
 
