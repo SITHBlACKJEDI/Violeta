@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from typing import Optional
 import json
 import queue
+import os
 import threading
 from pathlib import Path
 
@@ -70,6 +71,47 @@ def _calentar_mcp():
 
 
 threading.Thread(target=_calentar_mcp, daemon=True).start()
+
+
+# EL MOTOR DE llama.cpp TAMBIEN SE ARRANCA AL ARRANCAR. AHORA SI.
+#
+# Violeta.bat decia, con razon en su momento: "el motor pesado NO se arranca
+# aqui a proposito: son 20 GB de RAM". Con un servidor de UN modelo eso era
+# verdad —arrancarlo era cargar el modelo—.
+#
+# Con el router ya no. Medido el 2026-09-06: `llama-server --models-preset`
+# levanta en menos de un segundo con CERO modelos dentro y la VRAM no se movio
+# de 1,3 GB. Los 20 GB se pagan al pedirle el PRIMER MENSAJE a un modelo, no
+# al abrir el servidor.
+#
+# Lo que se gana teniendolo levantado: el selector enseña el estado de verdad
+# —"sin cargar" en vez de "apagado"—, elegir un modelo no pide permiso para
+# nada, y el primer mensaje del agente paga 9 segundos de carga en vez de la
+# carga MAS el arranque del servidor.
+#
+# En un hilo aparte, como MCP: si tarda, lo que se retrasa es el motor, no
+# Violeta. Y si falla, se calla: el chat de Ollama sigue funcionando.
+def _calentar_motor():
+    try:
+        from core.motores import listar, estado, arrancar
+        for clave in listar():
+            if not estado(clave)["vivo"]:
+                arrancar(clave)
+            break   # solo el primero: en esta maquina no caben dos
+    except Exception:
+        pass
+
+
+# SOLO SI EL LANZADOR LO PIDE. Importar un modulo no puede lanzar procesos.
+#
+# La primera version arrancaba el motor al importar `server`, y las 556
+# pruebas —que importan `server` para comprobar los endpoints— levantaron un
+# llama-server de verdad. Una prueba que enciende un servidor de 20 GB en la
+# maquina de quien la corre es un fallo, no un efecto secundario.
+#
+# `run.py` pone la variable; nadie mas. Ver la cabecera de run.py.
+if os.environ.get("VIOLETA_CALENTAR_MOTOR") == "1":
+    threading.Thread(target=_calentar_motor, daemon=True).start()
 
 
 class ChatRequest(BaseModel):

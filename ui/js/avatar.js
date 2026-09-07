@@ -20,7 +20,7 @@
 
   const ESTADOS = {
     reposo: {
-      txt: 'EN REPOSO', color: C.cian, giro: 0.22, pulso: 0.5,
+      txt: 'LISTA', color: C.cian, giro: 0.22, pulso: 0.5,
       caos: 0.04, anillos: 0.5, part: 22, glitch: 0.002, escala: 1,
     },
     pensando: {

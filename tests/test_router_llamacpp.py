@@ -191,6 +191,61 @@ class TestHuerfanos(unittest.TestCase):
         self.assertIn("777", " ".join(muertos[1]))
 
 
+class TestLaFichaPreguntaPORELMODELO(unittest.TestCase):
+    """En modo router, `/props` a secas contesta con los datos DEL ROUTER.
+
+    Visto en la interfaz el 2026-09-06, a los diez minutos de dejar el router
+    por defecto: la píldora decía 8.192 tokens de ventana —el valor supuesto—
+    cuando el preset declara 32.768, y una sola capacidad, «completion», así
+    que se escondían los interruptores de herramientas y razonamiento de un
+    modelo que hace las dos cosas.
+
+    Sin `?model=`, el router devuelve `n_ctx: null`, `model_path: "none"` y
+    `total_slots: null`, porque el que sabe eso es el proceso HIJO que tiene
+    el modelo. Con el nombre delante contesta el hijo.
+    """
+
+    def test_la_peticion_lleva_el_nombre_del_modelo(self):
+        from unittest.mock import MagicMock
+        from core import cerebro
+        respuesta = MagicMock()
+        respuesta.json.return_value = {
+            "default_generation_settings": {"n_ctx": 32768},
+            "chat_template_caps": {"supports_tools": True,
+                                   "supports_preserve_reasoning": True},
+            "modalities": {"vision": False},
+            "model_path": "C:/x/Ornith-1.5-35B-Q4_K_M.gguf",
+        }
+        with patch.object(cerebro, "_llamacpp_vivo", return_value=True),              patch("requests.get", return_value=respuesta) as pedir:
+            ficha = cerebro._de_llamacpp("ornith-1.5-35b")
+        # `_de_llamacpp` consulta mas de un endpoint: se busca el de /props.
+        props = [c for c in pedir.call_args_list if "/props" in str(c[0][0])]
+        self.assertTrue(props, "no se consulto /props")
+        self.assertEqual(props[0].kwargs.get("params"),
+                         {"model": "ornith-1.5-35b"})
+        self.assertEqual(ficha["contexto"], 32768)
+        self.assertTrue(ficha["contexto_seguro"])
+        self.assertIn("tools", ficha["capacidades"])
+
+    def test_si_el_servidor_no_dice_la_ventana_se_lee_del_preset(self):
+        """Cinturón por si algún build no contesta ni con el nombre: el número
+        está en el INI, que es quien arranca a ese hijo. Nunca el 8.192
+        supuesto, que era el que se enseñaba."""
+        from unittest.mock import MagicMock
+        from core import cerebro
+        respuesta = MagicMock()
+        respuesta.json.return_value = {"default_generation_settings": {"n_ctx": 0},
+                                       "model_path": "none"}
+        ini = Path(__file__).parent / "_presets_ficha.ini"
+        ini.write_text(INI, encoding="utf-8")
+        try:
+            with patch.object(cerebro, "_llamacpp_vivo", return_value=True),                  patch.object(motores, "_config", lambda: config_router(ini)),                  patch("requests.get", return_value=respuesta):
+                ficha = cerebro._de_llamacpp("qwen3-coder-next")
+            self.assertEqual(ficha["contexto"], 16384)
+        finally:
+            ini.unlink(missing_ok=True)
+
+
 class TestElBackendSabeQueModeloPedir(unittest.TestCase):
     """Sin esto, el modo router carga lo que le apetezca."""
 

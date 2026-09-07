@@ -5,9 +5,11 @@ REM
 REM  Levanta el servidor si no esta ya, espera a que responda, y abre el
 REM  navegador. Nada de pedirle a otra IA que te arranque la tuya.
 REM
-REM  El motor pesado (qwen3.6 en llama.cpp) NO se arranca aqui a proposito:
-REM  son 20 GB de RAM. Violeta lo levanta sola cuando abres el terminal
-REM  agentico y lo necesita de verdad.
+REM  El motor de llama.cpp lo levanta VIOLETA al arrancar, en segundo plano.
+REM  Aqui no se toca. Antes decia que no se arrancaba "porque son 20 GB", y
+REM  con un servidor de un modelo era verdad; con el router de llama.cpp el
+REM  servidor abre en menos de un segundo y con cero modelos dentro. Los 20 GB
+REM  se pagan en el primer mensaje, no al abrir.
 REM ===========================================================================
 setlocal
 cd /d "%~dp0"

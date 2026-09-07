@@ -11,6 +11,7 @@ para diagnosticar este fallo. Así que sin consola el log va a un ARCHIVO:
 invisible cuando funciona, y con rastro cuando no.
 """
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -34,6 +35,18 @@ if SIN_CONSOLA:
 
 
 if __name__ == "__main__":
+    # EL LANZADOR PIDE EL MOTOR. El modulo `server` no lo arranca solo.
+    #
+    # Con el router de llama.cpp arrancar el servidor es gratis —abre en menos
+    # de un segundo con cero modelos dentro— asi que tenerlo levantado desde
+    # el principio sale a cuenta: el selector dice la verdad y el primer
+    # mensaje del agente no paga el arranque encima de la carga.
+    #
+    # Pero eso lo decide QUIEN ARRANCA VIOLETA, no quien importa el modulo:
+    # las pruebas importan `server` y no pueden encender un servidor de 20 GB
+    # en la maquina de nadie.
+    os.environ["VIOLETA_CALENTAR_MOTOR"] = "1"
+
     uvicorn.run(
         "server:app",
         host="127.0.0.1",

@@ -207,9 +207,12 @@ class TestLoQueVeElSelector(BaseDeclarado):
         self.assertEqual(modelos["llamacpp"].count("qwen3.6-35b-a3b"), 1)
 
     def test_el_estado_distingue_encendido_de_elegible(self):
+        """Con el motor apagado, `estado_modelos()` no devuelve nada y todo
+        sale "apagado". Se simula: una prueba no puede depender de si Alfa
+        tiene llama-server levantado en ese momento."""
         import server
         with patch.object(type(server.agent.router.backends["llamacpp"]),
-                          "list_models", lambda self: []):
+                          "estado_modelos", lambda self: {}):
             estado = server.modelos_estado()
         self.assertFalse(estado["qwen3.6-35b-a3b"]["encendido"])
         self.assertEqual(estado["qwen3.6-35b-a3b"]["motor"], "llamacpp")

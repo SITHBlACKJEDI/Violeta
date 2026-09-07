@@ -139,9 +139,34 @@ def _de_llamacpp(modelo: str) -> dict:
     """
     if not _llamacpp_vivo():
         raise ConnectionError("llama-server no esta escuchando en el 8080")
-    d = requests.get(f"{LLAMACPP}/props", timeout=ESPERA).json()
+    # `?model=` ES OBLIGATORIO EN MODO ROUTER.
+    #
+    # Sin el parametro, el router contesta con SUS datos, no con los del
+    # modelo: n_ctx null, model_path "none", ninguna capacidad. La ficha
+    # decia entonces 8.192 tokens de ventana —el valor supuesto— y una sola
+    # capacidad, "completion", asi que la interfaz escondia los interruptores
+    # de herramientas y razonamiento de un modelo que hace las dos cosas.
+    #
+    # Con el nombre delante contesta el hijo que tiene el modelo: 32.768 de
+    # ventana y supports_tools true. El servidor clasico ignora el parametro
+    # que no conoce, asi que esto vale para los dos.
+    d = requests.get(f"{LLAMACPP}/props", params={"model": modelo},
+                     timeout=ESPERA).json()
     ajustes = d.get("default_generation_settings") or {}
     contexto = ajustes.get("n_ctx") or d.get("n_ctx") or 0
+    if not contexto:
+        # EL ROUTER NO CONTESTA `/props`. Devuelve n_ctx: null, model_path:
+        # "none" y total_slots: null, porque el que sabe eso es el proceso
+        # HIJO que tiene el modelo, no el que reparte.
+        #
+        # Sin esta linea la ficha caia en CONTEXTO_SUPUESTO y el contador
+        # decia 8.192 cuando el preset declara 32.768. Visto el 2026-09-06 en
+        # la interfaz, a los diez minutos de dejar el router por defecto.
+        #
+        # El numero de verdad esta en data/llamacpp_presets.ini, que es quien
+        # arranca a ese hijo.
+        from core.motores import contexto_declarado
+        contexto = contexto_declarado(modelo)
     ruta = d.get("model_path") or ""
 
     capacidades = ["completion"]

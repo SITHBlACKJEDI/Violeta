@@ -1972,8 +1972,16 @@ function escapeHtml(str) {
 // Helper de cableado al avatar procedural. Si avatar.js aún no cargó,
 // intentamos encolar la llamada hasta que exista la API.
 // El estado sube a la barra superior: es donde miras mientras esperas.
+// OJO CON LA PALABRA "REPOSO": en este proyecto significa DOS COSAS.
+//
+//   core/reposo.py  ->  modo DORMIDA: suelta los modelos y libera la RAM
+//   este estado     ->  quieta, esperando a que Alfa escriba
+//
+// La barra decia "en reposo" para lo segundo, y cualquiera —yo incluida, el
+// 2026-09-06 mirando la interfaz— lo lee como lo primero. Se llama "lista",
+// que es lo que es. La otra sigue diciendo DORMIDA.
 const TEXTO_ESTADO = {
-    reposo: 'en reposo', pensando: 'pensando…', ejecutando: 'ejecutando',
+    reposo: 'lista', pensando: 'pensando…', ejecutando: 'ejecutando',
     hablando: 'escribiendo…', error: 'algo falló',
 };
 let volverAReposo = null;
@@ -2529,7 +2537,7 @@ async function chatStream(cuerpo) {
         app?.classList.toggle('dormida', durmiendo);
 
         const estado = document.getElementById('avatar-estado');
-        if (estado) estado.textContent = durmiendo ? 'DORMIDA' : 'EN REPOSO';
+        if (estado) estado.textContent = durmiendo ? 'DORMIDA' : 'LISTA';
 
         // El numero es lo que Alfa mira cuando esta a punto de cargar otro
         // modelo. "Dormida" a secas no le dice si le cabe.
