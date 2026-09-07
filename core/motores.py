@@ -56,11 +56,68 @@ def _alias(datos: dict) -> str:
 
 def listar() -> dict:
     """Motores declarados, sin exponer rutas."""
-    return {
-        clave: {**{k: v for k, v in datos.items() if k in CAMPOS_PUBLICOS},
-                "alias": _alias(datos)}
-        for clave, datos in _config().items()
-    }
+    salida = {}
+    for clave, datos in _config().items():
+        publico = {k: v for k, v in datos.items() if k in CAMPOS_PUBLICOS}
+        modelos = sorted({*_presets(datos), *_de_la_carpeta(datos),
+                          *([a] if (a := _alias(datos)) else [])})
+        salida[clave] = {**publico, "alias": _alias(datos), "modelos": modelos}
+    return salida
+
+
+def _bandera(datos: dict, *nombres: str) -> str:
+    """El valor de una bandera de la linea de arranque, si esta."""
+    args = list(datos.get("args") or [])
+    for n in nombres:
+        if n in args:
+            i = args.index(n)
+            if i + 1 < len(args):
+                return str(args[i + 1])
+    return ""
+
+
+def _presets(datos: dict) -> dict:
+    """Los modelos declarados en el INI de `--models-preset`, con sus banderas.
+
+    MODO ROUTER. Un `llama-server` clasico sirve UN modelo: el de `-m`. Este
+    build (0.3.0-dev, build 10621) trae ademas un router —`--models-preset`,
+    `--models-max`— que lista varios y carga el que se le pida. Comprobado el
+    2026-09-06: arranca en menos de un segundo con CERO modelos dentro (la
+    VRAM no se movio de 1.3 GB) y solo carga cuando llega una peticion.
+
+    Eso es lo que permite que Violeta ofrezca los tres GGUF de Alfa sin un
+    servidor por modelo y sin que compitan por el puerto 8080.
+
+    Devuelve {nombre: {clave: valor}}. NUNCA la ruta hacia fuera: el nombre de
+    la seccion es lo unico que sale de este modulo, igual que con el alias.
+    """
+    ruta = _bandera(datos, "--models-preset")
+    if not ruta or not Path(ruta).is_file():
+        return {}
+    import configparser
+    cfg = configparser.ConfigParser(inline_comment_prefixes=(";", "#"))
+    try:
+        cfg.read(ruta, encoding="utf-8")
+    except Exception:
+        return {}
+    return {sec: dict(cfg[sec]) for sec in cfg.sections()}
+
+
+def _de_la_carpeta(datos: dict) -> list:
+    """Los .gguf de `--models-dir`, si se declara esa forma.
+
+    Violeta no la usa —ver la cabecera de data/llamacpp_presets.ini: un
+    35B-A3B sin `n-cpu-moe` no arranca en una tarjeta de 8 GB, asi que la
+    lista tiene que ser curada— pero el codigo la entiende porque llama-server
+    la entiende, y alguien puede configurarla asi.
+    """
+    carpeta = _bandera(datos, "--models-dir")
+    if not carpeta or not Path(carpeta).is_dir():
+        return []
+    try:
+        return sorted(p.stem for p in Path(carpeta).glob("*.gguf"))
+    except Exception:
+        return []
 
 
 def contexto_declarado(alias: str) -> int:
@@ -72,17 +129,20 @@ def contexto_declarado(alias: str) -> int:
     diga la verdad mientras el motor esta apagado.
     """
     for datos in _config().values():
-        if _alias(datos) != alias:
-            continue
-        args = list(datos.get("args") or [])
-        for bandera in ("-c", "--ctx-size"):
-            if bandera in args:
-                i = args.index(bandera)
-                if i + 1 < len(args):
-                    try:
-                        return int(args[i + 1])
-                    except ValueError:
-                        return 0
+        # Modo router: cada modelo lleva su propia ventana en el INI.
+        seccion = _presets(datos).get(alias)
+        if seccion and seccion.get("ctx-size"):
+            try:
+                return int(seccion["ctx-size"])
+            except ValueError:
+                return 0
+        # Modo clasico: una sola ventana, en la linea de arranque.
+        if _alias(datos) == alias:
+            v = _bandera(datos, "-c", "--ctx-size")
+            try:
+                return int(v) if v else 0
+            except ValueError:
+                return 0
     return 0
 
 
@@ -93,8 +153,13 @@ def modelos_declarados() -> dict:
     arrancarlo son dos cosas distintas: la primera es del usuario, la segunda
     la hace `arrancar(clave)`.
     """
-    return {a: clave for clave, datos in _config().items()
-            if (a := _alias(datos))}
+    declarados = {}
+    for clave, datos in _config().items():
+        for nombre in (*_presets(datos), *_de_la_carpeta(datos)):
+            declarados.setdefault(nombre, clave)
+        if (a := _alias(datos)):
+            declarados.setdefault(a, clave)
+    return declarados
 
 
 def _responde(url: str, timeout: float = 2.5) -> bool:
@@ -175,6 +240,57 @@ def _pid_por_imagen(imagen: str) -> int | None:
     return None
 
 
+def _arbol(imagen: str) -> list[tuple[int, int]]:
+    """[(pid, pid_del_padre)] de todos los procesos de esa imagen."""
+    if not imagen:
+        return []
+    try:
+        salida = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             f"Get-CimInstance Win32_Process -Filter \"Name='{imagen}'\" | "
+             "ForEach-Object { \"$($_.ProcessId),$($_.ParentProcessId)\" }"],
+            capture_output=True, text=True, timeout=20,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        ).stdout
+    except Exception:
+        return []
+    arbol = []
+    for linea in salida.splitlines():
+        partes = linea.strip().split(",")
+        if len(partes) == 2:
+            try:
+                arbol.append((int(partes[0]), int(partes[1])))
+            except ValueError:
+                continue
+    return arbol
+
+
+def _huerfanos(imagen: str) -> list[int]:
+    """Procesos de esa imagen cuyo padre ya no existe.
+
+    EL MODO ROUTER LANZA UN HIJO POR MODELO. `llama-server --models-preset` no
+    carga el modelo en si mismo: levanta OTRO llama-server con las banderas de
+    ese modelo. Si el padre se muere —y el 2026-09-06 se murio, por presion de
+    memoria con `no-mmap` puesto— el hijo se queda con el modelo dentro.
+    Medido ese dia: `parar()` decia "llama.cpp parado" y quedaba un huerfano
+    con 9,6 GB de RAM y 6,8 GB de la tarjeta.
+
+    Matar todo lo que se llame `llama-server.exe` seria mas facil y esta
+    descartado: Alfa puede tener uno abierto para otra cosa (ver la cabecera
+    de este modulo). Un huerfano es preciso: su padre ya no existe, o sea que
+    nadie lo esta usando a proposito.
+
+    Aviso conocido: Windows recicla PIDs, asi que en teoria el PID del padre
+    muerto podria pertenecer ya a otro proceso y el huerfano no se veria. Se
+    quedaria vivo, que es el comportamiento de hoy: no empeora nada.
+    """
+    return [pid for pid, padre in _arbol(imagen) if not _existe(padre)]
+
+
+def _existe(pid: int) -> bool:
+    return bool(pid) and _imagen_de(pid) != ""
+
+
 def _matar(pid: int, nombre: str, clave: str, motor: dict,
            zombi: bool = False) -> dict:
     """Mata el proceso y COMPRUEBA que se ha muerto."""
@@ -202,9 +318,14 @@ def _matar(pid: int, nombre: str, clave: str, motor: dict,
     for _ in range(10):
         time.sleep(0.4)
         if _imagen_de(pid) == "":
+            sueltos = _barrer_huerfanos(motor)
+            extra = (f" Y {len(sueltos)} proceso{'s' if len(sueltos) > 1 else ''} "
+                     f"suelto{'s' if len(sueltos) > 1 else ''} con modelo dentro."
+                     if sueltos else "")
             return {"success": True, "ya_estaba": False, "clave": clave,
-                    "pid": pid, "zombi": zombi,
-                    "mensaje": f"{nombre} parado{' (estaba colgado)' if zombi else ''}."}
+                    "pid": pid, "zombi": zombi, "huerfanos": sueltos,
+                    "mensaje": f"{nombre} parado"
+                               f"{' (estaba colgado)' if zombi else ''}.{extra}"}
     return {"success": False,
             "error": f"Mandé parar {nombre} (PID {pid}) y sigue vivo."}
 
@@ -220,6 +341,24 @@ def _imagen_de(pid: int) -> str:
     except Exception:
         return ""
     return salida.split(",")[0].strip('"') if "," in salida else ""
+
+
+def _barrer_huerfanos(motor: dict) -> list:
+    """Mata los hijos que el motor dejo sueltos al morirse. Devuelve sus PIDs."""
+    imagen = Path(motor.get("ejecutable", "")).name
+    matados = []
+    for pid in _huerfanos(imagen):
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/F", "/T"] if os.name == "nt"
+                else ["kill", "-9", str(pid)],
+                capture_output=True, timeout=15,
+                creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+            )
+            matados.append(pid)
+        except Exception:
+            pass
+    return matados
 
 
 def parar(clave: str) -> dict:

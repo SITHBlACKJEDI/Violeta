@@ -432,13 +432,15 @@ def modelos_estado():
     """
     from core.motores import listar, modelos_declarados
     motores = listar()
-    vivos = set()
     b = agent.router.backends.get("llamacpp")
-    if b and hasattr(b, "list_models"):
-        vivos = set(b.list_models())
+    estados = b.estado_modelos() if b and hasattr(b, "estado_modelos") else {}
     return {alias: {"motor": clave,
                     "nombre": motores.get(clave, {}).get("nombre", clave),
-                    "encendido": alias in vivos,
+                    # apagado  = ni siquiera hay servidor
+                    # disponible = el servidor lo sirve, pero cargarlo cuesta
+                    # cargado  = esta dentro ahora mismo, no cuesta nada
+                    "estado": estados.get(alias, "apagado"),
+                    "encendido": alias in estados,
                     "aviso": motores.get(clave, {}).get("aviso", "")}
             for alias, clave in modelos_declarados().items()}
 

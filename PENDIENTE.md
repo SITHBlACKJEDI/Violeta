@@ -174,6 +174,21 @@ Ni malas ni descartadas. **Hoy no tocan.**
 
 ## HECHO EL 6, para que no se pierda
 
+### llama.cpp en modo router
+- Un solo `llama-server` sirve **los tres GGUF** y carga el que se le pida.
+  Se acabó «para el otro antes»: `data/llamacpp_presets.ini`
+- El selector enseña los tres **con el motor apagado**, y distingue
+  `apagado` / `sin cargar` / cargado — que no cuestan lo mismo
+- **El backend de llama.cpp no tenía atributo `model`**, así que elegir un
+  modelo suyo no hacía nada y todo salía con `"model": "local"`. Con el
+  servidor clásico daba igual; en modo router es lo único que dice cuál cargar
+- El router **lanza un hijo por modelo**. Si el padre se muere, el hijo se
+  queda con los 20 GB: `parar()` decía «parado» y quedaba un huérfano con
+  9,6 GB de RAM y 6,8 de la tarjeta. Ahora los barre
+- `no-mmap` fuera: forzaba los 20,2 GB enteros en RAM y tumbaba el servidor
+
+
+
 - Abrir la página: **15.300 ms -> 661 ms**. `/api/backends/health` tardaba
   8.686 ms y era `async def` con `requests.get` dentro: mientras esperaba, la
   aplicación entera no atendía a nadie. Por eso se atascaban los separadores

@@ -49,4 +49,6 @@ data/.test_tmp/
 # ==========================================================================
 data/*
 !data/mcp.example.json
+!data/motores.example.json
+!data/llamacpp_presets.example.ini
 !data/.gitkeep

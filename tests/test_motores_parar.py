@@ -29,6 +29,18 @@ CONFIG = {
 }
 
 
+def matanzas(correr) -> list:
+    """Las llamadas que MATAN algo, separadas de las que solo miran.
+
+    Estos tests decian `correr.assert_called_once()`, y eso conto de mas en
+    cuanto `parar()` empezo a mirar tambien si el motor dejo hijos sueltos
+    (una consulta, no una matanza). Lo que hay que exigir no es "una sola
+    llamada al sistema" sino "un solo proceso muerto".
+    """
+    return [c for c in correr.call_args_list
+            if c[0] and c[0][0] and str(c[0][0][0]).lower() in ("taskkill", "kill")]
+
+
 class BaseParar(unittest.TestCase):
     def setUp(self):
         self.p_config = patch.object(motores, "_config", lambda: CONFIG)
@@ -55,7 +67,7 @@ class TestLoQueNoPara(BaseParar):
             r = motores.parar("llamacpp")
         self.assertTrue(r["success"])
         self.assertTrue(r["ya_estaba"])
-        correr.assert_not_called()
+        self.assertEqual(matanzas(correr), [])
 
     def test_MATA_UN_ZOMBI(self):
         """El fallo del 2026-09-03, exacto.
@@ -77,7 +89,7 @@ class TestLoQueNoPara(BaseParar):
         self.assertTrue(r["success"], r)
         self.assertTrue(r["zombi"])
         self.assertIn("colgado", r["mensaje"])
-        correr.assert_called_once()
+        self.assertEqual(len(matanzas(correr)), 1)
 
     def test_si_no_encuentra_el_pid_no_mata_a_ciegas(self):
         with patch.object(motores, "_responde", return_value=True), \
@@ -86,7 +98,7 @@ class TestLoQueNoPara(BaseParar):
             r = motores.parar("llamacpp")
         self.assertFalse(r["success"])
         self.assertIn("no paro nada a ciegas", r["error"].lower().replace("á", "a"))
-        correr.assert_not_called()
+        self.assertEqual(matanzas(correr), [])
 
     def test_si_el_ejecutable_no_coincide_NO_LO_TOCA(self):
         """La guarda que más importa.
@@ -103,7 +115,7 @@ class TestLoQueNoPara(BaseParar):
             r = motores.parar("llamacpp")
         self.assertFalse(r["success"])
         self.assertIn("python.exe", r["error"])
-        correr.assert_not_called()
+        self.assertEqual(matanzas(correr), [])
 
     def test_si_sigue_respondiendo_lo_dice(self):
         """Mandar parar no es haber parado."""
@@ -130,8 +142,9 @@ class TestCuandoSiPara(BaseParar):
         self.assertTrue(r["success"], r)
         self.assertEqual(r["pid"], 1234)
         self.assertIn("parado", r["mensaje"])
-        correr.assert_called_once()
-        self.assertIn("1234", " ".join(correr.call_args[0][0]))
+        muertes = matanzas(correr)
+        self.assertEqual(len(muertes), 1)
+        self.assertIn("1234", " ".join(muertes[0][0][0]))
 
 
 class TestReposoLosPara(unittest.TestCase):

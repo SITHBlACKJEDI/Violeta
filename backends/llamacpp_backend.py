@@ -88,6 +88,26 @@ class LlamacppBackend(RespetaReposo):
         self.timeout = timeout
         self._supports_chat = None  # se detecta en el primer generate
 
+    # `model` y `model_path` son LO MISMO, y tienen que serlo.
+    #
+    # `ModelRouter.select()` hace `backend.model = modelo` si el backend tiene
+    # ese atributo. Este no lo tenia: guardaba `model_path`. O sea que elegir
+    # un modelo de llama.cpp NO HACIA NADA y todas las peticiones salian con
+    # "model": "local".
+    #
+    # Con el servidor clasico daba igual —solo servia un modelo y el nombre le
+    # sobraba— pero en modo router el nombre es lo unico que le dice cual
+    # cargar. Sin esto, elegir Ornith en el selector cargaba lo que le
+    # apeteciera al servidor.
+
+    @property
+    def model(self) -> str:
+        return self.model_path
+
+    @model.setter
+    def model(self, valor: str) -> None:
+        self.model_path = valor or ""
+
     def _supports_chat_endpoint(self) -> bool:
         if self._supports_chat is not None:
             return self._supports_chat
@@ -332,6 +352,34 @@ class LlamacppBackend(RespetaReposo):
         except Exception:
             pass
         return []
+
+    def estado_modelos(self) -> dict:
+        """{nombre: "cargado" | "disponible"} segun lo que diga el servidor.
+
+        El router publica `status.value` por modelo: "loaded" o "unloaded".
+        Esa diferencia importa en el selector, porque "disponible" cuesta una
+        carga de 20 GB —medido: 25 s con la cache caliente— y "cargado" no
+        cuesta nada. Ofrecer los dos como si fueran lo mismo es mentir sobre
+        cuanto va a tardar el siguiente mensaje.
+
+        El servidor clasico no trae ese campo: alli lo que esta listado esta
+        cargado, porque solo sirve uno.
+        """
+        from core.red import de_url
+        if not de_url(self.base_url):
+            return {}
+        try:
+            datos = requests.get(f"{self.base_url}/v1/models", timeout=3).json()
+        except Exception:
+            return {}
+        estados = {}
+        for m in datos.get("data", []):
+            nombre = m.get("id") or m.get("model", "")
+            if not nombre:
+                continue
+            valor = ((m.get("status") or {}).get("value") or "").lower()
+            estados[nombre] = "disponible" if valor == "unloaded" else "cargado"
+        return estados
 
     def __repr__(self):
         return f"LlamacppBackend(model={self.model_path}, url={self.base_url})"

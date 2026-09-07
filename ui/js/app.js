@@ -54,17 +54,31 @@ async function fetchBackendModels() {
     } catch (e) {
         console.error('fetchBackendModels', e);
     }
+    await refrescarEstadoModelos();
+}
+
+async function refrescarEstadoModelos() {
     try {
         MODELOS_ESTADO = await (await fetch('/api/modelos/estado')).json();
-    } catch (e) { MODELOS_ESTADO = {}; }
+    } catch (e) { MODELOS_ESTADO = {}; return; }
+    // Repintar los dos desplegables sin perder lo elegido.
+    try {
+        updateModelOptions(modelSelect.value);
+        updateAgentModelOptions(agentModelSelect.value);
+    } catch (e) {}
 }
 
 // Elegir un modelo cuyo motor esta apagado no es un error: es una eleccion
 // que necesita un arranque. Antes ese modelo ni siquiera salia en la lista,
 // asi que Alfa no podia volver a ponerlo sin tocar archivos.
+//
+// Con llama.cpp en modo router hay TRES estados y solo uno pide permiso:
+//   apagado    no hay servidor -> hay que arrancarlo, y eso se pregunta
+//   disponible el servidor lo sirve; se carga solo en el primer mensaje
+//   cargado    esta dentro ahora mismo
 async function arrancarSiHaceFalta(modelo) {
     const info = MODELOS_ESTADO[modelo];
-    if (!info || info.encendido) return;
+    if (!info || info.estado !== 'apagado') return;
     const texto = info.aviso
         ? `${info.nombre} esta apagado. ${info.aviso}
 
@@ -79,6 +93,9 @@ async function arrancarSiHaceFalta(modelo) {
                          r.success ? 'violeta' : 'error', info.nombre,
                          `motor-${info.motor}`);
         }
+        // El motor tarda en abrir el puerto. Sin esto, el desplegable seguia
+        // diciendo "apagado" hasta que Alfa recargara la pagina.
+        if (r.success) setTimeout(refrescarEstadoModelos, 4000);
     } catch (e) { console.error('arrancar', e); }
 }
 
@@ -577,10 +594,13 @@ function pintarModelos(select, backend, elegido) {
         const opt = document.createElement('option');
         opt.value = m;
         let nombre = m.split('/').pop().split(':')[0].replace(/-cloud$/, '');
-        // Que se VEA cual esta encendido. Un desplegable que ofrece dos cosas
-        // identicas y una falla al mandar es peor que no ofrecerla.
+        // Que se VEA lo que va a costar. Los tres estados no son lo mismo:
+        // uno ya esta dentro, otro cuesta una carga de 20 GB, y el tercero ni
+        // siquiera tiene servidor. Un desplegable que los pinta iguales miente
+        // sobre cuanto va a tardar el siguiente mensaje.
         const info = MODELOS_ESTADO[m];
-        if (info && !info.encendido) nombre += ' · apagado';
+        if (info && info.estado === 'apagado') nombre += ' · apagado';
+        else if (info && info.estado === 'disponible') nombre += ' · sin cargar';
         opt.textContent = nombre;
         select.appendChild(opt);
     });

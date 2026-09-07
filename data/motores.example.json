@@ -1,0 +1,19 @@
+{
+  "llamacpp": {
+    "nombre": "llama.cpp",
+    "ejecutable": "C:/ruta/a/llama.cpp/llama-server.exe",
+    "args": [
+      "--models-preset",
+      "C:/ruta/a/ESCARLATIA/data/llamacpp_presets.ini",
+      "--models-max",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "8080"
+    ],
+    "salud": "http://127.0.0.1:8080/v1/models",
+    "puerto": 8080,
+    "aviso": "Sirve varios modelos y carga el que le pidas. Solo uno a la vez: al cambiar de modelo suelta el anterior y el nuevo tarda uno o dos minutos."
+  }
+}
