@@ -3332,7 +3332,8 @@ body::after {
 
 /* Con una vista que no es el chat, la barra de escribir no pinta nada. */
 .app[data-vista="biblioteca"] .chat-main,
-.app[data-vista="tablero"] .chat-main { display: none; }
+.app[data-vista="tablero"] .chat-main,
+.app[data-vista="laboratorio"] .chat-main { display: none; }
 
 
 /* ---------------------------------------------------------------------------
@@ -3512,3 +3513,108 @@ body::after {
     line-height: 1.4;
     color: var(--text-dim);
 }
+
+
+/* El plan, en el banco. Se lee como texto y no como salida de un comando:
+   es lo unico de ahi que escribio el modelo para que una persona lo lea. */
+.banco-plan {
+    padding: 7px 9px;
+    font-family: var(--font-sans, inherit);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    background: rgba(211, 0, 197, .07);
+    border-left: 2px solid var(--accent-primary);
+    border-radius: 0 4px 4px 0;
+    white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------------------
+   EL LABORATORIO (ui/js/laboratorio.js)
+
+   Lo unico de esta aplicacion que ninguna otra tiene: la curva MEDIDA de cada
+   modelo en ESTA maquina. Se lee como una hoja de datos y no como un panel de
+   ajustes, porque son datos.
+--------------------------------------------------------------------------- */
+
+#lab-cuerpo { padding: 14px 16px 20px; overflow-y: auto; }
+
+.lab-maquina, .lab-pendiente {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px 13px;
+    margin-bottom: 14px;
+}
+.lab-maquina b {
+    display: block; font-family: var(--font-mono); font-size: 12.5px;
+    color: var(--accent-secondary); margin: 3px 0 5px;
+}
+.lab-maquina__rot {
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--text-dim);
+}
+.lab-maquina__pie {
+    display: block; font-size: 10.5px; line-height: 1.45; color: var(--text-dim);
+}
+
+.lab-ficha {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    margin-bottom: 12px;
+    overflow: hidden;
+    background: var(--bg-secondary);
+}
+.lab-ficha > header {
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    padding: 9px 12px; background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border);
+}
+.lab-ficha > header b { font-family: var(--font-mono); font-size: 12.5px; }
+.lab-puesto, .lab-carga {
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: .1em;
+    text-transform: uppercase; padding: 2px 6px; border-radius: 4px;
+}
+.lab-puesto { background: rgba(211,0,197,.18); color: #ff79c6; }
+.lab-carga--cargado { background: rgba(1,255,112,.15); color: #01ff70; }
+.lab-carga--disponible { background: rgba(122,122,154,.2); color: var(--text-dim); }
+.lab-fecha {
+    margin-left: auto; font-family: var(--font-mono); font-size: 9.5px;
+    color: var(--text-dim);
+}
+
+.lab-tabla { width: 100%; border-collapse: collapse; font-size: 11px; }
+.lab-tabla th {
+    text-align: left; padding: 6px 12px; font-family: var(--font-mono);
+    font-size: 9px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--text-dim); border-bottom: 1px solid var(--border);
+}
+.lab-tabla td { padding: 5px 12px; border-bottom: 1px solid rgba(255,255,255,.04); }
+.lab-tabla .lab-n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.lab-donde { font-family: var(--font-mono); font-size: 10px; color: #01ff70; }
+.lab-donde.lab-cpu { color: #f5f532; }
+
+.lab-barra {
+    display: block; height: 5px; width: 100%; min-width: 54px;
+    background: rgba(255,255,255,.06); border-radius: 3px; overflow: hidden;
+}
+.lab-barra i { display: block; height: 100%; border-radius: 3px; }
+.lab-rapido { background: #01ff70; }
+.lab-lento { background: #f5f532; }
+
+.lab-ficha > footer {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    padding: 8px 12px; background: var(--bg-tertiary);
+    border-top: 1px solid var(--border);
+    font-size: 10.5px; color: var(--text-dim);
+}
+.lab-ficha > footer b { font-family: var(--font-mono); color: var(--accent-secondary); }
+
+.lab-pendiente p { margin: 6px 0; font-size: 11px; color: var(--text-secondary); }
+.lab-pendiente ul { margin: 0 0 8px; padding-left: 18px; }
+.lab-pendiente li { font-family: var(--font-mono); font-size: 11px; }
+.lab-pendiente code {
+    display: block; padding: 6px 8px; background: var(--bg-primary);
+    border-radius: 5px; font-size: 10.5px; color: var(--accent-secondary);
+}
+.lab-nada { padding: 18px; text-align: center; color: var(--text-dim); font-size: 11.5px; }

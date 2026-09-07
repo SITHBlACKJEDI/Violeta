@@ -2133,6 +2133,7 @@ function recorta(txt, lineas = 24) {
 // Alimenta el banco desde los eventos del agente.
 function bancoDesdeEvento(ev) {
     const a = ev.args || {};
+    if (ev.tipo === 'plan') return bancoPlan(ev.plan || ev.texto || ev.detalle);
     if (ev.tipo === 'ejecutando' || ev.tipo === 'necesita_confirmacion') {
         switch (ev.accion) {
             case 'fs_write':
@@ -2147,18 +2148,65 @@ function bancoDesdeEvento(ev) {
             case 'fs_delete':
                 return bancoAnadir({ clase: 'borrar', txt: 'borrar' }, soloNombre(a.path),
                     `<pre class="salida-mal">Se va a borrar.</pre>`);
+            default:
+                return bancoGenerico(ev);
         }
     }
-    if (ev.tipo === 'resultado' && ev.detalle) {
+    if (ev.tipo === 'resultado') {
         // Lo que devolvió: contenido leído, listado, o salida del comando.
-        const mostrar = ['fs_read', 'fs_list', 'fs_search', 'shell_run', 'fs_cwd'];
-        if (!mostrar.includes(ev.accion)) return;
         const cls = ev.ok ? 'salida-ok' : 'salida-mal';
+        const bonitos = ['fs_read', 'fs_list', 'fs_search', 'shell_run', 'fs_cwd'];
         const sello = ev.accion === 'shell_run'
-            ? { clase: 'correr', txt: 'salida' } : { clase: 'leer', txt: 'leído' };
-        bancoAnadir(sello, ev.humano.replace(/^[^\s]+\s/, ''),
-            `<pre class="${ev.ok ? '' : cls}">${escapeHtml(recorta(ev.detalle))}</pre>`);
+            ? { clase: 'correr', txt: 'salida' }
+            : bonitos.includes(ev.accion)
+                ? { clase: 'leer', txt: 'leído' }
+                : { clase: ev.ok ? 'leer' : 'borrar', txt: ev.ok ? 'hecho' : 'falló' };
+        const rotulo = (ev.humano || ev.accion || '·').replace(/^[^\s]+\s/, '');
+        const cuerpo = ev.detalle
+            ? `<pre class="${ev.ok ? '' : cls}">${escapeHtml(recorta(ev.detalle))}</pre>`
+            : `<pre class="${ev.ok ? '' : cls}">${ev.ok ? 'sin salida' : 'sin detalle'}</pre>`;
+        return bancoAnadir(sello, rotulo || ev.accion, cuerpo);
     }
+}
+
+// EL BANCO SE QUEDABA VACIO CON 20 DE LAS 28 HERRAMIENTAS.
+//
+// Alfa, 6 de septiembre: "el BANCO DE TRABAJO de Violeta aun no veo que haga
+// nada... cuando se pone una tarea se deberia visualizar cosas especiales en
+// el banco".
+//
+// Y estaba cableado: reaccionaba a fs_write, fs_edit, shell_run, fs_delete,
+// fs_read, fs_list, fs_search y fs_cwd. Ocho. Las otras veinte --web_buscar,
+// python_run, biblio_guardar, tareas_crear, las de MCP-- no dejaban rastro,
+// asi que una tarea que buscara en internet dejaba el panel en blanco y
+// parecia roto aunque el agente estuviera trabajando.
+//
+// Un panel que no dice nada durante veinte de cada veintiocho acciones no
+// esta a medias: esta mal. Todo lo que el agente haga deja rastro; lo que
+// tiene pintura propia la conserva, y lo que no, sale generico pero SALE.
+function bancoGenerico(ev) {
+    const a = ev.args || {};
+    const claves = Object.keys(a);
+    // Los argumentos, compactos. Un `content` de 5.000 tokens no cabe en una
+    // pieza del banco y tampoco aporta: se recorta como todo lo demas.
+    const resumen = claves.length
+        ? claves.map(function (k) {
+            const v = a[k];
+            const txt = typeof v === 'string' ? v : JSON.stringify(v);
+            return k + ': ' + recorta(String(txt ?? ''), 3);
+          }).join('\n')
+        : '(sin argumentos)';
+    bancoAnadir({ clase: 'correr', txt: (ev.accion || 'paso').split('_')[0] },
+        soloNombre(a.path || a.ruta || a.query || a.nombre || ev.accion || '·'),
+        `<pre>${escapeHtml(resumen)}</pre>`);
+}
+
+// El plan, arriba del todo, cuando el modelo lo anuncia. Es lo que convierte
+// el banco en algo que se mira MIENTRAS trabaja y no solo despues.
+function bancoPlan(texto) {
+    if (!texto) return;
+    bancoAnadir({ clase: 'editar', txt: 'plan' }, 'lo que va a hacer',
+        `<div class="banco-plan">${escapeHtml(String(texto))}</div>`);
 }
 
 // ==========================================================================

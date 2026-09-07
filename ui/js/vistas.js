@@ -18,6 +18,7 @@
     chat:       { el: () => document.querySelector('.chat-main') },
     biblioteca: { el: () => document.getElementById('biblio-fondo') },
     tablero:    { el: () => document.getElementById('tab-fondo') },
+    laboratorio:{ el: () => document.getElementById('lab-fondo') },
   };
 
   const RECUERDO = 'violeta.vista';
@@ -40,6 +41,9 @@
     document.querySelectorAll('.btn-vista').forEach(function (b) {
       b.setAttribute('aria-current', b.dataset.vista === nombre ? 'true' : 'false');
     });
+    // El laboratorio lee del disco y pregunta al motor: se pinta al ENTRAR,
+    // no al cargar la pagina, porque si nadie mira no hace falta.
+    if (nombre === 'laboratorio' && window.Laboratorio) window.Laboratorio.pintar();
     try { localStorage.setItem(RECUERDO, nombre); } catch (e) {}
   }
 
@@ -53,7 +57,7 @@
   });
 
   // Las X de las cabeceras ya no cierran una ventana: vuelven al chat.
-  ['biblio-cerrar', 'tab-cerrar'].forEach(function (id) {
+  ['biblio-cerrar', 'tab-cerrar', 'lab-cerrar'].forEach(function (id) {
     const b = document.getElementById(id);
     if (!b) return;
     b.title = 'Volver al chat';

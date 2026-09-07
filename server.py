@@ -572,6 +572,57 @@ def contexto_elegir(req: NivelContextoRequest):
     return r
 
 
+@app.get("/api/laboratorio")
+def laboratorio():
+    """Todo lo que Violeta ha MEDIDO de los modelos en esta maquina.
+
+    Es el panel que ninguna otra aplicacion de estas tiene, y no porque sea
+    dificil: es que nadie mide. Aqui esta la curva de cada modelo --ventana
+    contra velocidad contra VRAM-- tomada cargando el modelo de verdad, la
+    huella de la maquina bajo la que valen esos numeros, y que ventana se le
+    da a cada uno y por que.
+
+    Ver core/ficha.py y `python medir_modelo.py`.
+    """
+    from core.ficha import fichas, huella, niveles, nivel_elegido
+    from core.motores import listar, modelos_declarados, contexto_declarado
+    from core.cerebro import seleccion_activa
+
+    sel = seleccion_activa()
+    declarados = modelos_declarados()
+    b = agent.router.backends.get("llamacpp")
+    cargados = b.estado_modelos() if b and hasattr(b, "estado_modelos") else {}
+
+    medidos = []
+    for modelo, f in fichas().items():
+        medidos.append({
+            "modelo": modelo,
+            "medido": f.get("medido", ""),
+            "ventana_chat": f.get("ventana_chat"),
+            "ventana_agente": f.get("ventana_agente"),
+            "nivel": nivel_elegido(modelo),
+            "niveles": niveles(modelo, probada=contexto_declarado(modelo)),
+            "curva": f.get("curva", []),
+        })
+    medidos.sort(key=lambda x: x["modelo"])
+
+    # Los que se pueden elegir y NUNCA se han medido aqui. Decirlo importa:
+    # una ventana sin medir es una suposicion, y este panel existe para
+    # separar las dos cosas.
+    con_ficha = {m["modelo"] for m in medidos}
+    sin_medir = sorted(set(declarados) - con_ficha)
+
+    return {
+        "huella": huella(),
+        "medidos": medidos,
+        "sin_medir": sin_medir,
+        "estado": cargados,
+        "motores": listar(),
+        "puestos": {"chat": sel.get("chat_model"), "agente": sel.get("agent_model")},
+        "como_medir": "python medir_modelo.py <modelo>",
+    }
+
+
 @app.get("/api/modelos/estado")
 def modelos_estado():
     """Cual de los modelos que se pueden elegir esta encendido, y con que motor.
