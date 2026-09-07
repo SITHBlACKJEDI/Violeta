@@ -6,6 +6,8 @@ from typing import Optional
 import json
 import queue
 import os
+import re
+import subprocess
 import threading
 from pathlib import Path
 
@@ -38,6 +40,33 @@ from backends.llamacpp_backend import LlamacppBackend
 # toca uno y no cambia cuando no se toca nada.
 STATIC_VERSION = "2.27.0"       # etiqueta de release, para el registro
 
+
+def version_app() -> str:
+    """La version de Violeta, sacada de la etiqueta de git mas reciente.
+
+    Habia TRES numeros distintos diciendo la version de lo mismo: `app =
+    FastAPI(version="0.4.0")`, un "0.4.0" a pelo en /api/health, y las
+    etiquetas de git, que iban por la 2.5 porque son las unicas que alguien
+    mantenia de verdad.
+
+    Un numero de version escrito a mano en dos sitios se desincroniza el
+    primer dia. Este sale de donde ya estaba bien.
+    """
+    try:
+        r = subprocess.run(
+            ["git", "describe", "--tags", "--abbrev=0"],
+            cwd=str(Path(__file__).parent), capture_output=True, text=True,
+            timeout=5,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        )
+        etiqueta = (r.stdout or "").strip()
+        m = re.match(r"v?(\d+\.\d+\.\d+)", etiqueta)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return STATIC_VERSION
+
 _ESTATICOS = ("ui/index.html", "ui/css", "ui/js")
 
 
@@ -67,7 +96,7 @@ def version_estaticos() -> str:
     except Exception:
         return STATIC_VERSION
 
-app = FastAPI(title="Violeta - Escarlatia", version="2.5.0")
+app = FastAPI(title="Violeta - Escarlatia", version=version_app())
 
 agent = VioletaAgent()
 
@@ -1675,7 +1704,7 @@ async def agent_stream(req: AgentRunRequest):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "agent": "Violeta", "version": "0.4.0"}
+    return {"status": "ok", "agent": "Violeta", "version": version_app()}
 
 
 app.mount("/css", StaticFiles(directory="ui/css"), name="css")
