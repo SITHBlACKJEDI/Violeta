@@ -40,6 +40,16 @@ async function biblioCargar() {
     // lo ya filtrado: si contaran lo filtrado, elegir «Links» dejaría el
     // resto de pestañas a cero y no habría por dónde volver.
     biblioPintarTipos(todos);
+
+    // Con la pestaña del disco puesta, la lista la pinta otro módulo. La
+    // consulta de arriba se hace igual porque las pestañas necesitan sus
+    // cuentas: si no, volver del disco a «Todo» encontraría todo a cero.
+    if (biblioTipo === (window.Archivos && window.Archivos.TAB)) {
+        if (biblioLista) window.Archivos.pintar(biblioLista);
+        biblioContador(r.total);
+        return r;
+    }
+
     const vistos = biblioTipo ? todos.filter(function (x) { return x.tipo === biblioTipo; }) : todos;
     biblioPintar(vistos);
     biblioContador(r.total);
@@ -133,6 +143,24 @@ function biblioPintarTipos(recursos) {
     poner('', 'Todo', (recursos || []).length);
     TIPOS_FIJOS.forEach(function (t) { poner(t, NOMBRE_TIPO[t], cuenta[t] || 0); });
     extras.forEach(function (t) { poner(t, NOMBRE_TIPO[t] || t, cuenta[t]); });
+
+    // EL DISCO, la última y separada. No es un tipo de recurso: es el disco
+    // de verdad. Va aquí y no en una vista aparte porque «¿dónde tenía yo
+    // esto?» se pregunta igual mirando lo guardado que mirando la carpeta, y
+    // la vista previa de la derecha sirve para las dos.
+    if (window.Archivos) {
+        const b = document.createElement('button');
+        b.className = 'bib-tab bib-tab-disco'
+            + (biblioTipo === window.Archivos.TAB ? ' activa' : '');
+        b.title = 'Tus carpetas de verdad, las que Violeta puede leer';
+        b.innerHTML = '🗂️ Disco';
+        b.onclick = function () {
+            biblioTipo = (biblioTipo === window.Archivos.TAB) ? '' : window.Archivos.TAB;
+            if (biblioTipo) window.Archivos.reiniciar();
+            biblioCargar();
+        };
+        caja.appendChild(b);
+    }
 }
 
 /* La vista previa: el contenido entero del recurso, a la derecha. La lista
@@ -178,6 +206,10 @@ function biblioVerPrevia(r) {
 
 function biblioPintar(recursos) {
     if (!biblioLista) return;
+    // El explorador le pone `dsk` a la caja para su propia maquetación. Si no
+    // se le quita al volver, la lista de recursos hereda una rejilla que no
+    // es la suya y se ve descolocada.
+    biblioLista.className = 'biblio-lista';
     if (!recursos.length) {
         // El vacío dice de QUÉ está vacío. «Nada por aquí» con la pestaña
         // «Notas» pulsada hace pensar que la biblioteca entera está vacía.

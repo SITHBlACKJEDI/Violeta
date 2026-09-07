@@ -1166,6 +1166,50 @@ async def shell_run(req: ShellRunRequest):
     return run_command(req.command, req.cwd, req.timeout, req.confirm)
 
 
+class FsAbrirRequest(BaseModel):
+    path: str
+
+
+@app.post("/api/fs/abrir")
+async def fs_abrir(req: FsAbrirRequest):
+    """Abre el Explorador de Windows en esa ruta. NUNCA abre el archivo.
+
+    Alfa lo pidió el 7 de septiembre: «un explorador de archivos que conecte
+    directamente con mi explorador de archivos de windows».
+
+    Dos cosas que este endpoint hace a propósito y que parecen paranoia:
+
+    1. **Nunca `os.startfile` sobre un archivo.** Eso lanzaría el programa
+       asociado a la extensión, que es ejecutar código elegido por el
+       registro de Windows. Aquí siempre se lanza `explorer.exe`, y a un
+       archivo se le hace `/select,` para dejarlo señalado en su carpeta.
+    2. **`is_path_allowed` primero.** Es la regla 3 del SPEC y aquí sí se
+       puede cumplir de verdad, porque este endpoint no ejecuta nada del
+       usuario: solo abre una ventana.
+
+    Se pasa la ruta como argumento de una lista, sin shell, así que no hay
+    nada que inyectar por comillas.
+    """
+    from core.filesystem import is_path_allowed
+    import subprocess
+    ruta = (req.path or "").strip()
+    if not ruta:
+        return {"success": False, "error": "Ruta vacía"}
+    if not is_path_allowed(ruta):
+        return {"success": False, "error": f"Fuera del sandbox: {ruta}"}
+    p = Path(ruta)
+    if not p.exists():
+        return {"success": False, "error": f"No existe: {ruta}"}
+    try:
+        args = ["explorer.exe", str(p)] if p.is_dir() else [
+            "explorer.exe", "/select," + str(p)]
+        # explorer.exe devuelve 1 aunque le salga bien: no se mira el codigo.
+        subprocess.Popen(args, shell=False)
+        return {"success": True, "path": str(p)}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @app.get("/api/fs/sandbox")
 async def fs_sandbox():
     """Informa de las raíces permitidas y comandos disponibles."""

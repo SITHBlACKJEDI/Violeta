@@ -65,7 +65,11 @@ _FUENTES = {
 }
 
 TEMAS = ("dependencias", "botones", "vistas", "endpoints", "herramientas",
-         "modelos", "reglas", "estructura", "todo")
+         "modelos", "reglas", "estructura", "piezas", "todo")
+
+# La carpeta de modulos de la interfaz. No es un archivo suelto como los de
+# _FUENTES: se listan todos los que haya.
+_JS = RAIZ / "ui" / "js"
 
 
 # ----------------------------------------------------------------- lectura
@@ -130,6 +134,44 @@ class _Botones(HTMLParser):
             rotulo = re.sub(r"\s+\d+$", "", rotulo)
             self.botones.append({"id": b["id"], "rotulo": rotulo or "(sin rótulo)"})
             self._abierto = None
+
+
+def piezas() -> list[dict]:
+    """Los modulos de `ui/js/`, con el titulo de su propia cabecera.
+
+    HACIA FALTA porque `_interfaz()` solo ve `index.html`, y la mitad de lo
+    que Violeta hace hoy lo dibuja JavaScript: las columnas del tablero, las
+    pestañas de la biblioteca, el explorador de archivos. Sin esto, Violeta
+    contestaba «tengo 4 vistas y 68 botones» y no sabia que tiene un
+    explorador de disco, porque en el HTML no hay ni un boton suyo.
+
+    El titulo NO se escribe aqui: se lee de la primera linea de comentario de
+    cada archivo. Una lista escrita a mano se queda vieja el dia que alguien
+    añada un modulo y no se acuerde de tocar este archivo — que es justo el
+    fallo que este modulo entero existe para no tener.
+    """
+    fuera = []
+    try:
+        archivos = sorted(_JS.glob("*.js"))
+    except Exception:
+        return fuera
+    for a in archivos:
+        titulo = ""
+        try:
+            with a.open(encoding="utf-8") as fh:
+                for _ in range(6):
+                    linea = fh.readline()
+                    if not linea:
+                        break
+                    t = linea.strip().lstrip("/*").strip()
+                    # Las lineas de adorno («====», «-----») no son el titulo.
+                    if t and not re.fullmatch(r"[=\-_*]{3,}", t):
+                        titulo = t
+                        break
+        except Exception:
+            pass
+        fuera.append({"archivo": a.name, "titulo": titulo or "(sin cabecera)"})
+    return fuera
 
 
 def _interfaz() -> _Botones:
@@ -252,6 +294,10 @@ def ficha_corta() -> str:
         f"- {len(deps)} dependencias y ni una más: {', '.join(deps)}.",
         f"- {len(b)} botones en la interfaz, {len(v)} vistas del centro "
         f"({', '.join(v)}), {len(paneles())} paneles laterales.",
+        f"- {len(piezas())} piezas de interfaz en JavaScript (el tablero por "
+        f"columnas, la biblioteca con vista previa, el explorador de tus "
+        f"carpetas, el avatar, los avisos). El detalle, con "
+        f"violeta_que_tengo('piezas').",
         f"- {len(h)} herramientas en modo agente (archivos, web, shell, python, "
         f"biblioteca, tareas, habilidades, MCP).",
     ]
@@ -290,6 +336,13 @@ def consultar(tema: str = "todo") -> str:
     if tema in ("vistas", "todo"):
         partes.append(f"VISTAS DEL CENTRO ({len(vistas())}): " + ", ".join(vistas())
                       + ". PANELES: " + ", ".join(paneles()) + ".")
+
+    if tema in ("piezas", "todo"):
+        p = piezas()
+        lineas_p = [f"  {x['archivo']}: {x['titulo']}" for x in p]
+        partes.append(f"PIEZAS DE LA INTERFAZ ({len(p)} modulos de "
+                      "JavaScript, con el titulo que lleva cada uno en su "
+                      "cabecera):" + chr(10) + chr(10).join(lineas_p))
 
     if tema in ("botones", "todo"):
         b = botones()

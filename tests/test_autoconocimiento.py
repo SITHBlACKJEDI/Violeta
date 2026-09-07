@@ -174,3 +174,47 @@ class TestLaHerramienta(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class PiezasDeLaInterfaz(unittest.TestCase):
+    """La mitad de lo que Violeta hace hoy lo dibuja JavaScript.
+
+    El parser de `index.html` no ve nada de eso: el tablero por columnas, las
+    pestañas de la biblioteca y el explorador de archivos no ponen ni un
+    `<button>` en el HTML. Violeta contestaba «tengo 4 vistas y 68 botones» sin
+    saber que tiene un explorador de disco. La regla 4 del SPEC es «no
+    inventa», y no saber lo que uno tiene es la manera más fácil de romperla.
+    """
+
+    def test_estan_todos_los_modulos_que_hay_en_disco(self):
+        from core import autoconocimiento as a
+        en_disco = sorted(p.name for p in (a.RAIZ / "ui" / "js").glob("*.js"))
+        nombrados = sorted(x["archivo"] for x in a.piezas())
+        self.assertEqual(en_disco, nombrados,
+                         "la lista de piezas no sale del disco")
+
+    def test_cada_pieza_trae_su_titulo_de_su_propia_cabecera(self):
+        from core import autoconocimiento as a
+        for pieza in a.piezas():
+            with self.subTest(pieza["archivo"]):
+                self.assertNotEqual(pieza["titulo"], "(sin cabecera)",
+                                    "un módulo sin cabecera no se sabe qué hace")
+                # Ni barras de adorno ni restos de comentario.
+                self.assertNotRegex(pieza["titulo"], r"^[=\-_*/]+$")
+                self.assertFalse(pieza["titulo"].startswith("//"))
+
+    def test_violeta_sabe_que_tiene_un_explorador_de_archivos(self):
+        # Lo pidió Alfa el 7 de septiembre y es justo lo que el parser de HTML
+        # no puede ver. Si esto se cae, Violeta volvió a no saber que lo tiene.
+        from core import autoconocimiento as a
+        texto = a.consultar("piezas")
+        self.assertIn("archivos.js", texto)
+        self.assertIn("DISCO", texto.upper())
+
+    def test_la_ficha_corta_las_menciona_sin_listarlas(self):
+        # En la ficha va el número, no los quince títulos: la ficha viaja en
+        # CADA mensaje y son ~260 tokens los que puede costar.
+        from core import autoconocimiento as a
+        ficha = a.ficha_corta()
+        self.assertIn("piezas de interfaz", ficha)
+        self.assertNotIn("promptiador.js", ficha)
