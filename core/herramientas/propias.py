@@ -9,11 +9,17 @@ Durante la migración (REINGENIERIA.md §1) solo están las familias ya movidas.
 aquí se despacha por aquí; lo que aún no, sigue por donde iba.
 """
 from . import registrar
-from . import archivos, identidad, varias
+from . import archivos, ejecucion, identidad, internet, varias
 
 # El orden importa: es el orden en que el modelo lee las herramientas, y
 # `herramientas_todas()` conserva el de AGENT_TOOLS para las que ya existían.
-for _h in (*archivos.TODAS, *varias.TODAS, *identidad.TODAS):
-    registrar(_h, reemplazar=True)
+# Con este lote (2026-09-07) las 25 viejas estan aqui: el registro es la
+# unica fuente y las cadenas elif de agent_mode.py se pueden borrar.
+_FAMILIAS = (archivos.TODAS, varias.TODAS, internet.TODAS, ejecucion.TODAS,
+             identidad.TODAS)
 
-MIGRADAS = {h.nombre for h in (*archivos.TODAS, *varias.TODAS, *identidad.TODAS)}
+for _familia in _FAMILIAS:
+    for _h in _familia:
+        registrar(_h, reemplazar=True)
+
+MIGRADAS = {h.nombre for familia in _FAMILIAS for h in familia}
