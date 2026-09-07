@@ -23,8 +23,49 @@ from core.agent_parser import parse_agent_response
 from backends.ollama_backend import OllamaBackend
 from backends.llamacpp_backend import LlamacppBackend
 
-# Version de estaticos para cache-busting. Cambiar este valor cada release.
-STATIC_VERSION = "2.27.0"
+# LA VERSION DE LOS ESTATICOS SE CALCULA, NO SE ESCRIBE.
+#
+# Aqui habia un numero a mano —"2.27.0"— con un comentario que decia "cambiar
+# este valor cada release". Nadie lo cambiaba. El 6 de septiembre Alfa estuvo
+# mirando una interfaz de hace dias: el avatar seguia descentrado y los
+# botones de repartir la pantalla seguian roros porque su navegador servia el
+# CSS y el JS de la cache bajo la etiqueta 2.27.0, mientras yo arreglaba
+# archivos que no le llegaban.
+#
+# Un paso manual que hay que recordar en cada cambio no es un paso: es un
+# fallo esperando su turno. Ahora la etiqueta sale de la FECHA DE
+# MODIFICACION de los propios estaticos, asi que cambia sola en cuanto se
+# toca uno y no cambia cuando no se toca nada.
+STATIC_VERSION = "2.27.0"       # etiqueta de release, para el registro
+
+_ESTATICOS = ("ui/index.html", "ui/css", "ui/js")
+
+
+def version_estaticos() -> str:
+    """Huella de los estaticos: cambia si cambia cualquiera de ellos.
+
+    Son unas pocas llamadas a stat() y solo se hace al servir la pagina, una
+    vez por carga. Si algo falla se cae a la etiqueta de release, que es peor
+    pero nunca deja la pagina sin servir.
+    """
+    try:
+        raiz = Path(__file__).parent
+        marcas = []
+        for rel in _ESTATICOS:
+            p = raiz / rel
+            if p.is_file():
+                marcas.append((rel, p.stat().st_mtime_ns))
+            elif p.is_dir():
+                for hijo in sorted(p.rglob("*")):
+                    if hijo.is_file():
+                        marcas.append((hijo.name, hijo.stat().st_mtime_ns))
+        if not marcas:
+            return STATIC_VERSION
+        import hashlib
+        h = hashlib.sha1(repr(marcas).encode()).hexdigest()[:10]
+        return f"{STATIC_VERSION}-{h}"
+    except Exception:
+        return STATIC_VERSION
 
 app = FastAPI(title="Violeta - Escarlatia", version="2.5.0")
 
@@ -270,7 +311,7 @@ class SkillAddRequest(BaseModel):
 @app.get("/")
 async def root():
     html = Path("ui/index.html").read_text(encoding="utf-8")
-    html = html.replace("__VERSION__", STATIC_VERSION)
+    html = html.replace("__VERSION__", version_estaticos())
     return Response(content=html, media_type="text/html",
                     headers={"Cache-Control": "no-cache"})
 

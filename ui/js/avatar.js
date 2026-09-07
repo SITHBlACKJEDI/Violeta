@@ -44,8 +44,37 @@
   const cv = document.getElementById('avatar-canvas');
   if (!cv) { console.warn('[avatar] falta #avatar-canvas'); return; }
   const cx = cv.getContext('2d');
+
+  // EL LIENZO SE MIDE SOLO, Y EL DIBUJO NO SE ENTERA.
+  //
+  // Antes el buffer eran 420x560 fijos y el CSS le pedia 200px de ancho
+  // dentro de un contenedor con `max-width: 128px`: el dibujo se salia 72px
+  // de su caja, y por eso se veia pegado a la derecha. Al ampliar el panel no
+  // crecia, porque nada le decia que habia mas sitio.
+  //
+  // La solucion no toca una sola linea de geometria: W y H siguen siendo el
+  // espacio LOGICO de 420x560 en el que estan escritos el icosaedro, el
+  // suelo y las particulas. Lo que cambia es el buffer real del canvas
+  // --ancho del contenedor por devicePixelRatio, para que se vea nitido-- y
+  // una transformacion de escala que traduce de uno al otro. Se reaplica en
+  // cada fotograma, asi que ningun save/restore del dibujo puede perderla.
   const W = 420, H = 560;
-  cv.width = W; cv.height = H;
+  const CX = W / 2, CY = H * 0.42;     // centro, en el espacio logico
+
+  function medir() {
+    const caja = cv.parentElement;
+    const ancho = Math.max(140, Math.round(caja ? caja.clientWidth : 320));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const buffer = Math.round(ancho * dpr);
+    if (cv.width === buffer) return;
+    cv.width = buffer;
+    cv.height = Math.round(buffer * H / W);
+  }
+
+  function encajar() {
+    const k = cv.width / W;
+    cx.setTransform(k, 0, 0, k, 0, 0);
+  }
 
   let estado = 'reposo', t = 0, volverA = null;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -81,7 +110,7 @@
   const SEMILLA = VERTICES.map(function (_, i) { return i * 2.399963; });
 
   const R = 96;                        // radio base
-  const CX = W / 2, CY = H * 0.42;     // centro en pantalla
+  // CX y CY los fija medir(): cambian con el tamaño del panel.
   const CAMARA = 3.2;                  // distancia, para la perspectiva
 
   function rotar(v, ax, ay) {
@@ -237,6 +266,11 @@
   }
 
   function frame() {
+    // Medir y encajar ANTES de dibujar. `cv.width = ...` resetea la
+    // transformacion, y el dibujo hace save/restore por su cuenta: aplicarla
+    // aqui cada fotograma es lo que la vuelve inmune a las dos cosas.
+    medir();
+    encajar();
     acercar(ESTADOS[estado] || ESTADOS.reposo);
     t += reduce ? 0.3 : 1;
 

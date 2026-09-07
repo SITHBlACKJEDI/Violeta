@@ -31,11 +31,18 @@
                  banco de trabajo y la memoria, sin pertenecer a nada. Ahora las
                  conversaciones son UNA seccion con su scroll, y las
                  herramientas otra. Aqui van cayendo las que vengan. -->
-            <div class="nav-seccion nav-conversaciones">
-                <div class="section-header">
+            <!-- El historial se pliega. Idea de Alfa del 6 de septiembre: no
+                 siempre hace falta verlo, y plegado deja sitio para los
+                 botones que vengan. Se recuerda en localStorage. -->
+            <div class="nav-seccion nav-conversaciones" id="nav-conversaciones">
+                <button class="section-header section-plegable" id="plegar-historial"
+                        aria-expanded="true" aria-controls="sessions-list"
+                        title="Plegar o desplegar el historial">
+                    <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                     <span>CONVERSACIONES</span>
-                </div>
+                    <span class="section-cuenta" id="sesiones-cuenta"></span>
+                </button>
                 <div class="sessions-list" id="sessions-list">
                     <!-- Sessions populated by JS -->
                 </div>
@@ -47,12 +54,16 @@
                     <span>HERRAMIENTAS</span>
                 </div>
                 <div class="herramientas-lista">
-                    <button class="btn-herramienta" id="btn-biblioteca">
+                    <button class="btn-herramienta btn-vista" id="btn-vista-chat" data-vista="chat">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        Chat
+                    </button>
+                    <button class="btn-herramienta btn-vista" id="btn-biblioteca" data-vista="biblioteca">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
                         Biblioteca
                         <span class="btn-herramienta__n" id="biblio-cuenta">0</span>
                     </button>
-                    <button class="btn-herramienta" id="btn-tablero">
+                    <button class="btn-herramienta btn-vista" id="btn-tablero" data-vista="tablero">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
                         Tablero
                         <span class="btn-herramienta__n" id="tab-cuenta">0</span>
@@ -255,6 +266,121 @@
 
         <!-- RIGHT RESIZER -->
         <div class="resizer resizer-right" id="resizer-right"></div>
+
+        <!-- LAS OTRAS VISTAS DEL CENTRO. Estaban aqui abajo como ventanas
+             emergentes a pantalla completa (`position: fixed; inset: 0` con
+             fondo oscuro). Alfa el 6 de septiembre: "no deben aparecer como
+             ventanas emergentes, debe ser un panel visible, como una pestaña,
+             para organizar diferentes paneles como un NOTION".
+             Movidas aqui DENTRO de .app se convierten en hermanas de <main>:
+             ocupan la columna del centro y los paneles laterales siguen en su
+             sitio. El mismo HTML, el mismo JS; cambia donde vive. -->
+
+
+        <!-- BIBLIOTECA: links, rutas, fragmentos y notas de Alfa -->
+        <div class="biblio-fondo" id="biblio-fondo" hidden>
+            <div class="biblio" role="dialog" aria-modal="true" aria-label="Biblioteca">
+                <div class="biblio-cab">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
+                    <span class="biblio-titulo">Biblioteca</span>
+                    <input type="search" id="biblio-q" class="biblio-buscar"
+                           placeholder="Buscar por texto o etiqueta…" autocomplete="off">
+                    <button class="biblio-nuevo" id="biblio-nuevo">+ Guardar algo</button>
+                    <button class="biblio-cerrar" id="biblio-cerrar" aria-label="Cerrar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="biblio-etiquetas" id="biblio-etiquetas"></div>
+                <!-- Formulario integrado. Antes esto eran prompt() del navegador:
+                     tres cajas grises seguidas, sin decir para que servia ninguna. -->
+                <form class="biblio-form" id="biblio-form" hidden>
+                    <div class="biblio-form-fila">
+                        <label>
+                            <span>Título</span>
+                            <input type="text" id="bf-titulo" required
+                                   placeholder="Ruta del Qwen3.6" autocomplete="off">
+                        </label>
+                        <label class="bf-tipo">
+                            <span>Tipo</span>
+                            <select id="bf-tipo">
+                                <option value="link">link</option>
+                                <option value="ruta">ruta</option>
+                                <option value="codigo">código</option>
+                                <option value="nota">nota</option>
+                                <option value="api">api</option>
+                                <option value="guia">guía</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label>
+                        <span>Contenido <em>la URL, la ruta o el fragmento</em></span>
+                        <textarea id="bf-contenido" rows="3" required
+                                  placeholder="C:/DISCOPLUTON/models/Qwen3.6.gguf"></textarea>
+                    </label>
+                    <div class="biblio-form-fila">
+                        <label>
+                            <span>Etiquetas <em>separadas por comas</em></span>
+                            <input type="text" id="bf-etiquetas" placeholder="modelo, llamacpp"
+                                   autocomplete="off">
+                        </label>
+                        <label>
+                            <span>Nota <em>opcional</em></span>
+                            <input type="text" id="bf-notas" placeholder="para qué lo quieres"
+                                   autocomplete="off">
+                        </label>
+                    </div>
+                    <div class="biblio-form-pie">
+                        <span class="biblio-form-error" id="bf-error"></span>
+                        <button type="button" class="bf-cancelar" id="bf-cancelar">Cancelar</button>
+                        <button type="submit" class="bf-guardar" id="bf-guardar">Guardar</button>
+                    </div>
+                </form>
+
+                <div class="biblio-lista" id="biblio-lista"></div>
+            </div>
+        </div>
+
+        <!-- TABLERO DE TAREAS: lo que Alfa tiene pendiente. Estilo Google Keep -->
+        <div class="tab-fondo" id="tab-fondo" hidden>
+            <div class="tablero" role="dialog" aria-modal="true" aria-label="Tablero de tareas">
+                <div class="biblio-cab">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
+                    <span class="biblio-titulo">Tablero</span>
+                    <input type="search" id="tab-q" class="biblio-buscar"
+                           placeholder="Buscar tarea o etiqueta&#8230;" autocomplete="off">
+                    <button class="biblio-cerrar" id="tab-cerrar" aria-label="Cerrar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <!-- Apuntar algo tiene que costar una linea, no abrir un formulario:
+                     esa es la gracia de Keep y la razon de que uno lo use. -->
+                <form class="tab-nueva" id="tab-nueva">
+                    <input type="text" id="tn-texto" class="tn-texto" autocomplete="off"
+                           placeholder="Apunta algo&#8230;">
+                    <input type="text" id="tn-etiquetas" class="tn-etiq" autocomplete="off"
+                           placeholder="etiquetas">
+                    <select id="tn-prioridad" class="tn-prio" aria-label="Prioridad">
+                        <option value="normal">normal</option>
+                        <option value="alta">alta</option>
+                        <option value="baja">baja</option>
+                    </select>
+                    <button type="submit" class="biblio-nuevo">Anadir</button>
+                </form>
+
+                <div class="tab-filtros">
+                    <div class="tab-modos" role="group" aria-label="Filtrar">
+                        <button data-solo="pendientes" aria-pressed="true">Pendientes</button>
+                        <button data-solo="" aria-pressed="false">Todas</button>
+                        <button data-solo="hechas" aria-pressed="false">Hechas</button>
+                    </div>
+                    <div class="tab-etiquetas" id="tab-etiquetas"></div>
+                    <button class="tab-limpiar" id="tab-limpiar" title="Borrar las tareas ya hechas">Limpiar hechas</button>
+                </div>
+
+                <div class="tab-lista" id="tab-lista"></div>
+            </div>
+        </div>
 
         <!-- RIGHT SIDEBAR -->
         <aside class="sidebar-right" id="sidebar-right">
@@ -524,108 +650,136 @@
         </div>
     </div>
 
-    <!-- BIBLIOTECA: links, rutas, fragmentos y notas de Alfa -->
-    <div class="biblio-fondo" id="biblio-fondo" hidden>
-        <div class="biblio" role="dialog" aria-modal="true" aria-label="Biblioteca">
-            <div class="biblio-cab">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
-                <span class="biblio-titulo">Biblioteca</span>
-                <input type="search" id="biblio-q" class="biblio-buscar"
-                       placeholder="Buscar por texto o etiqueta…" autocomplete="off">
-                <button class="biblio-nuevo" id="biblio-nuevo">+ Guardar algo</button>
-                <button class="biblio-cerrar" id="biblio-cerrar" aria-label="Cerrar">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                </button>
+    <!-- SETTINGS MODAL -->
+    <div class="modal-overlay" id="settings-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>CONFIGURACION DE VIOLETA</h3>
+                <button class="btn-close" id="btn-close-settings">&times;</button>
             </div>
-            <div class="biblio-etiquetas" id="biblio-etiquetas"></div>
-            <!-- Formulario integrado. Antes esto eran prompt() del navegador:
-                 tres cajas grises seguidas, sin decir para que servia ninguna. -->
-            <form class="biblio-form" id="biblio-form" hidden>
-                <div class="biblio-form-fila">
-                    <label>
-                        <span>Título</span>
-                        <input type="text" id="bf-titulo" required
-                               placeholder="Ruta del Qwen3.6" autocomplete="off">
-                    </label>
-                    <label class="bf-tipo">
-                        <span>Tipo</span>
-                        <select id="bf-tipo">
-                            <option value="link">link</option>
-                            <option value="ruta">ruta</option>
-                            <option value="codigo">código</option>
-                            <option value="nota">nota</option>
-                            <option value="api">api</option>
-                            <option value="guia">guía</option>
-                        </select>
-                    </label>
+            <div class="modal-body">
+                <div class="config-group">
+                    <label>Nombre</label>
+                    <input type="text" id="cfg-name" class="config-input" value="Violeta">
                 </div>
-                <label>
-                    <span>Contenido <em>la URL, la ruta o el fragmento</em></span>
-                    <textarea id="bf-contenido" rows="3" required
-                              placeholder="C:/DISCOPLUTON/models/Qwen3.6.gguf"></textarea>
-                </label>
-                <div class="biblio-form-fila">
-                    <label>
-                        <span>Etiquetas <em>separadas por comas</em></span>
-                        <input type="text" id="bf-etiquetas" placeholder="modelo, llamacpp"
-                               autocomplete="off">
-                    </label>
-                    <label>
-                        <span>Nota <em>opcional</em></span>
-                        <input type="text" id="bf-notas" placeholder="para qué lo quieres"
-                               autocomplete="off">
-                    </label>
+                <div class="config-group">
+                    <label>Rol</label>
+                    <input type="text" id="cfg-profession" class="config-input" value="Asistente de IA autoprogramable">
                 </div>
-                <div class="biblio-form-pie">
-                    <span class="biblio-form-error" id="bf-error"></span>
-                    <button type="button" class="bf-cancelar" id="bf-cancelar">Cancelar</button>
-                    <button type="submit" class="bf-guardar" id="bf-guardar">Guardar</button>
+                <div class="config-group">
+                    <label>Backstory</label>
+                    <textarea id="cfg-backstory" class="config-input" rows="3"></textarea>
                 </div>
-            </form>
+                <div class="config-group">
+                    <label>Tono</label>
+                    <textarea id="cfg-tone" class="config-input" rows="2"></textarea>
+                </div>
+                <div class="config-group">
+                    <label>Traits (separados por coma)</label>
+                    <input type="text" id="cfg-traits" class="config-input">
+                </div>
+                <div class="config-group">
+                    <label>Valores (separados por coma)</label>
+                    <input type="text" id="cfg-values" class="config-input">
+                </div>
 
-            <div class="biblio-lista" id="biblio-lista"></div>
+                <div class="config-group">
+                    <label>Rasgos evolutivos (Violeta los aprende con el uso)</label>
+                    <div class="evolution-header">
+                        <span class="evolution-hint">Estos rasgos crecen según lo que aprendo de ti y de mí misma.</span>
+                        <button class="btn-add-evolution" id="btn-add-evolution">+ Añadir rasgo</button>
+                    </div>
+                    <div id="evolution-list" class="evolution-list"></div>
+                </div>
+
+                <button class="btn-save-config" id="btn-save-config">GUARDAR CONFIGURACION</button>
+            </div>
         </div>
     </div>
 
-    <!-- TABLERO DE TAREAS: lo que Alfa tiene pendiente. Estilo Google Keep -->
-    <div class="tab-fondo" id="tab-fondo" hidden>
-        <div class="tablero" role="dialog" aria-modal="true" aria-label="Tablero de tareas">
-            <div class="biblio-cab">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
-                <span class="biblio-titulo">Tablero</span>
-                <input type="search" id="tab-q" class="biblio-buscar"
-                       placeholder="Buscar tarea o etiqueta&#8230;" autocomplete="off">
-                <button class="biblio-cerrar" id="tab-cerrar" aria-label="Cerrar">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                </button>
+    <!-- EDIT MEMORY MODAL (reutilizable para añadir/editar cualquier categoría) -->
+    <div class="modal-overlay" id="edit-memory-modal">
+        <div class="modal modal-small">
+            <div class="modal-header">
+                <h3 id="edit-memory-title">Editar memoria</h3>
+                <button class="btn-close" id="btn-close-edit-memory">&times;</button>
             </div>
-
-            <!-- Apuntar algo tiene que costar una linea, no abrir un formulario:
-                 esa es la gracia de Keep y la razon de que uno lo use. -->
-            <form class="tab-nueva" id="tab-nueva">
-                <input type="text" id="tn-texto" class="tn-texto" autocomplete="off"
-                       placeholder="Apunta algo&#8230;">
-                <input type="text" id="tn-etiquetas" class="tn-etiq" autocomplete="off"
-                       placeholder="etiquetas">
-                <select id="tn-prioridad" class="tn-prio" aria-label="Prioridad">
-                    <option value="normal">normal</option>
-                    <option value="alta">alta</option>
-                    <option value="baja">baja</option>
-                </select>
-                <button type="submit" class="biblio-nuevo">Anadir</button>
-            </form>
-
-            <div class="tab-filtros">
-                <div class="tab-modos" role="group" aria-label="Filtrar">
-                    <button data-solo="pendientes" aria-pressed="true">Pendientes</button>
-                    <button data-solo="" aria-pressed="false">Todas</button>
-                    <button data-solo="hechas" aria-pressed="false">Hechas</button>
+            <div class="modal-body">
+                <div class="edit-row">
+                    <label>Clave / Nombre</label>
+                    <input type="text" id="edit-field-key" class="config-input" placeholder="clave">
                 </div>
-                <div class="tab-etiquetas" id="tab-etiquetas"></div>
-                <button class="tab-limpiar" id="tab-limpiar" title="Borrar las tareas ya hechas">Limpiar hechas</button>
+                <div class="edit-row">
+                    <label>Valor</label>
+                    <textarea id="edit-field-value" class="config-input" rows="3" placeholder="valor o contenido"></textarea>
+                </div>
+                <div class="edit-row">
+                    <label>Categoría / Contexto</label>
+                    <input type="text" id="edit-field-context" class="config-input" placeholder="general">
+                </div>
+                <div class="edit-row">
+                    <label>Origen</label>
+                    <select id="edit-field-source" class="config-input">
+                        <option value="system">system (yo misma)</option>
+                        <option value="user">user (me lo dijiste)</option>
+                        <option value="observation">observation (inferido)</option>
+                    </select>
+                </div>
+                <div class="edit-row">
+                    <label>Nombre</label>
+                    <input type="text" id="edit-field-name" class="config-input" placeholder="nombre">
+                </div>
+                <div class="edit-row">
+                    <label>Descripción</label>
+                    <textarea id="edit-field-description" class="config-input" rows="3" placeholder="descripción"></textarea>
+                </div>
+                <button class="btn-save-config" id="btn-save-edit-memory">GUARDAR</button>
             </div>
+        </div>
+    </div>
 
-            <div class="tab-lista" id="tab-lista"></div>
+    <!-- RENAME MODAL -->
+    <div class="modal-overlay" id="rename-modal">
+        <div class="modal modal-small">
+            <div class="modal-header">
+                <h3>RENOMBRAR CHAT</h3>
+                <button class="btn-close" id="btn-close-rename">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="text" id="rename-input" class="config-input" placeholder="Nuevo nombre">
+                <button class="btn-save-config" id="btn-confirm-rename">RENOMBRAR</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DELETE CONFIRMATION MODAL -->
+    <div class="modal-overlay" id="delete-modal">
+        <div class="modal modal-small">
+            <div class="modal-header">
+                <h3>ELIMINAR CHAT</h3>
+                <button class="btn-close" id="btn-close-delete">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="delete-warning">Estas seguro de que quieres eliminar este chat? Esta accion no se puede deshacer.</p>
+                <div class="delete-actions">
+                    <button class="btn-cancel" id="btn-cancel-delete">CANCELAR</button>
+                    <button class="btn-delete" id="btn-confirm-delete">ELIMINAR</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- NAME SETUP MODAL -->
+    <div class="modal-overlay" id="name-modal">
+        <div class="modal modal-small">
+            <div class="modal-header">
+                <h3>HOLA, SOY VIOLETA</h3>
+            </div>
+            <div class="modal-body">
+                <p class="delete-warning">Es la primera vez que nos conocemos. ¿Cómo te llamas?</p>
+                <input type="text" id="name-input" class="config-input" placeholder="Tu nombre">
+                <button class="btn-save-config" id="btn-confirm-name">EMPEZAR</button>
+            </div>
         </div>
     </div>
 
@@ -740,6 +894,7 @@
     <script src="/js/avisos.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
     <script src="/js/tareas.js?v=__VERSION__"></script>
+    <script src="/js/vistas.js?v=__VERSION__"></script>
 
 </body>
 </html>
