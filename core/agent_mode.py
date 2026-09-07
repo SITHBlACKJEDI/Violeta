@@ -1375,12 +1375,58 @@ def run_agent_loop(
     # ejecutaba pasos y se quedaba sin ella —agotados los pasos, o el modelo
     # siguiendo a lo suyo— no se redactaba nada y a Alfa le llegaba el vacio.
     # Indistinguible de no haber hecho nada.
+    # EL CRÍTICO (SPEC §6: verificación que EJECUTA, no que lee).
+    #
+    # Hasta hoy el bucle decía "hecho" porque el modelo decía "hecho". Así
+    # nació el CustomTkinter "100% funcional" que no abría, y así el 2 de
+    # septiembre la carpeta del Snake quedó vacía con un "¡ya está!" encima.
+    #
+    # Ahora, si la tarea ESCRIBIÓ algo, antes de redactar pasa por dos capas
+    # que no dependen de lo que el constructor crea de su propio trabajo:
+    #   1. mecánica, sin modelo: ¿existe el archivo? ¿compila? ¿parsea?
+    #   2. un crítico con CONTEXTO LIMPIO: otra llamada al modelo que recibe
+    #      la instrucción, los archivos y los veredictos mecánicos, y NUNCA el
+    #      historial ni las razones del constructor. Es el Gauntlet Loop de
+    #      Matt Shumer, con una pieza y una ronda porque hay un solo GPU.
+    # Si el crítico dice que no cumple, la respuesta final lo dice. Un "hecho"
+    # con el hueco al lado es información; un "hecho" a secas era una apuesta.
+    veredicto = None
+    try:
+        from . import verificar as _verificar
+        escritos = _verificar.artefactos_escritos(history, cwd)
+        if escritos:
+            emitir("verificando", {"archivos": escritos})
+            comprobaciones = _verificar.comprobar(escritos, cwd)
+            emitir("verificado", {"resultados": comprobaciones})
+            veredicto = _verificar.criticar(instruction, comprobaciones, router)
+            emitir("critico", veredicto)
+    except Exception as e:
+        # El crítico no puede tumbar la tarea. Pero se deja rastro (regla 6).
+        veredicto = {"cumple": None, "hueco": f"el crítico falló: {e}"}
+        emitir("critico", veredicto)
+
     if history or not final_answer:
         emitir("redactando", {"pasos": len(history)})
         try:
             resultados = ""
             for i_h, h in enumerate(history, 1):
                 resultados += f"\n[Paso {i_h}] {h['human']}\nResultado: {h['result']}\n"
+
+            # Lo que dijo el crítico entra en la redacción, para que Violeta no
+            # pueda contar "hecho" por encima de un veredicto que dice lo
+            # contrario. Va DESPUÉS de los resultados y con instrucción
+            # explícita: el modelo tiende a resumir en positivo.
+            if veredicto is not None:
+                if veredicto.get("cumple") is False:
+                    resultados += (
+                        f"\n[VERIFICACIÓN INDEPENDIENTE] NO cumple. El hueco: "
+                        f"{veredicto.get('hueco', '?')}\n")
+                elif veredicto.get("cumple") is True:
+                    resultados += "\n[VERIFICACIÓN INDEPENDIENTE] Cumple.\n"
+                else:
+                    resultados += (
+                        f"\n[VERIFICACIÓN INDEPENDIENTE] No concluyente: "
+                        f"{veredicto.get('hueco', '?')}\n")
 
             if history:
                 # El "no cuentes lo que estas haciendo" no es de adorno. El
@@ -1397,6 +1443,10 @@ def run_agent_loop(
                     f"Ahora respóndele en español. No inventes nada: usa SOLO "
                     f"lo que aparece arriba. Si leíste un archivo, muestra lo "
                     f"relevante de su contenido.\n"
+                    f"Si hay una VERIFICACIÓN INDEPENDIENTE que dice que NO "
+                    f"cumple, NO digas que está terminado ni que funciona: di "
+                    f"qué hiciste y cuál es el hueco, tal cual. Si dice que "
+                    f"cumple, puedes decir que está hecho.\n"
                     f"Háblale a ÉL, de tú. Dale el resultado y ya: nada de "
                     f"'el usuario quiere', 'debo presentar', 'ya se han "
                     f"ejecutado los cálculos'. Eso es lo que estás pensando, "
