@@ -273,45 +273,72 @@ abstraer.
 |---|---|---|
 | **GPU** | RTX 4060 Ti · AD106 · **8.192 MiB** GDDR6 | El techo de todo. Un modelo de 20 GB no cabe: hay que repartir |
 | **Bus de la GPU** | 128 bits · 288 GB/s · **PCIe x8** 4.0 | Por ahí viajan los expertos que están en CPU. Ocho carriles, no dieciséis |
-| **RAM** | 32 GB DDR4 · doble canal · **2.400 MT/s** | Donde viven los expertos que no caben en la tarjeta. **Es el cuello de botella** — ver abajo |
+| **RAM** | 32 GB DDR4 · doble canal · **3.200 MT/s** | Donde viven los expertos que no caben en la tarjeta. Era el cuello de botella hasta el 6 de septiembre — ver abajo |
 | **CPU** | Ryzen 7 5700X · 8 núcleos / 16 hilos · 32 MB L3 · 65 W | Calcula esos expertos |
 | **Disco** | 931 GB, ~168 libres | 111 GB ya son modelos |
 | **Sistema** | Windows 11 Pro 26200 · Python 3.14 · driver 591.86 | |
 
 ### Lo que Violeta hace en esta máquina, medido
 
+Todo con la RAM a 3.200 (ver abajo). `ornith-1.5-35b` y `qwen3.6-35b-a3b` son
+el mismo modelo base —35.951.822.704 parámetros, dígito por dígito— así que la
+misma configuración les vale a los dos.
+
 | Modelo | Motor | Ventana | VRAM | Carga | Generación |
 |---|---|---|---|---|---|
-| **ornith-1.5-35b** | llama.cpp | 32.768 | 5.499 MiB | 23 s | **27,0 tok/s** |
-| qwen3.6-35b-a3b | llama.cpp | 32.768 | ~5.500 MiB | ~25 s | ~26 tok/s |
+| **ornith-1.5-35b** | llama.cpp | 32.768 | 5.537 MiB | 9-23 s | **33,0 tok/s** |
+| qwen3.6-35b-a3b | llama.cpp | 32.768 | ~5.500 MiB | ~10 s | ~33 tok/s |
 | qwen3.5:9b | Ollama | 6.144 chat / 12.288 agente | 5,5 GB | 45 s | 38-44 tok/s |
 | qwen3-coder:30b | Ollama | 12.288 | 19-20 GB | 47 s | 22 tok/s |
 
-**El reparto de los MoE tiene un punto y está medido:** `n-cpu-moe 36` da 27,0
-tok/s con 5.499 MiB. Bajarlo a 28 sube la VRAM a 7.839 —al borde de los
-8.188— y la velocidad **cae a 12,9 tok/s**, porque el driver empieza a derramar
-a memoria del sistema y eso es peor que un reparto limpio a CPU. Ese 12,9 es el
-mismo número que da llama.cpp sin afinar y Ollama a 65K de contexto: es lo que
-hace esta máquina cuando el reparto está mal, se equivoque quien se equivoque.
+**Con el contexto lleno la generación baja a 21,4 tok/s** (medido con 15.190
+tokens dentro). Es lo normal —la atención sobre 15K tokens cuesta más por
+token— y es la velocidad que ve el agente de verdad, no los 33,0 de un prompt
+corto.
 
-### El cuello de botella: la RAM va a 2.400 y la etiqueta dice 3.200
+#### El punto de reparto de los MoE: `n-cpu-moe = 36`
 
-Los módulos son Kingston `KF3200C16D4/16GX` — **DDR4-3200 CL16** — y el sistema
-los tiene a **2.400 MT/s**: el perfil XMP/DOCP está apagado en la BIOS.
+Es el número más importante de esta máquina y está medido en las dos
+direcciones:
 
-Con 36 grupos de expertos corriendo en CPU, la generación está limitada por el
-ancho de banda de memoria, no por los núcleos:
+| `n-cpu-moe` | VRAM base | tok/s | libre de 8.188 | |
+|---|---|---|---|---|
+| 32 | 7.481 MiB | **36,3** | 707 MiB | el más rápido, y **no cabe bajo carga** |
+| **36** | **5.537 MiB** | **33,0** | 2.651 MiB | **el que se usa** |
+| 40 | 3.624 MiB | 29,6 | 4.564 MiB | la salida de emergencia |
 
-    doble canal a 2.400  ->  38,4 GB/s   (ahora)
-    doble canal a 3.200  ->  51,2 GB/s   (lo que aguanta el kit)
+La trampa está en la columna de la derecha. La caché KV se reserva ENTERA al
+cargar —con 15.190 tokens dentro la VRAM solo subió 3 MiB—, pero bajo carga
+sostenida los búferes de cómputo crecen: **la tarea real de la serpiente llevó
+la VRAM de 5.537 a 7.827 MiB**, dejando 361 MiB de margen. Con `32` esos mismos
+2.290 MiB de más se salen de la tarjeta, y salirse cuesta un 60%: es donde
+aparece el 12,9 tok/s.
 
-Son **+33% de ancho de banda** en la ruta que más se usa, y no cuesta dinero:
-es una casilla de la BIOS. Ryzen 5000 con dos módulos hace 3.200 sin
-problema —su Infinity Fabric llega a 3.600 en 1:1—. **Es una hipótesis hasta
-medirla**, y se mide fácil: la misma prueba antes y después.
+`36` se queda porque **tiene una tarea de verdad terminada detrás** —la
+serpiente, 5 pasos, archivo jugable— no porque los números de un prompt corto
+salgan bonitos. Si algún día se ve una caída a 12,9 en mitad de una tarea, `40`
+está ahí: cuesta un 10% y regala 1,9 GB de margen.
 
-*Aviso: cambiar eso es de Alfa, no de Violeta. Si no arranca, se resetea la
-CMOS y vuelve como estaba.*
+### Lo que cambió el 6 de septiembre: la RAM iba al 75%
+
+Los módulos son Kingston `KF3200C16D4/16GX` — DDR4-3200 CL16 — y el sistema los
+tenía a **2.400 MT/s** con el perfil A-XMP apagado en la BIOS. Con 36 grupos de
+expertos corriendo en CPU, la generación está limitada por el ancho de banda de
+memoria, no por los núcleos:
+
+    doble canal a 2.400  ->  38,4 GB/s
+    doble canal a 3.200  ->  51,2 GB/s      (+33%)
+
+**Medido antes y después, misma configuración, mismo modelo:**
+
+    ornith-1.5-35b, n-cpu-moe 36    27,0 -> 33,0 tok/s     (+22%)
+    carga del modelo                23,1 ->  9,4 s
+
+Y cambió también el mapa: con la RAM a 2.400, `n-cpu-moe 28` se desplomaba a
+12,9 tok/s; a 3.200, `32` es el punto más rápido de los tres. **El ancho de
+banda de memoria no solo da velocidad: mueve dónde está el óptimo.**
+
+Una casilla de la BIOS (MSI B550M PRO-VDH WIFI → EZ Mode → A-XMP Profile 1).
 
 ### Lo que se aparca a propósito
 

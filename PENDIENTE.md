@@ -10,21 +10,18 @@ reordena sola cada vez que alguien la mira.
 
 ---
 
-## GRATIS Y GRANDE · antes que cualquier otra cosa
+## HECHO Y MEDIDO · la RAM iba al 75%
 
-### La RAM va a 2.400 y el kit es de 3.200 ⬜ · **no cuesta dinero**
-Los módulos son Kingston `KF3200C16D4/16GX` (DDR4-3200 CL16) y el sistema los
-tiene a **2.400 MT/s**: el perfil XMP/DOCP está apagado en la BIOS.
+### El perfil A-XMP estaba apagado ✅ · **+22% gratis**
+Los módulos son DDR4-3200 y el sistema los tenía a 2.400. Alfa encendió
+A-XMP Profile 1 en la BIOS el 6 de septiembre. Medido antes y después, misma
+configuración:
 
-    doble canal a 2.400  ->  38,4 GB/s   (ahora)
-    doble canal a 3.200  ->  51,2 GB/s
+    ornith-1.5-35b, n-cpu-moe 36    27,0 -> 33,0 tok/s   (+22%)
+    carga del modelo                23,1 ->  9,4 s
 
-Con `n-cpu-moe 36`, **36 grupos de expertos corren en la CPU** y esa generación
-está limitada por el ancho de banda de memoria, no por los núcleos. Son +33%
-en la ruta que más se usa. Ryzen 5000 con dos módulos hace 3.200 de sobra.
-
-Hipótesis hasta medirla, y se mide fácil: la misma prueba antes y después.
-**Lo cambia Alfa en la BIOS, no Violeta.** Si no arranca, se resetea la CMOS.
+Y movió el óptimo: a 2.400, `n-cpu-moe 28` se desplomaba a 12,9 tok/s; a
+3.200, `32` es el punto más rápido. Todo en [SPEC.md](SPEC.md) §7.
 
 ---
 
