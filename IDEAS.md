@@ -10,7 +10,7 @@ se pierden los proyectos.
     ✅ hecho        🔨 en marcha      📋 planificado, con sitio en el roadmap
     🧊 en remojo    ❓ hay que decidir algo antes
 
-Actualizado: 2026-09-06
+Actualizado: 2026-09-07 (madrugada)
 
 ---
 
@@ -29,7 +29,7 @@ Actualizado: 2026-09-06
 | 1.9 | Poder usar APIs de pago (Anthropic, OpenAI, quien sea) si el usuario quiere | Alfa | 📋 |
 | 1.10 | Máximo contexto (262K) solo para trabajo largo; documentarlo en el manual | Alfa | 📋 |
 | 1.11 | Contar tokens de verdad, con tokenizador, no estimando por caracteres | Celestia | 📋 #5 |
-| 1.12 | **Selector de longitud de contexto: básica / media / máxima** | Alfa | 📋 ver nota |
+| 1.12 | **Selector de longitud de contexto: básica / media / máxima** | Alfa | ✅ ver nota |
 | 1.13 | Medir qué ventana le cabe a cada modelo en esta máquina y recordarlo | Celestia | ✅ |
 
 > **Sobre 1.12, y hay que saberlo antes de programarlo:** los dos motores no
@@ -87,15 +87,30 @@ nuestra, no un modelo más grande.
 | 3.9 | Una columna, dos modos | Celestia | 📋 #12 |
 | 3.10 | Pestañas de chat estilo navegador | Alfa | 📋 #13 |
 | 3.11 | Reorganizar los tres paneles: izquierda navega, centro conversa, derecha vigila | Celestia | 📋 #14 |
-| 3.12 | Bloques de código con color y botón de copiar | Celestia | 📋 #15 |
-| 3.16 | **Biblioteca y Tablero como panel o pestaña, no ventana emergente** | Alfa | 📋 |
+| 3.12 | Bloques de código con color y botón de copiar | Celestia | ✅ |
+| 3.16 | **Biblioteca y Tablero como panel o pestaña, no ventana emergente** | Alfa | ✅ |
 | 3.17 | **Cinta de pestañas verticales en el lateral**, tipo separador de agenda | Alfa | 📋 la clave |
-| 3.18 | **Poder ocultar el historial de chat** para dejar sitio a otras cosas | Alfa | 📋 barato |
-| 3.19 | Botón de copiar la respuesta completa, en chat y en agente | Alfa | 📋 #15 |
-| 3.20 | Copiar por trozos: solo la tabla, solo el código, solo el `.md` | Alfa | 📋 #15 |
+| 3.18 | **Poder ocultar el historial de chat** para dejar sitio a otras cosas | Alfa | ✅ |
+| 3.19 | Botón de copiar la respuesta completa, en chat y en agente | Alfa | ✅ |
+| 3.20 | Copiar por trozos: solo la tabla, solo el código, solo el `.md` | Alfa | ✅ tabla y código |
 | 3.21 | Regenerar respuesta · Detener a mitad · Exportar la conversación | Violeta | 📋 |
 | 3.22 | Explorador de archivos en árbol, dentro de la aplicación | Violeta | 📋 |
 | 3.23 | Atajos de teclado y comandos rápidos guardados | Violeta | 📋 |
+| 3.26 | **Laboratorio**: la curva medida de cada modelo en esta máquina | Celestia | ✅ |
+| 3.27 | **Bitácora** como vista — ya la escribe y no hay dónde leerla | Celestia | 📋 la más barata |
+| 3.28 | **Memoria** como vista, buscable y editable de verdad | Celestia | 📋 |
+| 3.29 | **Habilidades** como vista — donde le enseñas algo nuevo | Celestia | 📋 |
+| 3.30 | **Explorador de archivos** en árbol, con vista previa | Violeta | 📋 |
+| 3.31 | El banco deja rastro de las 28 herramientas, no de 8 | Celestia | ✅ |
+
+> **3.26, el Laboratorio, y por qué lo programé antes que los otros cinco:**
+> es lo único de esta aplicación que ninguna otra tiene, y no porque sea
+> difícil — es que nadie mide. Todas las apps de agentes locales te dejan
+> elegir modelo y ventana a ciegas. Violeta carga el modelo, sube la ventana
+> escalón a escalón, apunta la VRAM y los tokens por segundo, y guarda la
+> curva bajo una huella de ESTA máquina. Ese trabajo estaba invisible en
+> `data/fichas.json`. Ahora se ve, y se ve la diferencia que importa: **qué
+> está medido y qué es una suposición.**
 
 > **3.17 es la que ordena a las demás, y por eso está marcada.** Alfa lo vio
 > mirando la pestaña minimizada de BANCO DE TRABAJO: si el lateral es una
@@ -111,7 +126,7 @@ nuestra, no un modelo más grande.
 | 3.13 | Poder elegir la forma: átomo, molécula, figuras geométricas | 📋 |
 | 3.14 | **Mascota virtual** — abre la aplicación a los niños | 📋 |
 | 3.15 | Que Violeta te pregunte cuál prefieres | 📋 |
-| 3.24 | **Que ocupe el ancho del panel derecho**, no una caja pequeña | 📋 |
+| 3.24 | **Que ocupe el ancho del panel derecho**, no una caja pequeña | ✅ |
 | 3.25 | **Efectos según lo que hace**: responder, pensar, guardar, alegre, emocionada | 📋 |
 
 > **3.25 está medio hecho y no se ve.** `ui/js/avatar.js` ya tiene cinco

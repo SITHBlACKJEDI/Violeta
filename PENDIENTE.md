@@ -25,6 +25,37 @@ Y movió el óptimo: a 2.400, `n-cpu-moe 28` se desplomaba a 12,9 tok/s; a
 
 ---
 
+## HECHO LA NOCHE DEL 6 AL 7 · la tanda del perro
+
+Alfa se fue a sacar al lobo y dejó el barco. Veinte tareas, todas comprobadas.
+El detalle está en [TRABAJO_EN_CURSO.md](TRABAJO_EN_CURSO.md).
+
+- **Estabas mirando una interfaz de hace días.** `STATIC_VERSION` era un
+  número a mano con un comentario que decía «cambiar cada release». Nadie lo
+  cambiaba: el navegador servía CSS y JS de la caché, así que los arreglos no
+  llegaban. Ahora la etiqueta se calcula de las fechas de los archivos
+- **El avatar** ocupa el panel y queda centrado (17px / 16px). Había tres
+  reglas CSS peleándose y ganaba una con `max-width: 128px` mientras el
+  lienzo pedía 200
+- **Los botones 1/3 · mitad · completa** medio funcionaban, que es peor:
+  `.cli-panel` sin `flex` declarado y `.chat-messages` con `min-height: auto`.
+  Tercera vez que ese `auto` nos cuesta una tarde
+- **Biblioteca y Tablero** dejan de ser ventanas emergentes: son vistas del
+  centro, estilo Notion, con los laterales intactos
+- **Botones de copiar**: la respuesta entera en Markdown original, una tabla
+  reconstruida con sus barras, un bloque de código, y el modo agente completo
+- **Color en el código**, sin librería, con una sola pasada
+- **Selector de contexto** básica / media / máxima, con números medidos y
+  diciendo lo que cuesta en cada motor
+- **El banco de trabajo** dejaba rastro de 8 de las 28 herramientas. Ahora de
+  todas, y enseña el plan
+- **Laboratorio**: un botón nuevo que hace visible la curva medida de cada
+  modelo, y separa lo medido de lo supuesto
+
+575 pruebas en verde.
+
+---
+
 ## AHORA · lo que se nota cada vez que la usas
 
 ### 0. Adelgazar el bloque de herramientas 🧊 · **descartado: no ahorra nada**
