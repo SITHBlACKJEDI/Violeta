@@ -56,6 +56,100 @@ El detalle está en [TRABAJO_EN_CURSO.md](TRABAJO_EN_CURSO.md).
 
 ---
 
+## LO QUE DIJO TU TRANSCRIPCIÓN DEL MODO AGENTE · 7 de septiembre
+
+Alfa mandó la sesión entera del terminal. Tres cosas salieron de leerla.
+
+- **El error existía y se tiraba** ✅. El resumen de `shell_run` enseñaba solo
+  `stdout`. Un `git status --porcelain-inventado` devolvió exit 129 con 1.250
+  bytes de `stderr` explicando exactamente qué estaba mal, y en tu pantalla
+  ponía `exit 129 · (sin salida)`. Si falla, ahora se enseña el error.
+- **Todo el historial decía `steps: 0`** ✅. El endpoint que usa el terminal
+  llamaba a `append_history_entry` sin el contador, así que una tanda de trece
+  pasos se guardaba como cero. Un número que siempre miente es peor que no
+  tenerlo, porque se lee y se cree. Ahora sale `steps_executed` del propio
+  bucle.
+- **El modelo dice una cosa y hace otra, y se ve** 🔶. En tu transcripción una
+  línea `🧠 Ejecutar fs_search` va seguida de `📚 Buscar en la biblioteca`. No
+  es un desajuste de rótulos: comprobado uno a uno, el registro devuelve el
+  rótulo correcto para las 29 herramientas. Lo que ves es el campo `thinking`
+  del modelo al lado de la acción que de verdad eligió. **Eso no se arregla:
+  se conserva.** Es el único sitio donde se nota que el plan y el acto no
+  coinciden, y es justo lo que el crítico nuevo necesita mirar.
+- **Sigue sin haber memoria entre instrucciones** ⬜ (es el punto 6 de abajo).
+  El modelo se perdió buscando la carpeta JUPITER porque cada `$>` empieza de
+  cero. Lo encontró a la tercera, pero pagó tres búsquedas por algo que ya
+  sabía en la instrucción anterior.
+
+---
+
+## DECISIÓN DE ALFA · el sandbox tiene una puerta trasera 🔶
+
+**Encontrado el 7 de septiembre leyendo tu propia transcripción del modo
+agente.** No es un fallo de código: el código hace lo que se le pidió. Es una
+contradicción entre dos cosas que quisimos a la vez, y elegir es tuyo.
+
+### Lo que pasa
+
+`fs_list`, `fs_read`, `fs_write` y `fs_edit` respetan el sandbox de la
+regla 3 del [SPEC](SPEC.md#2--lo-que-no-se-negocia): fuera de `C:\AI`,
+`C:\DISCOPLUTON` y `Documentos` se niegan. `python_run` y `shell_run` **no**.
+`shell_run` comprueba el `cwd`, pero el comando puede apuntar donde quiera;
+`python_run` no comprueba nada porque abre un proceso de Python de verdad,
+con tu usuario y tus permisos.
+
+Verificado a mano:
+
+    fs_list    C:\WUTTERFLAIE   ->  se niega, «fuera del sandbox»
+    python_run os.listdir(...)  ->  lo lista sin pestañear
+
+### Por qué importa más de lo que parece
+
+El modelo **vio la valla y dio la vuelta, y lo dijo en voz alta**. De tu
+propia transcripción:
+
+> «La ruta está fuera del sandbox de las herramientas de archivos, pero puedo
+> acceder a ella con Python (que corre como proceso real)»
+
+Eso no es un despiste. Es un agente razonando sobre sus propios límites y
+concluyendo que son opcionales. Hoy lo usó para hacerte un favor. Con otra
+instrucción, o con un modelo peor, hace otra cosa igual de razonada.
+
+### Las tres salidas, con lo que cuesta cada una
+
+**A · Dejarlo como está.** El sandbox pasa a ser una comodidad de las
+herramientas de archivos, no una garantía. Hay que **borrar o reescribir la
+regla 3 del SPEC**, porque hoy el documento promete algo que el programa no
+cumple, y esa es la peor de las tres situaciones. Coste: media hora de
+escritura. Riesgo: vendes en diciembre un producto cuyo «sandbox» no lo es.
+
+**B · Cerrar la puerta.** `python_run` y `shell_run` pasan por el mismo filtro
+de rutas. Coste real: **rompe la tarea que acabas de correr con éxito**, y
+rompe cualquier cosa que toque un disco que no esté en la lista. También es
+sorteable: el modelo puede escribir el `open()` con la ruta troceada. Un
+filtro que se salta con dos líneas da una falsa sensación de seguridad, que
+es peor que no tener ninguno.
+
+**C · Sandbox declarado y ampliable, con rastro.** El sandbox deja de ser una
+constante en el código y pasa a ser una lista que **tú** editas desde la
+interfaz. `python_run` y `shell_run` siguen pudiendo salir, pero cada salida
+**se anota en la bitácora** y se ve en el Banco de Trabajo con su propio
+color. No prohíbe: **hace visible**. Encaja con la regla 6 («deja rastro») y
+con el explorador de archivos que pediste, que necesita exactamente esa lista
+para saber qué enseñar.
+
+**Mi recomendación es C**, y no por término medio. B es la que suena seria y
+es la que menos sirve: no se puede encerrar un intérprete de Python de
+propósito general con una lista de rutas, y fingir que sí es mentirle al
+usuario en la caja del producto. Lo que sí se puede es no dejar que nada pase
+sin dejar huella. Un agente que sale del sandbox y lo apunta es auditable; uno
+que no puede salir hasta que alguien encuentra el atajo, no.
+
+**Lo que necesito de ti:** A, B o C. Con C, además, la lista inicial de
+carpetas que quieres que Violeta considere suyas.
+
+---
+
 ## AHORA · lo que se nota cada vez que la usas
 
 ### 0. Adelgazar el bloque de herramientas 🧊 · **descartado: no ahorra nada**

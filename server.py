@@ -1693,6 +1693,13 @@ async def agent_stream(req: AgentRunRequest):
     cola: "queue.Queue" = queue.Queue()
 
     def trabajar():
+        # LOS PASOS QUE DE VERDAD SE DIERON. Este contador se guardaba sin
+        # rellenar y TODO el historial del agente decia `steps: 0`, incluidas
+        # tandas de trece pasos que Alfa vio pasar por su terminal. Un numero
+        # que siempre miente es peor que no tenerlo: se lee y se cree.
+        # `steps_executed` es len(history) dentro del loop, y sobrevive al
+        # camino de la excepcion porque se asigna antes de reventar.
+        pasos = 0
         try:
             resultado = run_agent_loop(
                 instruction=req.instruction,
@@ -1704,6 +1711,7 @@ async def agent_stream(req: AgentRunRequest):
                 approved_step=req.approved_step,
                 on_evento=lambda tipo, datos: cola.put({"tipo": tipo, **datos}),
             )
+            pasos = int(resultado.get("steps_executed") or 0)
             # Estado final completo, para que la UI pueda reanudar tras una pausa.
             cola.put({"tipo": "estado", **{k: v for k, v in resultado.items() if k != "history"},
                       "agent_history": resultado.get("history", [])})
@@ -1711,7 +1719,7 @@ async def agent_stream(req: AgentRunRequest):
             # Un fallo tiene que LLEGAR a la UI. Si no, se queda esperando para siempre.
             cola.put({"tipo": "error", "error": str(e)})
         finally:
-            append_history_entry(req.instruction, cwd)
+            append_history_entry(req.instruction, cwd, steps=pasos)
             cola.put(None)
 
     threading.Thread(target=trabajar, daemon=True).start()
