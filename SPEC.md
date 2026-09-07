@@ -255,26 +255,78 @@ procedimiento sin programar.
 
 ---
 
-## 7 · Modelos: estrategia de tres niveles
+## 7 · La máquina de referencia
 
-El instalador **no lleva modelo**: el que gusta pesa 21 GB. Lleva `llama.cpp`
-y baja uno según la máquina.
+**Decisión del 6 de septiembre de 2026, de Alfa:** *«diseñemos Violeta no para
+cualquier portátil, diseñémoslo con base a mi máquina. Primero necesitamos que
+funcione bien en mi máquina; con el tiempo lo adaptaremos y haremos que Violeta
+misma se adapte según el hardware.»*
 
-| Nivel | Máquina | Modelo | Para qué |
-|---|---|---|---|
-| **Ligero** | 8-16 GB RAM, sin GPU | ~4B (qwen3.5:4b o similar) | Arrancar, configurar, chat básico |
-| **Medio** | 16-32 GB, GPU 6-8 GB | qwen3.5:9b | Uso diario: chat + agente sencillo |
-| **Potente** | 32 GB+, GPU 8 GB+ | Qwen3.6-35B-A3B | Agente de verdad, 26 tok/s |
+Es la decisión correcta y hay que defenderla: generalizar antes de que algo
+funcione en un sitio concreto es cómo se pierden tres meses. Cada número de
+este documento se mide **aquí**, y la abstracción vendrá cuando haya algo que
+abstraer.
 
-**Regla de un runtime:** si llama-server está sirviendo, el chat también va
-por llama-server. Dos runtimes se pelean la RAM y cada mensaje paga una carga
-completa (62 s frente a 16 s, medido).
+### El hardware, y por qué importa cada pieza
 
-**Detección** (`core/cerebro.py` + futuro `core/hardware.py`): RAM total y
-libre, VRAM, CPU. Sugiere el nivel. El usuario puede subir o bajar.
+| Pieza | Lo que hay | Qué decide |
+|---|---|---|
+| **GPU** | RTX 4060 Ti · AD106 · **8.192 MiB** GDDR6 | El techo de todo. Un modelo de 20 GB no cabe: hay que repartir |
+| **Bus de la GPU** | 128 bits · 288 GB/s · **PCIe x8** 4.0 | Por ahí viajan los expertos que están en CPU. Ocho carriles, no dieciséis |
+| **RAM** | 32 GB DDR4 · doble canal · **2.400 MT/s** | Donde viven los expertos que no caben en la tarjeta. **Es el cuello de botella** — ver abajo |
+| **CPU** | Ryzen 7 5700X · 8 núcleos / 16 hilos · 32 MB L3 · 65 W | Calcula esos expertos |
+| **Disco** | 931 GB, ~168 libres | 111 GB ya son modelos |
+| **Sistema** | Windows 11 Pro 26200 · Python 3.14 · driver 591.86 | |
 
-**APIs de pago** (Anthropic, OpenAI, otros): un backend más, opcional, con la
-clave en `config.json`. Nunca requisito.
+### Lo que Violeta hace en esta máquina, medido
+
+| Modelo | Motor | Ventana | VRAM | Carga | Generación |
+|---|---|---|---|---|---|
+| **ornith-1.5-35b** | llama.cpp | 32.768 | 5.499 MiB | 23 s | **27,0 tok/s** |
+| qwen3.6-35b-a3b | llama.cpp | 32.768 | ~5.500 MiB | ~25 s | ~26 tok/s |
+| qwen3.5:9b | Ollama | 6.144 chat / 12.288 agente | 5,5 GB | 45 s | 38-44 tok/s |
+| qwen3-coder:30b | Ollama | 12.288 | 19-20 GB | 47 s | 22 tok/s |
+
+**El reparto de los MoE tiene un punto y está medido:** `n-cpu-moe 36` da 27,0
+tok/s con 5.499 MiB. Bajarlo a 28 sube la VRAM a 7.839 —al borde de los
+8.188— y la velocidad **cae a 12,9 tok/s**, porque el driver empieza a derramar
+a memoria del sistema y eso es peor que un reparto limpio a CPU. Ese 12,9 es el
+mismo número que da llama.cpp sin afinar y Ollama a 65K de contexto: es lo que
+hace esta máquina cuando el reparto está mal, se equivoque quien se equivoque.
+
+### El cuello de botella: la RAM va a 2.400 y la etiqueta dice 3.200
+
+Los módulos son Kingston `KF3200C16D4/16GX` — **DDR4-3200 CL16** — y el sistema
+los tiene a **2.400 MT/s**: el perfil XMP/DOCP está apagado en la BIOS.
+
+Con 36 grupos de expertos corriendo en CPU, la generación está limitada por el
+ancho de banda de memoria, no por los núcleos:
+
+    doble canal a 2.400  ->  38,4 GB/s   (ahora)
+    doble canal a 3.200  ->  51,2 GB/s   (lo que aguanta el kit)
+
+Son **+33% de ancho de banda** en la ruta que más se usa, y no cuesta dinero:
+es una casilla de la BIOS. Ryzen 5000 con dos módulos hace 3.200 sin
+problema —su Infinity Fabric llega a 3.600 en 1:1—. **Es una hipótesis hasta
+medirla**, y se mide fácil: la misma prueba antes y después.
+
+*Aviso: cambiar eso es de Alfa, no de Violeta. Si no arranca, se resetea la
+CMOS y vuelve como estaba.*
+
+### Lo que se aparca a propósito
+
+La **estrategia de tres niveles** (ligero / medio / potente según la máquina) y
+la **detección de hardware** que sugiere modelos siguen siendo buenas ideas y
+hoy no tocan. Lo que sí se conserva porque ya está y es barato:
+`core/ficha.py` guarda cada medida bajo una **huella de la máquina** (GPU +
+RAM), así que cuando llegue el momento de adaptarse, los datos ya vienen
+etiquetados y las medidas de esta máquina no se le aplicarán a otra.
+
+**Reparto de motores:** llama.cpp para lo local pesado —es donde están
+`n-cpu-moe` y la cuantización de la caché KV, que son toda la diferencia—;
+Ollama para lo local ligero y para lo que ya está instalado. La nube de Ollama
+queda como opción futura, no como pata de la arquitectura: hace falta cuenta y
+llave, y no las hay.
 
 ---
 

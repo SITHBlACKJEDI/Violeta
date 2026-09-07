@@ -10,6 +10,24 @@ reordena sola cada vez que alguien la mira.
 
 ---
 
+## GRATIS Y GRANDE · antes que cualquier otra cosa
+
+### La RAM va a 2.400 y el kit es de 3.200 ⬜ · **no cuesta dinero**
+Los módulos son Kingston `KF3200C16D4/16GX` (DDR4-3200 CL16) y el sistema los
+tiene a **2.400 MT/s**: el perfil XMP/DOCP está apagado en la BIOS.
+
+    doble canal a 2.400  ->  38,4 GB/s   (ahora)
+    doble canal a 3.200  ->  51,2 GB/s
+
+Con `n-cpu-moe 36`, **36 grupos de expertos corren en la CPU** y esa generación
+está limitada por el ancho de banda de memoria, no por los núcleos. Son +33%
+en la ruta que más se usa. Ryzen 5000 con dos módulos hace 3.200 de sobra.
+
+Hipótesis hasta medirla, y se mide fácil: la misma prueba antes y después.
+**Lo cambia Alfa en la BIOS, no Violeta.** Si no arranca, se resetea la CMOS.
+
+---
+
 ## AHORA · lo que se nota cada vez que la usas
 
 ### 0. Adelgazar el bloque de herramientas ⬜ · **lo más rentable que queda**
@@ -114,13 +132,18 @@ panel**. Las diez que hay son el cimiento; falta la mesa de diseño.
 
 ## PRODUCTO · para poder venderla
 
-### 18. Detectar el hardware y sugerir modelos ⬜
-Que al instalarse mire RAM, GPU y CPU y **diga qué le va a ir bien a esa
-máquina**. Es lo que evita que alguien con un portátil normal se sienta
-estafado.
+### 18. Detectar el hardware y sugerir modelos 🧊 · **aparcado el 6 de sept.**
+Decisión de Alfa: **primero que funcione bien en SU máquina.** Generalizar
+antes de que algo funcione en un sitio concreto es cómo se pierden tres meses.
+La máquina de referencia está en [SPEC.md](SPEC.md) §7 con sus números medidos.
 
-### 19. Primera ejecución guiada ⬜
-Un modelo pequeño incluido que ayude a configurar y a aprender a usarla.
+Lo que se conserva porque ya está y es barato: `core/ficha.py` guarda cada
+medida bajo una **huella de la máquina**, así que cuando toque adaptarse los
+datos ya vienen etiquetados y los de esta máquina no se aplicarán a otra.
+
+### 19. Primera ejecución guiada 🧊 · **aparcado con el 18**
+Necesitaba un modelo pequeño para cualquier portátil. Mientras el objetivo sea
+una sola máquina, no hay nada que adivinar en el primer arranque.
 
 ### 20. Que cambie de modelo sola ⬜
 «Cámbiate al grande» y lo hace. Y que lo proponga cuando la tarea lo pida.
