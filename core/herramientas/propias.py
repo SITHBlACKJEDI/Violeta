@@ -9,9 +9,11 @@ Durante la migración (REINGENIERIA.md §1) solo están las familias ya movidas.
 aquí se despacha por aquí; lo que aún no, sigue por donde iba.
 """
 from . import registrar
-from . import archivos, identidad
+from . import archivos, identidad, varias
 
-for _h in (*archivos.TODAS, *identidad.TODAS):
+# El orden importa: es el orden en que el modelo lee las herramientas, y
+# `herramientas_todas()` conserva el de AGENT_TOOLS para las que ya existían.
+for _h in (*archivos.TODAS, *varias.TODAS, *identidad.TODAS):
     registrar(_h, reemplazar=True)
 
-MIGRADAS = {h.nombre for h in (*archivos.TODAS, *identidad.TODAS)}
+MIGRADAS = {h.nombre for h in (*archivos.TODAS, *varias.TODAS, *identidad.TODAS)}
