@@ -10,7 +10,7 @@ se pierden los proyectos.
     ✅ hecho        🔨 en marcha      📋 planificado, con sitio en el roadmap
     🧊 en remojo    ❓ hay que decidir algo antes
 
-Actualizado: 2026-09-02
+Actualizado: 2026-09-06
 
 ---
 
@@ -29,6 +29,19 @@ Actualizado: 2026-09-02
 | 1.9 | Poder usar APIs de pago (Anthropic, OpenAI, quien sea) si el usuario quiere | Alfa | 📋 |
 | 1.10 | Máximo contexto (262K) solo para trabajo largo; documentarlo en el manual | Alfa | 📋 |
 | 1.11 | Contar tokens de verdad, con tokenizador, no estimando por caracteres | Celestia | 📋 #5 |
+| 1.12 | **Selector de longitud de contexto: básica / media / máxima** | Alfa | 📋 ver nota |
+| 1.13 | Medir qué ventana le cabe a cada modelo en esta máquina y recordarlo | Celestia | ✅ |
+
+> **Sobre 1.12, y hay que saberlo antes de programarlo:** los dos motores no
+> lo cobran igual. En **Ollama** la ventana va en cada petición (`num_ctx`):
+> cambiarla es gratis y se nota en el mensaje siguiente. En **llama.cpp** se
+> fija al arrancar el servidor, así que cambiarla obliga a reescribir el
+> preset y **reiniciar el motor: unos 10 segundos y el modelo se recarga.**
+>
+> O sea que el selector es viable, pero con dos comportamientos distintos y
+> hay que decirlo en el botón. Y los tres niveles no son números redondos
+> sino lo medido para cada par (modelo, máquina) — eso ya lo guarda
+> `core/ficha.py`: básica = la rápida, máxima = la que aún cabe.
 
 > **El principio de Alfa, y es el que define el producto:** que funcione con
 > solo instalarla, gratis, en un ordenador normal. Lo de pago es una opción
@@ -75,6 +88,21 @@ nuestra, no un modelo más grande.
 | 3.10 | Pestañas de chat estilo navegador | Alfa | 📋 #13 |
 | 3.11 | Reorganizar los tres paneles: izquierda navega, centro conversa, derecha vigila | Celestia | 📋 #14 |
 | 3.12 | Bloques de código con color y botón de copiar | Celestia | 📋 #15 |
+| 3.16 | **Biblioteca y Tablero como panel o pestaña, no ventana emergente** | Alfa | 📋 |
+| 3.17 | **Cinta de pestañas verticales en el lateral**, tipo separador de agenda | Alfa | 📋 la clave |
+| 3.18 | **Poder ocultar el historial de chat** para dejar sitio a otras cosas | Alfa | 📋 barato |
+| 3.19 | Botón de copiar la respuesta completa, en chat y en agente | Alfa | 📋 #15 |
+| 3.20 | Copiar por trozos: solo la tabla, solo el código, solo el `.md` | Alfa | 📋 #15 |
+| 3.21 | Regenerar respuesta · Detener a mitad · Exportar la conversación | Violeta | 📋 |
+| 3.22 | Explorador de archivos en árbol, dentro de la aplicación | Violeta | 📋 |
+| 3.23 | Atajos de teclado y comandos rápidos guardados | Violeta | 📋 |
+
+> **3.17 es la que ordena a las demás, y por eso está marcada.** Alfa lo vio
+> mirando la pestaña minimizada de BANCO DE TRABAJO: si el lateral es una
+> cinta de pestañas verticales, entonces 3.16 (biblioteca y tablero) deja de
+> ser una ventana emergente y pasa a ser dos pestañas más, 3.18 (ocultar el
+> historial) es plegar una, y el avatar tiene sitio. Una sola decisión de
+> diseño resuelve cuatro ideas. Se programa esta primero.
 
 ### El avatar
 
@@ -83,6 +111,14 @@ nuestra, no un modelo más grande.
 | 3.13 | Poder elegir la forma: átomo, molécula, figuras geométricas | 📋 |
 | 3.14 | **Mascota virtual** — abre la aplicación a los niños | 📋 |
 | 3.15 | Que Violeta te pregunte cuál prefieres | 📋 |
+| 3.24 | **Que ocupe el ancho del panel derecho**, no una caja pequeña | 📋 |
+| 3.25 | **Efectos según lo que hace**: responder, pensar, guardar, alegre, emocionada | 📋 |
+
+> **3.25 está medio hecho y no se ve.** `ui/js/avatar.js` ya tiene cinco
+> estados con su color, su giro y su nivel de caos —`reposo` (hoy «lista»),
+> `pensando`, `hablando`, `ejecutando`, `error`— y el bucle del agente ya los
+> emite. Lo que falta es sitio para que se aprecien (3.24) y estados nuevos
+> para los ánimos: guardando, contenta, emocionada.
 
 ---
 
@@ -142,6 +178,37 @@ Ni malas ni descartadas: **hoy no tocan**. Se sacan cuando lo de arriba esté.
 - Que Violeta se reprograme a sí misma sin supervisión — **no antes de que
   9 y 10 estén, o vende reembolsos**
 - Multiagente (ya se decidió en agosto: Violeta es un agente único)
+
+---
+
+## Las versiones que funcionaron
+
+Idea de Alfa del 6 de septiembre: guardar con nombre las versiones que van
+bien, para poder volver. **Ya se estaba haciendo**, con etiquetas de git —hay
+21 y van por la **2.5**—:
+
+    git for-each-ref --sort=creatordate --format='%(refname:short) %(subject)' refs/tags
+    git checkout v2.4.0-nucleo     volver a una para mirarla
+    git checkout Alfa              y volver al presente
+
+**Ordenadas por FECHA, no por nombre.** `git tag -l` las lista alfabéticamente
+y ahí `v1.9` sale después de `v1.10`; yo mismo me equivoqué el 6 de septiembre
+leyendo esa lista y creí que íbamos por la 1.3 cuando iban por la 2.4.
+
+Se etiqueta cuando algo grande queda funcionando, no cada commit. La etiqueta
+lleva el numero **y una frase** de qué cambió, porque «v1.2» a los dos meses
+no le dice nada a nadie.
+
+Las últimas, por fecha:
+
+| Etiqueta | Qué quedó funcionando |
+|---|---|
+| `v1.9.0-arranca-sola` | Doble clic y Violeta se levanta sola |
+| `v2.0.0-biblioteca` | Violeta sabe dónde está todo |
+| `v2.2.0-chat-en-vivo` | El chat escribe delante de ti |
+| `v2.3.0-prompt-corto` | 43% menos prompt, 10 s menos de espera |
+| `v2.4.0-nucleo` | Avatar geométrico: un núcleo que piensa |
+| `v2.5.0-un-motor-tres-modelos` | El router de llama.cpp, todo medido, y 4 veces más rápida |
 
 ---
 

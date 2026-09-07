@@ -26,7 +26,7 @@ from backends.llamacpp_backend import LlamacppBackend
 # Version de estaticos para cache-busting. Cambiar este valor cada release.
 STATIC_VERSION = "2.27.0"
 
-app = FastAPI(title="Violeta - Escarlatia", version="0.4.0")
+app = FastAPI(title="Violeta - Escarlatia", version="2.5.0")
 
 agent = VioletaAgent()
 
