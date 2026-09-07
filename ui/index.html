@@ -297,6 +297,7 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
                     </button>
                 </div>
+                <div class="bib-tabs" id="biblio-tipos" role="group" aria-label="Filtrar por tipo"></div>
                 <div class="biblio-etiquetas" id="biblio-etiquetas"></div>
                 <!-- Formulario integrado. Antes esto eran prompt() del navegador:
                      tres cajas grises seguidas, sin decir para que servia ninguna. -->
@@ -343,7 +344,15 @@
                     </div>
                 </form>
 
-                <div class="biblio-lista" id="biblio-lista"></div>
+                <!-- Lista a la izquierda, la cosa entera a la derecha. Es como
+                     estaba la Celestia anterior de Alfa y es lo que pidio
+                     recuperar: la lista dice que hay, la previa dice que es. -->
+                <div class="bib-split">
+                    <div class="biblio-lista" id="biblio-lista"></div>
+                    <aside class="bib-previa" id="biblio-previa">
+                        <div class="bib-previa-vacia">Elige algo de la lista para verlo aquí entero.</div>
+                    </aside>
+                </div>
             </div>
         </div>
 
@@ -670,53 +679,6 @@
                 <p class="delete-warning">Es la primera vez que nos conocemos. ¿Cómo te llamas?</p>
                 <input type="text" id="name-input" class="config-input" placeholder="Tu nombre">
                 <button class="btn-save-config" id="btn-confirm-name">EMPEZAR</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- SETTINGS MODAL -->
-    <div class="modal-overlay" id="settings-modal">
-        <div class="modal">
-            <div class="modal-header">
-                <h3>CONFIGURACION DE VIOLETA</h3>
-                <button class="btn-close" id="btn-close-settings">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div class="config-group">
-                    <label>Nombre</label>
-                    <input type="text" id="cfg-name" class="config-input" value="Violeta">
-                </div>
-                <div class="config-group">
-                    <label>Rol</label>
-                    <input type="text" id="cfg-profession" class="config-input" value="Asistente de IA autoprogramable">
-                </div>
-                <div class="config-group">
-                    <label>Backstory</label>
-                    <textarea id="cfg-backstory" class="config-input" rows="3"></textarea>
-                </div>
-                <div class="config-group">
-                    <label>Tono</label>
-                    <textarea id="cfg-tone" class="config-input" rows="2"></textarea>
-                </div>
-                <div class="config-group">
-                    <label>Traits (separados por coma)</label>
-                    <input type="text" id="cfg-traits" class="config-input">
-                </div>
-                <div class="config-group">
-                    <label>Valores (separados por coma)</label>
-                    <input type="text" id="cfg-values" class="config-input">
-                </div>
-
-                <div class="config-group">
-                    <label>Rasgos evolutivos (Violeta los aprende con el uso)</label>
-                    <div class="evolution-header">
-                        <span class="evolution-hint">Estos rasgos crecen según lo que aprendo de ti y de mí misma.</span>
-                        <button class="btn-add-evolution" id="btn-add-evolution">+ Añadir rasgo</button>
-                    </div>
-                    <div id="evolution-list" class="evolution-list"></div>
-                </div>
-
-                <button class="btn-save-config" id="btn-save-config">GUARDAR CONFIGURACION</button>
             </div>
         </div>
     </div>

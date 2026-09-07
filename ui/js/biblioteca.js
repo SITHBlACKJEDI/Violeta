@@ -35,8 +35,19 @@ async function biblioCargar() {
     else if (biblioFiltro) params.set('etiqueta', biblioFiltro);
 
     const r = await (await fetch('/api/biblioteca?' + params)).json();
-    biblioPintar(r.recursos || []);
+    const todos = r.recursos || [];
+    // Las pestañas se calculan sobre TODO lo que trajo la consulta, no sobre
+    // lo ya filtrado: si contaran lo filtrado, elegir «Links» dejaría el
+    // resto de pestañas a cero y no habría por dónde volver.
+    biblioPintarTipos(todos);
+    const vistos = biblioTipo ? todos.filter(function (x) { return x.tipo === biblioTipo; }) : todos;
+    biblioPintar(vistos);
     biblioContador(r.total);
+    // Si lo que se estaba viendo ya no está en la lista, la previa se limpia:
+    // una vista previa de algo que ya no se ve es un fantasma.
+    if (biblioSel && !vistos.some(function (x) { return x.id === biblioSel.id; })) {
+        biblioVerPrevia(null);
+    }
     return r;
 }
 
@@ -69,11 +80,113 @@ async function biblioPintarEtiquetas() {
     });
 }
 
+/* ==========================================================================
+   PESTAÑAS POR TIPO Y VISTA PREVIA
+
+   Alfa, 2026-09-07, con una captura de su Celestia anterior: «agregar en el
+   panel de la biblioteca los botones de opciones para mirar recursos, links,
+   código y notas... y en el panel de la derecha se podía visualizar el
+   archivo o recurso que uno clickeaba, su contenido».
+
+   Alfa pidió cuatro: «botones de opciones para mirar recursos links codigo y
+   notas». Esas cuatro salen SIEMPRE, aunque estén a cero, porque si la pestaña
+   aparece y desaparece según lo guardado no se aprende dónde está nada, y una
+   pestaña que nunca se ve parece una función que falta. A cero se ven apagadas
+   y siguen pulsables: entonces la lista explica cómo añadir de ese tipo.
+
+   Los demás tipos del backend (ruta, api, guía) solo asoman cuando hay algo,
+   y lo mismo un tipo nuevo que se invente mañana.
+   ========================================================================== */
+
+let biblioTipo = '';        // '' = todos
+let biblioSel = null;       // el recurso que se está viendo
+
+const NOMBRE_TIPO = {
+    link: 'Links', nota: 'Notas', codigo: 'Código',
+    ruta: 'Rutas', api: 'APIs', guia: 'Guías',
+};
+const TIPOS_FIJOS = ['link', 'codigo', 'nota'];   // los que pidió, siempre a la vista
+
+function biblioPintarTipos(recursos) {
+    const caja = document.getElementById('biblio-tipos');
+    if (!caja) return;
+    const cuenta = {};
+    (recursos || []).forEach(function (r) {
+        cuenta[r.tipo] = (cuenta[r.tipo] || 0) + 1;
+    });
+    const extras = Object.keys(cuenta).filter(function (t) {
+        return TIPOS_FIJOS.indexOf(t) === -1;
+    }).sort();
+    caja.innerHTML = '';
+    const poner = function (id, texto, n) {
+        const b = document.createElement('button');
+        b.className = 'bib-tab' + (biblioTipo === id ? ' activa' : '')
+            + (n === 0 ? ' vacia' : '');
+        b.setAttribute('aria-pressed', String(biblioTipo === id));
+        b.innerHTML = esc(texto) + '<span class="n">' + n + '</span>';
+        b.onclick = function () {
+            biblioTipo = (biblioTipo === id) ? '' : id;
+            biblioCargar();
+        };
+        caja.appendChild(b);
+    };
+    poner('', 'Todo', (recursos || []).length);
+    TIPOS_FIJOS.forEach(function (t) { poner(t, NOMBRE_TIPO[t], cuenta[t] || 0); });
+    extras.forEach(function (t) { poner(t, NOMBRE_TIPO[t] || t, cuenta[t]); });
+}
+
+/* La vista previa: el contenido entero del recurso, a la derecha. La lista
+   enseña un resumen; esto enseña la cosa. */
+function biblioVerPrevia(r) {
+    biblioSel = r;
+    const caja = document.getElementById('biblio-previa');
+    if (!caja) return;
+    if (!r) {
+        caja.innerHTML = '<div class="bib-previa-vacia">Elige algo de la lista '
+            + 'para verlo aquí entero.</div>';
+        return;
+    }
+    const esCodigo = r.tipo === 'codigo';
+    const cuerpo = esUrl(r.contenido)
+        ? '<a href="' + esc(r.contenido) + '" target="_blank" rel="noopener">'
+          + esc(r.contenido) + '</a>'
+        : (esCodigo
+            ? '<pre class="md-codigo"><code>' + esc(r.contenido) + '</code></pre>'
+            : '<div class="bib-previa-texto">' + esc(r.contenido) + '</div>');
+    caja.innerHTML =
+        '<header class="bib-previa-cab">'
+        + '<span class="recurso-tipo tipo-' + esc(r.tipo) + '">' + esc(r.tipo) + '</span>'
+        + '<b>' + esc(r.titulo) + '</b>'
+        + '<button class="bib-previa-cerrar" title="Cerrar la vista previa">✕</button>'
+        + '</header>'
+        + cuerpo
+        + (r.notas ? '<div class="recurso-notas">' + esc(r.notas) + '</div>' : '')
+        + '<div class="recurso-etiq">'
+        + (r.etiquetas || []).map(function (e) { return '<span>' + esc(e) + '</span>'; }).join('')
+        + '</div>';
+    // El código se colorea con el mismo resaltador del chat: un fragmento
+    // guardado se lee igual de mal en gris aquí que allí.
+    if (esCodigo && window.Codigo) window.Codigo.pintarTodo(caja);
+    if (window.Copiar) window.Copiar.ponerEnBloques(caja);
+    caja.querySelector('.bib-previa-cerrar').onclick = function () {
+        biblioVerPrevia(null);
+        document.querySelectorAll('.recurso.elegido').forEach(function (e) {
+            e.classList.remove('elegido');
+        });
+    };
+}
+
 function biblioPintar(recursos) {
     if (!biblioLista) return;
     if (!recursos.length) {
-        biblioLista.innerHTML = '<div class="biblio-vacio">Nada por aquí todavía. '
-            + 'Guarda un link, una ruta o un fragmento — o pídeselo a Violeta.</div>';
+        // El vacío dice de QUÉ está vacío. «Nada por aquí» con la pestaña
+        // «Notas» pulsada hace pensar que la biblioteca entera está vacía.
+        const qual = biblioTipo
+            ? 'No hay nada de tipo «' + esc(NOMBRE_TIPO[biblioTipo] || biblioTipo) + '» todavía.'
+            : 'Nada por aquí todavía.';
+        biblioLista.innerHTML = '<div class="biblio-vacio">' + qual
+            + ' Guarda un link, una ruta o un fragmento con «Guardar algo»'
+            + ' — o pídeselo a Violeta.</div>';
         return;
     }
     biblioLista.innerHTML = '';
@@ -108,6 +221,15 @@ function biblioPintar(recursos) {
             else navigator.clipboard.writeText(r.contenido);
         };
         div.querySelector('.editar').onclick = function () { biblioEditar(r); };
+        // Clic en la tarjeta (fuera de sus botones) = verla entera al lado.
+        div.addEventListener('click', function (e) {
+            if (e.target.closest('button') || e.target.closest('a')) return;
+            document.querySelectorAll('.recurso.elegido').forEach(function (x) {
+                x.classList.remove('elegido');
+            });
+            div.classList.add('elegido');
+            biblioVerPrevia(r);
+        });
         div.querySelector('.borrar').onclick = function () { biblioBorrar(r, div); };
         biblioLista.appendChild(div);
     });

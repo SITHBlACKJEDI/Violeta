@@ -277,11 +277,19 @@ def niveles(modelo: str, declarada: int = 0, probada: int = 0) -> dict:
     return {"basica": int(basica), "media": int(media), "maxima": int(maxima)}
 
 
-def nivel_elegido(modelo: str) -> str:
-    """El nivel que Alfa dejó puesto para ese modelo. 'media' por defecto."""
+def nivel_elegido(modelo: str):
+    """El nivel que Alfa dejó puesto para ese modelo, o None si no eligió.
+
+    Devolvía 'media' por defecto, y el crítico del 2026-09-07 vio la
+    consecuencia: el selector marcaba «Media 8.192» como puesta mientras el
+    botón decía 32.768, que es lo que de verdad servía llama.cpp desde su
+    preset. Dos verdades a dos centímetros. Si nadie eligió, no hay nivel
+    elegido: lo que hay es lo que está EN VIGOR, y eso lo dice `/api/contexto`
+    por separado.
+    """
     f = de(modelo) or {}
     n = f.get("nivel")
-    return n if n in NIVELES else "media"
+    return n if n in NIVELES else None
 
 
 def elegir_nivel(modelo: str, nivel: str) -> dict:

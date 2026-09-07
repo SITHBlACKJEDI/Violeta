@@ -80,5 +80,60 @@ optimizar a ciegas.
 
 ## Ronda a ronda
 
-*(se rellena mientras se trabaja: pieza, ronda, veredicto del crítico, hueco, arreglo)*
+**Pieza 0 · despertar + crítico fresco** — construido: Violeta despierta (2.6.0),
+llama.cpp con los tres modelos listos. Crítico fresco lanzado como subagente con
+contexto limpio: meta, listón, reglas del SPEC y la URL; sin mi historial.
+
+**Veredicto (ronda 1): gana el listón.** 21 minutos, 72 acciones sobre la app
+corriendo, cero errores de consola. Diez huecos con evidencia, los dos graves son
+regresiones mías de anoche:
+
+| # | Hueco | Estado |
+|---|---|---|
+| 1 | Biblioteca y Tablero se abren **vacíos** (mi `stopImmediatePropagation` cortó también la carga) | 🔨 arreglado, pendiente de verificar |
+| 2 | Terminal «pantalla completa» **74 px fuera**; el `−140` a mano eran 174 reales | 🔨 arreglado midiendo, pendiente de verificar |
+| 3 | Tipografías desde Google: viola SPEC §2 «todo local» | ⬜ decisión de Alfa: empaquetar ~500 KB de fuentes o ir a fuentes del sistema |
+| 4 | Laboratorio: columna «VRAM» era RAM+VRAM de `ollama ps` | 🔨 rotulada «ocupa» |
+| 5 | Contexto: botón dice 32.768, selector marca «Media 8.192» | ⬜ |
+| 6 | Historial del agente: `steps: 0` haga o no haga | ⬜ investigar |
+| 7 | 32 ids duplicados en `index.html` (dos copias divergentes de las modales; anterior a mí) | ⬜ |
+| 8 | Config no cierra con Escape ni clic fuera | ⬜ |
+| 9 | Dos versiones: health 2.6.0, estáticos 2.27.0-… | 🔨 una sola fuente |
+| 10 | La lista de chats no refresca la fecha tras escribir | ⬜ |
+
+Lo que el crítico confirmó que funciona (y no se toca): vistas en sitio, historial
+plegable, copiar tabla/código/respuesta con clic real, colores del código, avatar
+centrado **y escalando con el panel**, tercio y mitad exactos, rótulos de estado
+coherentes, 5 dependencias, cero desbordes.
+
+**Pieza 1 · que se conozca a sí misma** — construido y **cerrado** (`702db0d`).
+`core/autoconocimiento.py` lee del repo: 5 dependencias, 71 botones con rótulo,
+4 vistas, 103 endpoints, 29 herramientas, 9 reglas, carpetas reales. Ficha corta
+de ~260 tokens en el system del chat, antes de lo variable (cacheable); detalle
+detrás de la herramienta `violeta_que_tengo`. 22 pruebas atan ficha y realidad.
+Hueco encontrado por el camino: una prueba de la gramática GBNF exigía «exactamente
+AGENT_TOOLS» y habría dejado la herramienta nueva descrita en el prompt y
+prohibida por la gramática. Ahora exige que gramática y prompt lean la misma lista.
+*Listón (preguntarle a Violeta con el modelo real): pendiente de reiniciar el
+servidor, que no puedo tocar mientras el crítico fresco inspecciona.*
+
+**Pieza 2 · el crítico dentro de Violeta** — construido (`código en el commit
+siguiente a 702db0d`). `core/verificar.py`: comprobación mecánica (existe /
+compila / parsea / JS con `node --check`) + crítico con contexto limpio que no ve
+el historial (probado). Se inserta antes de redactar; si no cumple, la respuesta
+no puede decir «hecho». 22 pruebas. *Listón (el Snake por el bucle real con el
+crítico encendido): pendiente, mismo motivo.*
+
+**Pieza 6 · A/B a ciegas** — preparado: mi Snake de referencia escrito con la
+misma instrucción (`C:/AI/gauntlet/serpiente_claude.html`, 8,6 KB); los dos
+archivos copiados como `a.html` / `b.html` en orden aleatorio, con el mapa
+guardado aparte y sin leerlo yo tampoco. La capa mecánica del crítico nuevo da
+**ok** a los dos. *El juicio a ciegas necesita el navegador, que está ocupado por
+el crítico fresco de la pieza 0.*
+
+**Pieza 3 · registro de herramientas** — lote 2 **cerrado**: biblioteca, tablero,
+bitácora, avisos, habilidades (8 → 17 de 25). Los 61 tests que fijan sus textos
+pasan sin tocarlos; el bloque sigue en 29 y el orden se conserva. Quedan 9: web ×6,
+shell_run, python_run, mcp_servidores. Las ramas muertas se borran cuando entren
+las 25.
 

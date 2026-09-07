@@ -1541,6 +1541,29 @@ async def tareas_resumen():
     return resumen()
 
 
+@app.get("/api/tareas/columnas")
+async def tareas_columnas(etiqueta: str = ""):
+    """El tablero repartido en sus cinco columnas, en orden.
+
+    Alfa, 2026-09-07, con una captura de su Jira: quiere las columnas con su
+    título, en español. Los nombres viven en core/tareas.py, no aquí: la
+    interfaz los pinta como vengan, así que añadir una columna es tocar un
+    solo sitio.
+    """
+    from core.tareas import por_columna
+    return por_columna(etiqueta)
+
+
+@app.post("/api/tareas/{tid}/mover")
+async def tareas_mover(tid: str, req: dict = Body(default={})):
+    """Mueve una tarea de columna. Es lo que hace el arrastre del tablero."""
+    from core.tareas import mover
+    r = mover(tid, str(req.get("estado", "")))
+    if not r["success"]:
+        raise HTTPException(status_code=400, detail=r["error"])
+    return r
+
+
 @app.get("/api/tareas/etiquetas")
 async def tareas_etiquetas():
     from core.tareas import etiquetas

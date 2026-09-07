@@ -84,27 +84,46 @@
     cab.textContent = 'Longitud de contexto';
     panel.appendChild(cab);
 
+    // DOS VERDADES A DOS CENTÍMETROS, y esto las separa. El crítico del
+    // 2026-09-07: el botón decía «32.768» (lo que llama.cpp sirve de verdad)
+    // y el selector marcaba «Media 8.192» como puesta (un valor por defecto
+    // que nadie había elegido). Ahora se distinguen tres cosas:
+    //   en vigor    lo que el motor está sirviendo AHORA (viene de la API)
+    //   elegida     lo que Alfa pidió, si pidió algo
+    //   pendiente   elegida ≠ en vigor: entra al reiniciar el motor
+    const enVigor = datos.en_vigor || null;
     Object.keys(NOMBRES).forEach(function (nivel) {
       const tok = datos.niveles?.[nivel];
       if (!tok) return;
+      const elegida = datos.nivel === nivel;
+      const vigente = enVigor != null && tok === enVigor;
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'ctx-opcion' + (datos.nivel === nivel ? ' puesta' : '');
+      b.className = 'ctx-opcion' + (elegida ? ' puesta' : '') + (vigente ? ' vigente' : '');
       b.setAttribute('role', 'menuitemradio');
-      b.setAttribute('aria-checked', datos.nivel === nivel ? 'true' : 'false');
+      b.setAttribute('aria-checked', elegida ? 'true' : 'false');
+      let etiqueta = '';
+      if (vigente && elegida) etiqueta = 'en vigor';
+      else if (vigente) etiqueta = 'en vigor';
+      else if (elegida) etiqueta = 'elegida · pendiente de reiniciar';
       b.innerHTML = '<b>' + NOMBRES[nivel][0] + '</b>'
         + '<span class="ctx-opcion__n">' + miles(tok) + '</span>'
-        + '<span class="ctx-opcion__q">' + NOMBRES[nivel][1] + '</span>';
+        + '<span class="ctx-opcion__q">' + NOMBRES[nivel][1]
+        + (etiqueta ? ' — <i>' + etiqueta + '</i>' : '') + '</span>';
       b.addEventListener('click', () => elegir(nivel));
       panel.appendChild(b);
     });
 
     const pie = document.createElement('div');
     pie.className = 'ctx-panel__pie';
-    // Medido, no supuesto: por eso se puede decir de dónde sale.
-    pie.textContent = (datos.motor === 'llamacpp'
-      ? 'llama.cpp fija la ventana al arrancar: el cambio entra al reiniciar el motor.'
-      : 'Ollama la acepta en cada petición: entra en el mensaje siguiente.');
+    // Una sola frase para el coste, y viene de la API: antes había una aquí y
+    // otra distinta en /api/contexto, y el crítico las leyó las dos.
+    pie.textContent = datos.cuesta
+      ? 'Cambiar de nivel: ' + datos.cuesta + '.'
+      : '';
+    if (enVigor != null && !Object.values(datos.niveles || {}).includes(enVigor)) {
+      pie.textContent += ' Ahora mismo se sirven ' + miles(enVigor) + ' tokens.';
+    }
     panel.appendChild(pie);
 
     caja.parentElement.appendChild(panel);

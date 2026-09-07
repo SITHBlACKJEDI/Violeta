@@ -41,8 +41,13 @@
         + '<td>' + barra(p.tok_s, maxTok, enCPU ? 'lab-lento' : 'lab-rapido') + '</td>'
         + '</tr>';
     }).join('');
+    // "ocupa" y no "VRAM": el numero sale de la columna SIZE de `ollama ps`,
+    // que es RAM+VRAM juntas. El critico del 2026-09-07 leyo "VRAM 19.0 GB"
+    // en una tarjeta de 8.188 MiB, y tenia razon en que eso es imposible.
+    // Lo que mide la tarjeta sola esta en la columna "donde corre".
     return '<table class="lab-tabla"><thead><tr>'
-      + '<th>ventana</th><th>VRAM</th><th>dónde corre</th><th>tok/s</th><th></th>'
+      + '<th>ventana</th><th title="RAM + VRAM que reporta el motor">ocupa</th>'
+      + '<th>dónde corre</th><th>tok/s</th><th></th>'
       + '</tr></thead><tbody>' + filas + '</tbody></table>';
   }
 
@@ -62,7 +67,7 @@
       + '<footer>'
       +   '<span>chat <b>' + miles(m.ventana_chat) + '</b></span>'
       +   '<span>agente <b>' + miles(m.ventana_agente) + '</b></span>'
-      +   '<span>nivel puesto <b>' + m.nivel + '</b></span>'
+      +   '<span>nivel elegido <b>' + (m.nivel || 'ninguno') + '</b></span>'
       + '</footer>'
       + '</article>';
   }

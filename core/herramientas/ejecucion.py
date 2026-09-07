@@ -60,11 +60,17 @@ class ShellRun(Herramienta):
         return msg or "(sin salida)"
 
     def resumen(self, resultado):
+        # CUANDO FALLA, SE ENSEÑA EL ERROR. Esta linea decia solo `stdout`, y
+        # el 2026-09-07 Alfa vio en su terminal `exit 129 · (sin salida)` para
+        # un comando que habia devuelto 1.250 bytes de stderr explicando
+        # exactamente que estaba mal. El error existia y se tiraba.
         r = _r(resultado)
         out = (r.get("stdout") or "").strip()
-        if len(out) > 200:
-            out = out[:200] + "…"
-        return f"exit {r.get('exit_code', '?')} · {out or '(sin salida)'}"
+        err = (r.get("stderr") or "").strip()
+        texto = out or err or "(sin salida)"
+        if len(texto) > 200:
+            texto = texto[:200] + "…"
+        return f"exit {r.get('exit_code', '?')} · {texto.replace(chr(10), ' ')}"
 
 
 class PythonRun(Herramienta):

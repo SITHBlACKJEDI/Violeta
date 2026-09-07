@@ -111,8 +111,12 @@ class TestNuncaLos4096DeOllama(BaseNiveles):
 
 class TestElNivelSeGuardaYMANDA(BaseNiveles):
 
-    def test_por_defecto_es_media(self):
-        self.assertEqual(ficha.nivel_elegido("m"), "media")
+    def test_sin_elegir_no_hay_nivel(self):
+        """Devolvía 'media' por defecto, y el selector lo pintaba como si
+        alguien lo hubiera elegido mientras el botón decía otro número. Lo que
+        no se eligió no está elegido: es None, y lo que está en vigor lo dice
+        la API aparte."""
+        self.assertIsNone(ficha.nivel_elegido("m"))
 
     def test_se_guarda_y_se_lee(self):
         ficha.guardar("m", {"curva": CURVA, "ventana_chat": 6144})

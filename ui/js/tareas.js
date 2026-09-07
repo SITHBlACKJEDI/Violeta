@@ -56,6 +56,17 @@ async function tabCargar() {
         if (tabSolo) params.set('solo', tabSolo);
         if (tabEtiqueta) params.set('etiqueta', tabEtiqueta);
     }
+    // EL TABLERO ES SIEMPRE EL TABLERO. La primera version alternaba entre
+    // tablero y lista segun el filtro, y el filtro por defecto es
+    // "pendientes": el tablero no se veia nunca. Peor que el fallo era la
+    // idea: cambiar de forma al tocar un filtro obliga a reaprender donde
+    // esta todo. Los chips filtran COLUMNAS --"Pendientes" esconde la de
+    // hechas-- y solo la busqueda, que es puntual, cae a lista.
+    if (!(tabQ && tabQ.value.trim())) {
+        if (tabLista) tabLista.classList.add('tab-kanban');
+        return tabCargarColumnas();
+    }
+    if (tabLista) tabLista.classList.remove('tab-kanban');
     const r = await tabApi('/api/tareas?' + params);
     tabPintar(r.tareas || []);
     tabContador();
@@ -102,6 +113,110 @@ function tabPintar(tareas) {
     }
     tabLista.innerHTML = '';
     tareas.forEach(function (t) { tabLista.appendChild(tabTarjeta(t)); });
+}
+
+/* ==========================================================================
+   EL TABLERO EN COLUMNAS
+
+   Alfa, 2026-09-07, con una captura de su Jira: «me parece importante poner
+   el título de la columna BACKLOG, To Do, In Progress, In Review y Done», y
+   «ponlo en español».
+
+   Los nombres de las columnas NO están aquí: vienen de /api/tareas/columnas,
+   que los lee de core/tareas.py. Añadir una columna es tocar un solo sitio, y
+   la interfaz pinta las que le manden.
+
+   Se mueve arrastrando, con la API de arrastre del propio navegador: cero
+   librerías, funciona con el ratón y no rompe nada si el navegador no la
+   soporta —quedan los botones de la tarjeta—.
+   ========================================================================== */
+
+let tabColumnas = [];
+
+async function tabCargarColumnas() {
+    const params = new URLSearchParams();
+    if (tabEtiqueta) params.set('etiqueta', tabEtiqueta);
+    const r = await tabApi('/api/tareas/columnas?' + params);
+    tabColumnas = r.columnas || [];
+    tabPintarColumnas();
+    tabContador();
+    return r;
+}
+
+function tabPintarColumnas() {
+    if (!tabLista) return;
+    tabLista.innerHTML = '';
+    tabLista.classList.add('tab-kanban');
+
+    // El chip decide QUE COLUMNAS se ven, no que forma tiene el tablero.
+    const visibles = tabColumnas.filter(function (col) {
+        if (tabSolo === 'pendientes') return col.id !== 'hecha';
+        if (tabSolo === 'hechas') return col.id === 'hecha';
+        return true;
+    });
+
+    visibles.forEach(function (col) {
+        const c = document.createElement('section');
+        c.className = 'kb-col kb-' + col.id;
+        c.dataset.estado = col.id;
+
+        const cab = document.createElement('header');
+        cab.className = 'kb-cab';
+        cab.innerHTML = '<span class="kb-nombre">' + escT(col.nombre) + '</span>'
+            + '<span class="kb-n">' + col.total + '</span>';
+        c.appendChild(cab);
+
+        const cuerpo = document.createElement('div');
+        cuerpo.className = 'kb-cuerpo';
+        if (!col.tareas.length) {
+            const v = document.createElement('div');
+            v.className = 'kb-vacia';
+            v.textContent = 'Arrastra algo aquí';
+            cuerpo.appendChild(v);
+        }
+        col.tareas.forEach(function (t) {
+            const tarjeta = tabTarjeta(t);
+            tarjeta.draggable = true;
+            tarjeta.dataset.id = t.id;
+            tarjeta.addEventListener('dragstart', function (e) {
+                e.dataTransfer.setData('text/plain', t.id);
+                e.dataTransfer.effectAllowed = 'move';
+                tarjeta.classList.add('arrastrando');
+            });
+            tarjeta.addEventListener('dragend', function () {
+                tarjeta.classList.remove('arrastrando');
+            });
+            cuerpo.appendChild(tarjeta);
+        });
+        c.appendChild(cuerpo);
+
+        // Soltar aquí = mover a esta columna.
+        c.addEventListener('dragover', function (e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            c.classList.add('kb-encima');
+        });
+        c.addEventListener('dragleave', function () { c.classList.remove('kb-encima'); });
+        c.addEventListener('drop', async function (e) {
+            e.preventDefault();
+            c.classList.remove('kb-encima');
+            const id = e.dataTransfer.getData('text/plain');
+            if (id) await tabMover(id, col.id);
+        });
+
+        tabLista.appendChild(c);
+    });
+}
+
+async function tabMover(id, estado) {
+    try {
+        await tabApi('/api/tareas/' + id + '/mover', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ estado: estado }),
+        });
+    } catch (e) { /* si falla, el repintado de abajo deja ver la verdad */ }
+    tabCargarColumnas();
 }
 
 function tabTarjeta(t) {

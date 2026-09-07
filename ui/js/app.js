@@ -2493,10 +2493,36 @@ async function chatStream(cuerpo) {
         return alto > 200 ? alto : window.innerHeight - 60;
     };
 
+    // LO QUE NO ES TERMINAL SE MIDE, NO SE SUPONE.
+    //
+    // "Pantalla completa" restaba 140px fijos y las partes fijas del centro
+    // --cabecera, barra de escribir, separador y el minimo de la zona de
+    // mensajes-- suman 174 o mas segun el tema. El critico del 2026-09-07 lo
+    // midio: panel de 810px correcto, borde inferior en y=1024 en un viewport
+    // de 950. El prompt del terminal quedaba 74px fuera de la pantalla,
+    // invisible e inaccesible. Un numero a mano que depende del CSS envejece
+    // con el primer cambio de CSS; medirlo no.
+    const reservado = () => {
+        let total = 0;
+        for (const el of centro.children) {
+            if (el === panel || el === sep) continue;
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none') continue;
+            // La zona de mensajes se encoge hasta su minimo: se reserva ese.
+            if (el.id === 'chat-messages' || el.classList.contains('chat-messages')) {
+                total += Math.max(40, parseFloat(cs.minHeight) || 0);
+                continue;
+            }
+            total += el.getBoundingClientRect().height;
+        }
+        total += sep.getBoundingClientRect().height || 6;
+        return Math.max(140, Math.round(total));
+    };
+
     function poner(px, recordar = true) {
         // Al chat siempre le quedan 140px: un terminal a pantalla completa que
         // tapa la conversacion entera no deja ver de que se estaba hablando.
-        const alto = Math.max(MINIMO, Math.min(disponible() - 140, px));
+        const alto = Math.max(MINIMO, Math.min(disponible() - reservado(), px));
         panel.style.height = alto + 'px';
         if (recordar) guardar(alto);
         marcar(alto);
@@ -2506,7 +2532,7 @@ async function chatStream(cuerpo) {
         const h = disponible();
         const cerca = (a, b) => Math.abs(a - b) < 40;
         const medidas = {
-            'cli-tercio': h / 3, 'cli-mitad': h / 2, 'cli-todo': h - 140,
+            'cli-tercio': h / 3, 'cli-mitad': h / 2, 'cli-todo': h - reservado(),
         };
         for (const [id, valor] of Object.entries(medidas)) {
             document.getElementById(id)?.classList.toggle('activa', cerca(alto, valor));
@@ -2544,7 +2570,7 @@ async function chatStream(cuerpo) {
 
     document.getElementById('cli-tercio')?.addEventListener('click', () => poner(disponible() / 3));
     document.getElementById('cli-mitad')?.addEventListener('click', () => poner(disponible() / 2));
-    document.getElementById('cli-todo')?.addEventListener('click', () => poner(disponible() - 140));
+    document.getElementById('cli-todo')?.addEventListener('click', () => poner(disponible() - reservado()));
 
     // Lo que dejo puesto la ultima vez.
     try {
