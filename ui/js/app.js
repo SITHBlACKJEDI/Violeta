@@ -395,6 +395,9 @@ function addMessage(role, content, animate = true) {
     // Un mensaje suyo con asteriscos es un mensaje con asteriscos, no negrita.
     if (role === 'assistant' && typeof MD !== 'undefined') {
         contentDiv.innerHTML = MD.render(content);
+        // Los botones de copiar. Se le pasa el markdown ORIGINAL: copiar lo
+        // que se ve pierde las barras de las tablas. Ver ui/js/copiar.js.
+        if (window.Copiar) Copiar.marcar(contentDiv, content);
     } else {
         contentDiv.textContent = content;
     }
@@ -2349,6 +2352,7 @@ function cerrarBurbuja(extra, limpio) {
     // renderiza aqui y no antes por eso.
     if (typeof MD !== 'undefined') {
         burbujaViva.innerHTML = MD.render(completo);
+        if (window.Copiar) Copiar.marcar(burbujaViva, completo);
     } else {
         burbujaViva.textContent = completo;
     }

@@ -3355,3 +3355,64 @@ body::after {
 
 .cli-panel { flex: 0 0 auto; }
 .chat-messages { min-height: 0; }
+
+
+/* ---------------------------------------------------------------------------
+   BOTONES DE COPIAR (ui/js/copiar.js)
+
+   Aparecen al pasar por encima y no antes: un boton fijo en cada bloque de
+   cada respuesta es ruido en una conversacion larga. Al pulsarlos dicen
+   "copiado", porque un boton que no confirma obliga a ir a comprobarlo.
+--------------------------------------------------------------------------- */
+
+.copiar-btn {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 7px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1;
+    letter-spacing: .04em;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .15s ease, color .15s ease, border-color .15s ease;
+    z-index: 3;
+}
+.copiar-btn svg { width: 12px; height: 12px; flex: 0 0 auto; }
+.copiar-btn:hover { color: var(--accent-secondary); border-color: var(--accent-secondary); }
+.copiar-btn:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--accent-secondary);
+    outline-offset: 1px;
+}
+.copiar-btn.copiado { color: #01ff70; border-color: #01ff70; opacity: 1; }
+.copiar-btn.fallo { color: #ff2a6d; border-color: #ff2a6d; opacity: 1; }
+
+/* El de la respuesta entera: arriba a la derecha de la burbuja. */
+.copiar-btn--todo { top: 6px; right: 6px; }
+/* Los de cada bloque, un poco mas abajo para no pisar al de arriba. */
+.copiar-btn--bloque { top: 6px; right: 6px; }
+
+/* El contenedor tiene que poder colocarlos. `position: relative` sin esto
+   los mandaria a la esquina de la pagina. */
+.message-content { position: relative; }
+.message-content pre,
+.message-content .md-tabla { position: relative; }
+
+/* Se revelan al pasar por encima del bloque, no del mensaje entero: asi
+   quedan claros cual copia que. */
+.message-content:hover > .copiar-btn--todo,
+.message-content pre:hover .copiar-btn,
+.message-content .md-tabla:hover .copiar-btn { opacity: .85; }
+.copiar-btn:hover { opacity: 1; }
+
+/* En pantallas de dedo no hay "pasar por encima": se quedan visibles. */
+@media (hover: none) {
+    .copiar-btn { opacity: .7; }
+}
