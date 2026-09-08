@@ -1,12 +1,12 @@
 """Bloque de capacidades autoGENERADO para Violeta.
 
-Lee AGENT_TOOLS y ALLOWED_ROOTS en runtime para generar el texto
+Lee AGENT_TOOLS y las carpetas del usuario en runtime para generar el texto
 que le dice a Violeta QUÉ PUEDE HACER. Un solo sitio, sin hardcodeo.
 """
 from __future__ import annotations
 
 from .agent_mode import herramientas_todas
-from .filesystem import ALLOWED_ROOTS
+from .filesystem import raices
 
 
 def build_capabilities_block(cwd: str = "C:/AI/ESCARLATIA") -> str:
@@ -23,7 +23,7 @@ def build_capabilities_block(cwd: str = "C:/AI/ESCARLATIA") -> str:
     todas = herramientas_todas()
     con_permiso = [t["name"] for t in todas if t["requires_confirm"]]
     libres = [t["name"] for t in todas if not t["requires_confirm"]]
-    raices = ", ".join(str(r) for r in ALLOWED_ROOTS)
+    raices_txt = ", ".join(str(r) for r in raices())
 
     return "\n".join([
         "TUS CAPACIDADES (esto es la verdad sobre ti, sale de tu propio código):",
@@ -31,7 +31,7 @@ def build_capabilities_block(cwd: str = "C:/AI/ESCARLATIA") -> str:
         f"  Sin pedir permiso: {', '.join(libres)}",
         f"  Pidiendo permiso a Alfa: {', '.join(con_permiso)}",
         "",
-        f"  Trabajas dentro de: {raices}",
+        f"  Trabajas dentro de: {raices_txt}",
         f"  Estás ahora en: {cwd}",
         "",
         "  Tienes memoria persistente entre sesiones: recuerdas a Alfa, vuestros",

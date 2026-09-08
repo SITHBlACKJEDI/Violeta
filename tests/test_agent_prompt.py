@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from core.agent_prompt import build_capabilities_block, build_session_index
 from core.agent_mode import AGENT_TOOLS
-from core.filesystem import ALLOWED_ROOTS
+from core.filesystem import raices
 
 
 class TestCapabilitiesBlock(unittest.TestCase):
@@ -20,7 +20,7 @@ class TestCapabilitiesBlock(unittest.TestCase):
     def test_contains_sandbox_roots(self):
         """Block must contain all 3 sandbox roots."""
         block = build_capabilities_block()
-        for root in ALLOWED_ROOTS:
+        for root in raices():
             self.assertIn(str(root), block,
                 f"Root '{root}' not found in capabilities block")
     

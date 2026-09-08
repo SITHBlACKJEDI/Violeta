@@ -25,6 +25,47 @@ def _r(resultado: dict) -> dict:
     return resultado.get("result", resultado) if isinstance(resultado, dict) else {}
 
 
+def _dejar_rastro(que: str, texto: str, cwd: str) -> list:
+    """Anota en la bitacora que se ejecuto un proceso real, y si sale del sandbox.
+
+    ESTA ES LA OTRA MITAD DE LA OPCION C, la que Alfa eligio el 7 de septiembre
+    de 2026. La primera mitad es que las carpetas sean suyas y editables; esta
+    es que nada pase sin dejar huella.
+
+    Se anota SIEMPRE, no solo cuando parece que sale. Y el motivo importa: un
+    interprete de Python de proposito general no se puede vigilar leyendo el
+    codigo —`os.environ['SystemRoot']` no contiene ninguna ruta que encontrar—
+    asi que un registro que solo apunte lo que detecta seria un registro con
+    agujeros del tamano exacto de lo que hay que vigilar. Registrar todo es
+    aburrido y es completo.
+
+    `rutas_fuera` es un extra HEURISTICO encima: pilla el caso normal, que es
+    que el modelo escriba la ruta tal cual, y sirve para que Alfa lo vea en el
+    Banco con su color en vez de enterarse leyendo la bitacora. No es una
+    garantia y no se presenta como tal.
+
+    Nunca lanza: una bitacora rota no puede tumbar aquello que registraba.
+    """
+    fuera = []
+    try:
+        from ..carpetas import rutas_fuera
+        fuera = rutas_fuera(texto)
+    except Exception:
+        pass
+    try:
+        from ..bitacora import anotar
+        corto = (texto or "").strip().replace("\n", " ")[:200]
+        if fuera:
+            anotar(f"{que} fuera de tus carpetas",
+                   causa=f"{corto} | fuera: {', '.join(fuera[:4])}",
+                   donde="sandbox")
+        else:
+            anotar(f"{que} (proceso real)", causa=corto, donde="ejecucion")
+    except Exception:
+        pass
+    return fuera
+
+
 class ShellRun(Herramienta):
     nombre = "shell_run"
     descripcion = (f"Ejecuta un comando de shell. Whitelist: {sorted(ALLOWED_COMMANDS)}. "
@@ -41,7 +82,11 @@ class ShellRun(Herramienta):
         shell_cwd = args.get("cwd", cwd)
         if not is_path_allowed(shell_cwd):
             return {"success": False, "error": f"cwd fuera del sandbox: {shell_cwd}"}
-        return run_command(cmd, shell_cwd, int(args.get("timeout", 30)), confirm=True)
+        fuera = _dejar_rastro("Comando de shell", f"{cmd} @ {shell_cwd}", cwd)
+        r = run_command(cmd, shell_cwd, int(args.get("timeout", 30)), confirm=True)
+        if fuera and isinstance(r, dict):
+            r["fuera_del_sandbox"] = fuera
+        return r
 
     def para_humano(self, args):
         return f"💻 Shell: {args.get('command', '?')}"
@@ -70,7 +115,10 @@ class ShellRun(Herramienta):
         texto = out or err or "(sin salida)"
         if len(texto) > 200:
             texto = texto[:200] + "…"
-        return f"exit {r.get('exit_code', '?')} · {texto.replace(chr(10), ' ')}"
+        fuera = r.get("fuera_del_sandbox")
+        prefijo = f"⚠ fuera de tus carpetas: {fuera[0]} · " if fuera else ""
+        return (prefijo + f"exit {r.get('exit_code', '?')} · "
+                + texto.replace(chr(10), " "))
 
 
 class PythonRun(Herramienta):
@@ -91,8 +139,12 @@ class PythonRun(Herramienta):
 
     def ejecutar(self, args, cwd):
         from ..codigo import ejecutar
-        return ejecutar(args.get("codigo") or args.get("code") or "",
-                        cwd=cwd, limite=int(args.get("limite", 30)))
+        codigo = args.get("codigo") or args.get("code") or ""
+        fuera = _dejar_rastro("Codigo Python", codigo, cwd)
+        r = ejecutar(codigo, cwd=cwd, limite=int(args.get("limite", 30)))
+        if fuera and isinstance(r, dict):
+            r["fuera_del_sandbox"] = fuera
+        return r
 
     def para_humano(self, args):
         primera = (args.get("codigo") or args.get("code") or "").strip().split("\n")[0]
@@ -111,10 +163,14 @@ class PythonRun(Herramienta):
 
     def resumen(self, resultado):
         r = _r(resultado)
+        # Si salio de las carpetas de Alfa, eso va PRIMERO. Es lo unico del
+        # resumen que puede hacerle cambiar de opinion sobre lo que aprobo.
+        fuera = r.get("fuera_del_sandbox")
+        prefijo = f"⚠ fuera de tus carpetas: {fuera[0]} · " if fuera else ""
         if r.get("valor") is not None:
-            return f"= {str(r['valor'])[:100]}"
+            return prefijo + f"= {str(r['valor'])[:100]}"
         salida = (r.get("salida") or "").replace("\n", " ")
-        return salida[:100] if salida else "sin salida"
+        return prefijo + (salida[:100] if salida else "sin salida")
 
 
 class McpServidores(Herramienta):

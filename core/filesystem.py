@@ -27,11 +27,57 @@ def _guardar_version(path_str: str, accion: str) -> None:
 
 
 # Raíces permitidas (case-insensitive en Windows)
-ALLOWED_ROOTS = [
-    Path("C:/AI"),
-    Path("C:/DISCOPLUTON"),
-    Path("C:/Users/USUARIO/Documents"),
-]
+# LAS CARPETAS YA NO VIVEN AQUI.
+#
+# Estaban escritas a mano —C:/AI, C:/DISCOPLUTON, C:/Users/USUARIO/Documents—
+# y son carpetas de Oscar. El 7 de septiembre de 2026 Marc entro al
+# repositorio, clono Violeta y la arranco en su maquina: ahi ese sandbox
+# apuntaba a un disco que no tiene.
+#
+# Ahora salen de `core/carpetas.py`, que las lee de `data/carpetas.json` —que
+# no se versiona, regla 8— y cuando no hay archivo las CALCULA para el usuario
+# que este delante. Cada uno tiene las suyas y nadie hereda las de nadie.
+#
+# Los cinco sitios que las leian —`core/agent_prompt.py` para contarle al
+# modelo donde puede moverse, `server.py`, `core/carpetas.py` y dos pruebas—
+# llaman ahora a `raices()`, que devuelve la lista del usuario cacheada para no
+# leer el JSON en cada comprobacion de ruta.
+
+_RAICES_CACHE: list | None = None
+
+
+def raices() -> list:
+    """Las carpetas permitidas ahora mismo. Cacheadas hasta que alguien las cambie."""
+    global _RAICES_CACHE
+    if _RAICES_CACHE is None:
+        try:
+            from .carpetas import leer
+            _RAICES_CACHE = leer()
+        except Exception:
+            # Si el modulo de carpetas falla, Violeta tiene que poder al menos
+            # leerse a si misma: sin esto, un JSON corrupto la deja ciega.
+            _RAICES_CACHE = [Path(__file__).parent.parent.resolve()]
+    return _RAICES_CACHE
+
+
+def olvidar_raices() -> None:
+    """La lista cambio. La llama `carpetas.guardar()`."""
+    global _RAICES_CACHE
+    _RAICES_CACHE = None
+
+
+# NO HAY `ALLOWED_ROOTS`, Y ES A PROPOSITO.
+#
+# Lo intente primero: una subclase de `list` que se releia al usarse, para no
+# tocar los cinco sitios que hacian `from .filesystem import ALLOWED_ROOTS`.
+# Se llamaba a si misma —`_refrescar()` hacia `list(self)`, que entra por
+# `__iter__`, que llama a `_refrescar()`— y reventó con una recursion infinita
+# a la primera prueba.
+#
+# La leccion no es que faltara un guardia. Es que una constante que cambia no
+# es una constante, y disfrazarla de constante para no tocar cinco lineas
+# cuesta mas que tocarlas. Se llama `raices()`, se ve que es una llamada, y
+# quien la lee sabe que el valor puede ser otro la proxima vez.
 
 # Tamaño máximo de archivo para lectura (1 MB)
 MAX_READ_BYTES = 1_000_000
@@ -58,7 +104,9 @@ def is_path_allowed(path_str: str) -> bool:
     except Exception:
         return False
     p_str = str(p).lower()
-    for root in ALLOWED_ROOTS:
+    # `raices()` y no `ALLOWED_ROOTS`: esta funcion se llama en cada operacion
+    # de archivo, asi que va directa a la lista cacheada.
+    for root in raices():
         root_str = str(root.resolve()).lower()
         if p_str == root_str or p_str.startswith(root_str + "/") or p_str.startswith(root_str + "\\"):
             return True

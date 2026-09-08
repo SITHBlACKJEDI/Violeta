@@ -1379,13 +1379,91 @@ async def fs_abrir(req: FsAbrirRequest):
         return {"success": False, "error": str(e)}
 
 
+# ---- LAS CARPETAS DE VIOLETA -------------------------------------------
+# Opcion C del sandbox, elegida por Alfa el 7 de septiembre de 2026: no
+# prohibir, hacer visible, y que la lista sea del usuario y no del codigo.
+
+class CarpetasRequest(BaseModel):
+    carpetas: Optional[list] = None      # la lista entera
+    anadir: Optional[str] = None         # o una sola, para añadir
+    quitar: Optional[str] = None         # o una sola, para quitar
+    restablecer: Optional[bool] = False  # o volver a lo calculado
+
+
+@app.get("/api/carpetas")
+def carpetas_ver():
+    """Las carpetas que Violeta puede tocar, con lo que hay que decir de cada una.
+
+    `riesgo` y `motivo` vienen POR CARPETA porque la opcion C avisa en vez de
+    vetar, y un aviso sin motivo no enseña nada: «esto es peligroso» no sirve,
+    «esto deja el disco entero dentro» si.
+    """
+    from core.carpetas import evalua_candidata, leer, predeterminadas
+    lista = [str(x) for x in leer()]
+    calc = [str(x) for x in predeterminadas()]
+    return {
+        "carpetas": [
+            {"ruta": r, **{k: v for k, v in evalua_candidata(r).items()
+                           if k in ("riesgo", "motivo")}}
+            for r in lista
+        ],
+        # Para que la interfaz pueda decir «estas son las de fabrica» y ofrecer
+        # el camino de vuelta sin inventarselas.
+        "calculadas": calc,
+        "por_defecto": [r.lower() for r in lista] == [r.lower() for r in calc],
+        "explicacion": (
+            "Violeta lee y escribe dentro de estas carpetas. Las herramientas "
+            "de archivos se niegan fuera; `python_run` y `shell_run` pueden "
+            "salir porque abren un proceso real, y cuando lo hacen queda "
+            "anotado en la bitacora."),
+    }
+
+
+@app.post("/api/carpetas")
+def carpetas_cambiar(req: CarpetasRequest):
+    """Cambia la lista: entera, una mas, una menos, o vuelta a lo calculado."""
+    from core.carpetas import anadir, guardar, quitar, restablecer
+    if req.restablecer:
+        r = restablecer()
+    elif req.anadir:
+        r = anadir(req.anadir)
+    elif req.quitar:
+        r = quitar(req.quitar)
+    elif req.carpetas is not None:
+        r = guardar(req.carpetas)
+    else:
+        raise HTTPException(status_code=400,
+                            detail="Hace falta `carpetas`, `anadir`, `quitar` "
+                                   "o `restablecer`.")
+    if not r.get("success"):
+        raise HTTPException(status_code=400, detail=r["error"])
+
+    # QUEDA ESCRITO. Cambiar donde puede escribir un agente no es un ajuste de
+    # aspecto: es lo que decide que puede romper. La regla 6 dice deja rastro.
+    try:
+        from core.bitacora import anotar
+        anotar("Cambiaron las carpetas de Violeta",
+               causa=", ".join(r.get("carpetas", [])), donde="carpetas")
+    except Exception:
+        pass
+
+    # La ficha de autoconocimiento nombra las carpetas: si no se tira, Violeta
+    # sigue contandole al modelo las de antes.
+    try:
+        from core.autoconocimiento import refrescar as _refrescar_ficha
+        _refrescar_ficha()
+    except Exception:
+        pass
+    return r
+
+
 @app.get("/api/fs/sandbox")
 async def fs_sandbox():
     """Informa de las raíces permitidas y comandos disponibles."""
-    from core.filesystem import ALLOWED_ROOTS
+    from core.filesystem import raices
     from core.shell import ALLOWED_COMMANDS, FORBIDDEN_COMMANDS
     return {
-        "allowed_roots": [str(r) for r in ALLOWED_ROOTS],
+        "allowed_roots": [str(r) for r in raices()],
         "allowed_commands": sorted(ALLOWED_COMMANDS),
         "forbidden_commands": sorted(FORBIDDEN_COMMANDS),
     }

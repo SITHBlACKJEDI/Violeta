@@ -578,7 +578,18 @@
                 <h3>CONFIGURACION DE VIOLETA</h3>
                 <button class="btn-close" id="btn-close-settings">&times;</button>
             </div>
-            <div class="modal-body">
+            <!-- PESTAÑAS. Alfa, 7 de septiembre: «empieza a organizar bien
+                 ese boton de opciones». Estaba todo en una columna: siete
+                 campos de personalidad seguidos, y ningun sitio donde meter
+                 nada que no fuera personalidad. Ahora la personalidad es UNA
+                 pestaña de varias, y las carpetas tienen su casa. -->
+            <div class="cfg-tabs" role="tablist">
+                <button class="cfg-tab activa" data-cfg="identidad" role="tab"
+                        aria-selected="true">Identidad</button>
+                <button class="cfg-tab" data-cfg="carpetas" role="tab"
+                        aria-selected="false">Carpetas</button>
+            </div>
+            <div class="modal-body" id="cfg-hoja-identidad" data-hoja="identidad">
                 <div class="config-group">
                     <label>Nombre</label>
                     <input type="text" id="cfg-name" class="config-input" value="Violeta">
@@ -614,6 +625,31 @@
                 </div>
 
                 <button class="btn-save-config" id="btn-save-config">GUARDAR CONFIGURACION</button>
+            </div>
+
+            <!-- LAS CARPETAS DE VIOLETA. Opcion C del sandbox: no prohibe,
+                 hace visible. La lista es del usuario, no del codigo, asi que
+                 cuando Marc clone el repositorio vera las suyas. -->
+            <div class="modal-body" id="cfg-hoja-carpetas" data-hoja="carpetas" hidden>
+                <p class="cfg-intro" id="cfg-carpetas-intro"></p>
+                <div class="cfg-carpetas" id="cfg-carpetas-lista"></div>
+                <div class="cfg-anadir">
+                    <input type="text" id="cfg-carpeta-nueva" class="config-input"
+                           placeholder="C:\ruta\de\la\carpeta" spellcheck="false">
+                    <button class="cfg-btn-anadir" id="cfg-btn-anadir">Añadir</button>
+                </div>
+                <p class="cfg-nota" id="cfg-carpeta-aviso" hidden></p>
+                <div class="cfg-pie">
+                    <button class="cfg-btn-suave" id="cfg-btn-restablecer">
+                        ↺ Volver a las calculadas para mi usuario
+                    </button>
+                </div>
+                <p class="cfg-nota">
+                    Tambien puedes pedirselo a Violeta en modo agente:
+                    <code>«cambia tus carpetas permitidas»</code>. Te ensenara la
+                    lista, te preguntara cuales quieres y te pedira confirmacion
+                    antes de tocar nada.
+                </p>
             </div>
         </div>
     </div>
@@ -902,6 +938,7 @@
     <script src="/js/promptiador.js?v=__VERSION__"></script>
     <script src="/js/avisos.js?v=__VERSION__"></script>
     <script src="/js/archivos.js?v=__VERSION__"></script>
+    <script src="/js/carpetas.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
     <script src="/js/tareas.js?v=__VERSION__"></script>
     <script src="/js/vistas.js?v=__VERSION__"></script>
