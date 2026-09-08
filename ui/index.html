@@ -166,23 +166,44 @@
                      arriba en vez de tener que leerlos por una rendija. -->
                 <div class="tirador-prompt" id="tirador-prompt"
                      title="Tira para agrandar la caja"></div>
+                <!-- EL ORDEN ES EL DE ALFA, 7 de septiembre, con captura:
+                     «dejar enviar al lado derecho inmediatamente luego de la
+                     barra del prompt y el terminal al lado derecho... y el
+                     boton adjuntar ponlo al lado izquierdo de la barra».
+
+                     Lo que se lee de izquierda a derecha es lo que se hace en
+                     ese orden: se mete algo, se escribe, se manda. El terminal
+                     va al final porque no es parte de mandar un mensaje: es
+                     cambiar de sitio.
+
+                     Los tres miden lo mismo (42px) y comparten forma. Antes
+                     median 31, 44 y 38, con tres pesos visuales distintos, y
+                     eso es lo que Alfa veia como «desorden»: no era el orden,
+                     eran tres botones que no parecian de la misma aplicacion. -->
                 <div class="input-wrapper">
-                    <textarea id="user-input" class="user-input" placeholder="Escribe tu mensaje... (o usa /help para comandos de terminal)" rows="1"></textarea>
-                    <button id="btn-adjuntar" class="btn-adjuntar" title="Adjuntar un archivo">
+                    <button id="btn-adjuntar" class="btn-barra btn-adjuntar" title="Adjuntar un archivo">
                         <!-- No es el clip de siempre: es una carpeta abriendose.
                              Alfa pidio que se distinguiera de todas las demas. -->
-                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h7A1.5 1.5 0 0 1 19 10v1"/>
                             <path d="M3.4 11h17.2a1 1 0 0 1 .96 1.28l-1.9 6.5A1.5 1.5 0 0 1 18.22 20H5.1a1.5 1.5 0 0 1-1.44-1.08l-1.9-6.5A1 1 0 0 1 2.72 11z"/>
                         </svg>
                         <input type="file" id="adjuntar-input" multiple hidden
                                accept=".txt,.md,.json,.csv,.py,.js,.html,.css,.log,.yml,.yaml,.xml,.png,.jpg,.jpeg,.webp,.gif,.pdf">
                     </button>
-                    <button id="send-btn" class="send-btn" title="Enviar">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2L15 22L11 13M22 2L2 9L11 13"/></svg>
+                    <textarea id="user-input" class="user-input" placeholder="Escribe tu mensaje... (o usa /help para comandos de terminal)" rows="1"></textarea>
+                    <button id="send-btn" class="btn-barra send-btn" title="Enviar  ·  Enter">
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2L15 22L11 13M22 2L2 9L11 13"/></svg>
                     </button>
-                    <button id="btn-toggle-cli" class="btn-toggle-cli" title="Abrir terminal CLI">
-                        <span>&gt;_</span>
+                    <button id="btn-toggle-cli" class="btn-barra btn-toggle-cli" title="Abrir el terminal">
+                        <!-- El «>_» era texto en una tipografia que la
+                             aplicacion no carga (Share Tech Mono), asi que caia
+                             a la monospace del sistema y no pegaba con nada.
+                             Dibujado, mide siempre lo mismo. -->
+                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 8l3.5 4L6 16"/>
+                            <path d="M13 16h5"/>
+                        </svg>
                     </button>
                 </div>
 

@@ -1452,12 +1452,22 @@ async function selectProject() {
 }
 
 // === UI HELPERS ===
+// EL BOTON DEL TERMINAL ES UN INTERRUPTOR Y AHORA LO DICE. Se quedaba igual
+// con el panel abierto que cerrado, asi que la unica forma de saber en que
+// posicion estaba era mirar si habia panel debajo. `aria-pressed` lo cuenta a
+// los lectores de pantalla y le da al CSS el gancho para dejarlo encendido.
+function marcarCli(abierto) {
+    btnToggleCli?.setAttribute('aria-pressed', String(!!abierto));
+}
+
 function openCli() {
     cliPanel.classList.add('open');
+    marcarCli(true);
     setTimeout(() => cliInput.focus(), 50);
 }
 function closeCli() {
     cliPanel.classList.remove('open');
+    marcarCli(false);
     userInput.focus();
 }
 function toggleCli() {
@@ -1915,6 +1925,7 @@ async function runAgentInstruction(instruction) {
 
 // === WIRE UP ===
 btnToggleCli?.addEventListener('click', toggleCli);
+btnToggleCli?.setAttribute('aria-pressed', 'false');
 btnCliClose?.addEventListener('click', closeCli);
 btnCliClear?.addEventListener('click', () => { cliOutput.innerHTML = ''; });
 btnSelectProject?.addEventListener('click', async () => {

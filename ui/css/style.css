@@ -4138,3 +4138,137 @@ body::after {
     line-height: 1.5;
     color: var(--text-dim);
 }
+
+/* ---------------------------------------------------------------------------
+   LOS TRES BOTONES DE LA BARRA DEL PROMPT
+
+   Alfa, 2026-09-07, con captura y flechas: adjuntar a la izquierda de la
+   barra, enviar justo a su derecha, terminal al final «pero mejorar el boton,
+   ponerlo mas elegante, mas de acuerdo al estilo de la aplicacion».
+
+   LO QUE SE VEIA COMO DESORDEN NO ERA EL ORDEN. Eran tres botones que no
+   parecian de la misma aplicacion:
+
+     adjuntar   31px de alto, sin marco, gris apagado
+     enviar     44px, degradado rosa, radio 8
+     terminal   38px, marco, radio 4, y una tipografia --'Share Tech Mono'--
+                que la aplicacion NO carga, asi que caia a la monospace del
+                sistema y cambiaba de forma segun la maquina
+
+   Ahora comparten caja, radio y alineacion, y solo se distinguen en lo que
+   importa: enviar es la accion principal y va en color; los otros dos son
+   discretos hasta que se pasa por encima.
+--------------------------------------------------------------------------- */
+
+.input-wrapper {
+    /* `flex-end` alineaba los botones con la base del textarea, y el textarea
+       CRECE al escribir: los botones se despegaban hacia abajo. Con `stretch`
+       no, porque los botones tienen alto fijo; `flex-end` con alto fijo es lo
+       que se quiere, pero medido desde la misma linea base. */
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.btn-barra {
+    flex: 0 0 auto;
+    /* 46px, que es lo que mide el textarea vacio: 12+12 de relleno, 21 de
+       linea y 2 de borde. Con 42 los botones quedaban un poco hundidos
+       respecto a la barra; iguales, la fila se lee como una sola pieza. */
+    width: 46px;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    cursor: pointer;
+    padding: 0;
+    transition: color .16s ease, background .16s ease,
+                border-color .16s ease, box-shadow .16s ease, transform .12s ease;
+}
+.btn-barra:active { transform: scale(.95); }
+.btn-barra:focus-visible {
+    outline: 2px solid var(--accent-secondary);
+    outline-offset: 2px;
+}
+
+/* Los dos discretos: marco tenue, y se encienden al acercarse. Cada uno con
+   su color, que es como se distinguen sin necesidad de rotulo. */
+.btn-barra.btn-adjuntar,
+.btn-barra.btn-toggle-cli {
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    /* Anula el `font-family` y el `margin-left` que traia el terminal de su
+       regla vieja, mas abajo en la hoja. */
+    font-family: var(--font-mono);
+    margin-left: 0;
+    height: 46px;
+    padding: 0;
+}
+.btn-barra.btn-adjuntar:hover {
+    color: var(--accent-secondary);
+    border-color: var(--accent-secondary);
+    box-shadow: 0 0 12px rgba(5, 217, 232, .16);
+}
+.btn-barra.btn-toggle-cli:hover {
+    /* Sin fondo relleno: el hover viejo se pintaba entero de rosa y era mas
+       llamativo que el boton de enviar, que es la accion principal. */
+    background: var(--bg-deep);
+    color: var(--accent-primary);
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 12px rgba(255, 42, 109, .16);
+}
+/* Con el terminal abierto, el boton se queda encendido: es un interruptor, y
+   un interruptor tiene que decir en que posicion esta. */
+.btn-barra.btn-toggle-cli[aria-pressed="true"] {
+    color: var(--accent-primary);
+    border-color: var(--accent-primary);
+}
+
+/* El fuerte. Mismo tamaño que los otros dos: destaca por color, no por bulto. */
+.btn-barra.send-btn {
+    width: 46px;
+    height: 46px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-tertiary));
+    color: #fff;
+}
+.btn-barra.send-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 18px rgba(255, 42, 109, .38);
+}
+.btn-barra.send-btn:active { transform: translateY(0) scale(.95); }
+.btn-barra.send-btn:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+/* Con un archivo puesto, el boton de adjuntar lo DICE. Antes se pintaba la
+   lista debajo y el boton seguia igual, asi que no habia forma de saber desde
+   el boton si llevabas algo adjunto. */
+.btn-barra.btn-adjuntar.con-algo {
+    color: var(--accent-secondary);
+    border-color: var(--accent-secondary);
+}
+.btn-barra.btn-adjuntar.con-algo::after {
+    content: attr(data-cuantos);
+    position: absolute;
+    transform: translate(14px, -14px);
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: var(--accent-secondary);
+    color: var(--bg-primary);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    line-height: 15px;
+    text-align: center;
+}
+.btn-barra.btn-adjuntar { position: relative; }
+/* El mismo radio que los botones: con 8 en la barra y 10 en los botones, la
+   fila se ve como tres cosas puestas juntas y no como una barra. */
+.user-input { border-radius: 10px; min-height: 46px; }

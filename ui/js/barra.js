@@ -193,6 +193,17 @@
             lista.appendChild(el);
         });
         window.violetaAdjuntos = puestos;
+
+        // EL BOTON DICE LO QUE LLEVA. La lista se pintaba debajo de la barra y
+        // el boton se quedaba igual, asi que con la lista fuera de la vista no
+        // habia forma de saber si llevabas algo adjunto.
+        if (boton) {
+            boton.classList.toggle('con-algo', puestos.length > 0);
+            boton.dataset.cuantos = String(puestos.length);
+            boton.title = puestos.length
+                ? puestos.length + (puestos.length === 1 ? ' archivo puesto' : ' archivos puestos')
+                : 'Adjuntar un archivo';
+        }
     }
 
     function anadir(archivos) {
