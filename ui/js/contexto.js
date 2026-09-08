@@ -15,8 +15,20 @@
  * 2. Dice lo que CUESTA, y no cuesta lo mismo en los dos motores. En Ollama
  *    la ventana va en cada petición: cambiarla es gratis y se nota en el
  *    mensaje siguiente. En llama.cpp se fija al arrancar el servidor, así que
- *    el cambio entra cuando el motor se reinicie — uno o dos minutos de
+ *    el cambio entra cuando el motor se reinicie: uno o dos minutos de
  *    recarga. Un botón que no avisa de eso parece roto.
+ *
+ * 3. Deja escribir el número. Alfa, 7 de septiembre: «tanto poderlo ingresar
+ *    en número manualmente como tres botones». Los tres niveles son para
+ *    decidir rápido; el campo es para cuando ya se sabe qué se quiere. Manda
+ *    el último que se tocó, y guardar uno borra el otro: con los dos vivos, el
+ *    panel diría «Media» mientras el motor sirve otra cosa.
+ *
+ * 4. Enseña TODOS los modelos, no solo el puesto. La pregunta de Alfa era
+ *    «con cuánto contexto trabaja cada modelo que cargo, y cómo lo
+ *    configuro», y eso no se contesta con un selector de uno en uno. La tabla
+ *    trae tres columnas: con cuánto trabaja, de dónde sale ese número y dónde
+ *    se cambia.
  */
 (function () {
   'use strict';
@@ -53,23 +65,59 @@
         && !caja.contains(e.target)) cerrar();
   }
 
-  async function elegir(nivel) {
-    if (!datos) return;
+  // Un solo camino para las tres formas de guardar: un nivel, un número, o
+  // soltar. Antes había una función por forma y tres sitios donde olvidarse
+  // de refrescar o de contar el coste.
+  async function guardar(cuerpo, comoSeLlama) {
+    if (!datos) return null;
     try {
-      const r = await (await fetch('/api/contexto', {
+      const resp = await fetch('/api/contexto', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ modelo: datos.modelo, nivel }),
-      })).json();
-      datos.nivel = nivel;
-      if (window.Avisos && r.hay_que_reiniciar) {
-        Avisos.poner(
-          'Ventana de ' + miles(r.tokens) + ' tokens elegida. ' + r.aviso,
-          'violeta', 'Longitud de contexto', 'ctx-nivel');
+        body: JSON.stringify(Object.assign({ modelo: datos.modelo }, cuerpo)),
+      });
+      const r = await resp.json();
+      // El endpoint levanta un 400 con {detail} cuando el número no vale.
+      // Mirar solo `success` daría por bueno un guardado que no ocurrió.
+      if (!resp.ok) {
+        if (window.Avisos) {
+          Avisos.poner(String(r.detail || ('Error ' + resp.status)),
+            'error', 'Longitud de contexto', 'ctx-nivel');
+        }
+        return null;
       }
+      if (window.Avisos) {
+        Avisos.poner(comoSeLlama + ': ' + miles(r.tokens) + ' tokens. '
+          + (r.aviso || ''), 'violeta', 'Longitud de contexto', 'ctx-nivel');
+      }
+      datos = null;                       // la próxima vez se relee
       if (window.refrescarCerebros) window.refrescarCerebros();
-    } catch (e) {}
-    cerrar();
+      // El contador de la barra saca su número de /api/cerebro, que se cachea
+      // en el servidor. El POST ya tira esa caché; esto pide el número nuevo.
+      if (window.refrescarContador) window.refrescarContador();
+      return r;
+    } catch (e) {
+      if (window.Avisos) {
+        Avisos.poner('No se pudo guardar: ' + e, 'error',
+          'Longitud de contexto', 'ctx-nivel');
+      }
+      return null;
+    }
+  }
+
+  async function elegir(nivel) {
+    const r = await guardar({ nivel }, 'Nivel ' + (NOMBRES[nivel] || [nivel])[0]);
+    if (r) cerrar();
+  }
+
+  async function elegirNumero(n) {
+    const r = await guardar({ tokens: n }, 'Ventana a mano');
+    if (r) cerrar();
+  }
+
+  async function soltar() {
+    const r = await guardar({ soltar: true }, 'Decide Violeta');
+    if (r) cerrar();
   }
 
   function pintar() {
@@ -114,6 +162,48 @@
       panel.appendChild(b);
     });
 
+    // ---------------------------------------------------- el número a mano
+    const fila = document.createElement('div');
+    fila.className = 'ctx-mano';
+    const puesto = datos.manual || 0;
+    fila.innerHTML =
+      '<label class="ctx-mano__et" for="ctx-n">o escribe el número</label>'
+      + '<div class="ctx-mano__caja">'
+      + '<input id="ctx-n" class="ctx-mano__n" type="number" inputmode="numeric"'
+      + ' min="' + (datos.minimo || 2048) + '" max="' + (datos.maximo || 1048576) + '"'
+      + ' step="1024" value="' + (puesto || enVigor || '') + '">'
+      + '<button type="button" class="ctx-mano__ok">Poner</button>'
+      + '</div>'
+      + '<div class="ctx-mano__pista">Entre ' + miles(datos.minimo || 2048)
+      + ' y lo que aguante la tarjeta. Por debajo de ' + miles(datos.minimo || 2048)
+      + ' el modo agente no cabe ni en sus propias instrucciones.</div>';
+    panel.appendChild(fila);
+
+    const campo = fila.querySelector('#ctx-n');
+    const poner = function () {
+      const n = parseInt(campo.value, 10);
+      if (!n) { campo.focus(); return; }
+      elegirNumero(n);
+    };
+    fila.querySelector('.ctx-mano__ok').addEventListener('click', poner);
+    campo.addEventListener('keydown', function (e) {
+      // Enter pone el número. Sin esto hay que ir al botón con el ratón, que
+      // es justo lo que no quiere quien está escribiendo un número.
+      if (e.key === 'Enter') { e.preventDefault(); poner(); }
+      e.stopPropagation();
+    });
+
+    // El camino de vuelta. Solo se ofrece si hay algo que soltar: un botón
+    // «decide tú» cuando ya decide ella no hace nada y confunde.
+    if (puesto || datos.nivel) {
+      const v = document.createElement('button');
+      v.type = 'button';
+      v.className = 'ctx-soltar';
+      v.textContent = '↺ Que decida Violeta por lo medido';
+      v.addEventListener('click', soltar);
+      panel.appendChild(v);
+    }
+
     const pie = document.createElement('div');
     pie.className = 'ctx-panel__pie';
     // Una sola frase para el coste, y viene de la API: antes había una aquí y
@@ -126,9 +216,57 @@
     }
     panel.appendChild(pie);
 
+    // ----------------------------------------- con cuánto trabaja cada uno
+    // La pregunta literal de Alfa el 7 de septiembre. No se contesta con un
+    // selector de uno en uno: hace falta verlos todos a la vez.
+    const tabla = document.createElement('div');
+    tabla.className = 'ctx-todos';
+    tabla.innerHTML = '<div class="ctx-todos__cargando">Leyendo los modelos…</div>';
+    panel.appendChild(tabla);
+    pintarTodos(tabla);
+
     caja.parentElement.appendChild(panel);
     caja.setAttribute('aria-expanded', 'true');
     setTimeout(() => document.addEventListener('click', fuera, true), 0);
+  }
+
+  async function pintarTodos(donde) {
+    let d;
+    try {
+      d = await (await fetch('/api/contexto/modelos')).json();
+    } catch (e) {
+      donde.innerHTML = '<div class="ctx-todos__cargando">No se pudo leer la '
+        + 'lista de modelos.</div>';
+      return;
+    }
+    const filas = (d.modelos || []);
+    if (!filas.length) { donde.innerHTML = ''; return; }
+    const enUso = d.en_uso || {};
+    const marca = function (m) {
+      const q = [];
+      if (enUso.chat === m) q.push('chat');
+      if (enUso.agente === m) q.push('agente');
+      return q.length ? '<span class="ctx-todos__uso">' + q.join(' · ') + '</span>' : '';
+    };
+    donde.innerHTML =
+      '<div class="ctx-todos__cab">Con cuánto trabaja cada modelo</div>'
+      + '<table class="ctx-tabla"><thead><tr>'
+      + '<th>modelo</th><th>motor</th><th>en vigor</th><th>de dónde sale</th>'
+      + '</tr></thead><tbody>'
+      + filas.map(function (x) {
+        // «Pendiente» cuando lo elegido no es lo que se sirve. Es el único
+        // estado que se puede malinterpretar, así que se dice con palabras.
+        const pend = x.elegido && x.elegido !== x.en_vigor
+          ? '<span class="ctx-todos__pend" title="Elegido ' + miles(x.elegido)
+            + ', entra al reiniciar el motor">pendiente</span>'
+          : '';
+        return '<tr><td>' + x.modelo + marca(x.modelo) + '</td>'
+          + '<td>' + x.motor + '</td>'
+          + '<td class="ctx-tabla__n">' + miles(x.en_vigor) + pend + '</td>'
+          + '<td>' + x.de_donde + '</td></tr>';
+      }).join('')
+      + '</tbody></table>'
+      + '<div class="ctx-todos__nota">' + (d.explicacion || '') + '</div>';
   }
 
   caja.setAttribute('aria-haspopup', 'menu');

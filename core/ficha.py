@@ -152,6 +152,14 @@ def ventana(modelo: str, declarada: int = 0, agente: bool = False) -> int:
     """
     f = de(modelo) or {}
 
+    # EL NUMERO QUE ALFA ESCRIBIO MANDA SOBRE TODO LO DEMAS, incluidos los
+    # tres niveles. Lo pidio el 7 de septiembre: «tanto poderlo ingresar en
+    # numero manualmente como tres botones». Si alguien se toma la molestia de
+    # teclear 24576 es porque sabe lo que quiere, y una regla mia por encima
+    # de eso convierte el campo en decoracion.
+    if f.get("ventana_manual"):
+        return int(f["ventana_manual"])
+
     # EL NIVEL QUE ALFA ELIGIO MANDA SOBRE LO QUE YO CALCULE.
     # El selector de longitud de contexto (basica/media/maxima) existe porque
     # unas tareas quieren velocidad y otras quieren sitio, y eso lo sabe quien
@@ -298,9 +306,84 @@ def elegir_nivel(modelo: str, nivel: str) -> dict:
         return {"success": False, "error": f"Nivel desconocido: {nivel}"}
     f = dict(de(modelo) or {})
     f["nivel"] = nivel
+    # Elegir un nivel BORRA el numero a mano. Si no, quedarian los dos
+    # guardados y el panel marcaria «Media» mientras el motor sirve otra cosa:
+    # exactamente las dos verdades a dos centimetros que el critico ya pillo
+    # una vez. Manda uno de los dos y es el ultimo que se toco.
+    f.pop("ventana_manual", None)
     guardar(modelo, f)
     return {"success": True, "modelo": modelo, "nivel": nivel,
             "tokens": niveles(modelo)[nivel]}
+
+
+# Los limites del campo de escribir a mano.
+#
+# El de abajo no es cosmetico: el system del modo agente son ~2.850 tokens, asi
+# que por debajo de 2.048 el agente no cabe ni en sus propias instrucciones y
+# Violeta contestaria incoherencias con cara de estar funcionando. El de arriba
+# es lo que puede pedir un GGUF grande sin que el numero sea una errata.
+TOKENS_MINIMOS = 2048
+TOKENS_MAXIMOS = 1_048_576
+
+
+def elegir_tokens(modelo: str, tokens: int, tope: int = 0) -> dict:
+    """Guarda una ventana EXACTA, la que Alfa escriba.
+
+    Alfa, 7 de septiembre de 2026: «poderlo ingresar en numero manualmente».
+
+    Se valida y se dice por que, en vez de recortar en silencio. Un campo que
+    acepta 500 y guarda 2048 sin avisar es peor que uno que se niega: el
+    usuario cree que tiene 500 y lo que tiene es otra cosa.
+
+    `tope` es lo que declara el modelo, si se sabe. Pasarse de ahi no es un
+    error de Violeta —lo rechaza el motor al arrancar— pero avisar antes sale
+    mas barato que ver el servidor caerse dos minutos despues.
+    """
+    try:
+        n = int(tokens)
+    except (TypeError, ValueError):
+        return {"success": False, "error": f"«{tokens}» no es un numero de tokens."}
+    if n < TOKENS_MINIMOS:
+        return {"success": False,
+                "error": (f"{n} tokens es muy poco. El modo agente necesita "
+                          f"unos 2.850 solo para sus instrucciones, asi que "
+                          f"por debajo de {TOKENS_MINIMOS} no cabe ni el "
+                          f"arranque.")}
+    if n > TOKENS_MAXIMOS:
+        return {"success": False,
+                "error": f"{n} tokens pasa del tope razonable ({TOKENS_MAXIMOS})."}
+    aviso = ""
+    if tope and n > int(tope):
+        aviso = (f"El modelo declara {int(tope):,} tokens y estas pidiendo "
+                 f"{n:,}. Puede que el motor no arranque.".replace(",", "."))
+    f = dict(de(modelo) or {})
+    f["ventana_manual"] = n
+    f.pop("nivel", None)        # manda el ultimo que se toco, no los dos
+    guardar(modelo, f)
+    return {"success": True, "modelo": modelo, "tokens": n, "manual": True,
+            "aviso": aviso}
+
+
+def manual(modelo: str) -> int:
+    """La ventana exacta que Alfa dejo escrita para ese modelo, o 0."""
+    try:
+        return int((de(modelo) or {}).get("ventana_manual") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def soltar_eleccion(modelo: str) -> dict:
+    """Devuelve el modelo a lo que Violeta decida por lo medido.
+
+    Hace falta un camino de vuelta. Sin esto, el primer numero que se escriba
+    se queda para siempre y no hay forma de decir «decide tu» sin editar el
+    JSON a mano.
+    """
+    f = dict(de(modelo) or {})
+    f.pop("ventana_manual", None)
+    f.pop("nivel", None)
+    guardar(modelo, f)
+    return {"success": True, "modelo": modelo, "tokens": ventana(modelo)}
 
 
 # ---------------------------------------------------------------- medir

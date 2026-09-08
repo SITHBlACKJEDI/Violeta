@@ -145,6 +145,10 @@
     mirarCerebro();
     setInterval(mirarCerebro, 20000);
     window.violetaCerebro = function () { return cerebro; };
+    // Para que el selector de contexto pueda repintar el contador AHORA. La
+    // ronda de los 20 segundos llegaria igual, pero veinte segundos mirando el
+    // numero viejo despues de cambiarlo se leen como «no ha funcionado».
+    window.refrescarContador = mirarCerebro;
 })();
 
 

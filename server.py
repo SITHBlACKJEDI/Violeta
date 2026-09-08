@@ -540,7 +540,113 @@ def list_models():
 
 class NivelContextoRequest(BaseModel):
     modelo: str
-    nivel: str
+    # Uno de los dos, no los dos. `nivel` son los tres botones; `tokens` es el
+    # numero que Alfa escribe. Manda el ultimo que se toco, y guardar uno borra
+    # el otro: si quedaran los dos, el panel diria «Media» mientras el motor
+    # sirve otra cosa.
+    nivel: Optional[str] = ""
+    tokens: Optional[int] = None
+    soltar: Optional[bool] = False
+
+
+def _en_vigor(modelo: str, motor: str, declarada: int = 0) -> int:
+    """La ventana que ese modelo esta usando AHORA. No la que se eligio.
+
+    Son dos numeros distintos y confundirlos ya nos costo un fallo: el boton
+    decia 32.768 (lo que llama.cpp servia de su preset) y el selector marcaba
+    «Media 8.192» (un valor que nadie habia elegido).
+
+    En llama.cpp la ventana se fija al lanzar el servidor, asi que lo que esta
+    en vigor es el `ctx-size` del preset, elija Alfa lo que elija, hasta que se
+    reinicie. En Ollama va en cada peticion, asi que lo que esta en vigor es
+    justo lo que Violeta va a mandar en la siguiente.
+    """
+    if motor == "llamacpp":
+        from core.motores import contexto_declarado
+        return int(contexto_declarado(modelo) or 0)
+    from core.ficha import ventana
+    return int(ventana(modelo, declarada))
+
+
+@app.get("/api/contexto/modelos")
+def contexto_de_todos():
+    """Con cuanto contexto trabaja CADA modelo, y de donde sale ese numero.
+
+    Alfa, 7 de septiembre de 2026: «informame con cuanto contexto esta
+    funcionando cada modelo que cargo digamos de ollama o de llama.cpp, si
+    selecciono ornith o qwen3.6 con cuanto contexto trabaja normalmente, como
+    hago para configurarlo?».
+
+    Las tres columnas que contestan esas tres preguntas:
+
+      en_vigor   el numero con el que trabaja ahora mismo
+      de_donde   por que ese numero y no otro, que es la mitad de la respuesta
+      se_cambia  donde se toca para cambiarlo, en palabras
+
+    Solo los modelos LOCALES. Los `:cloud` de Ollama son otra cosa: no corren
+    en esta maquina, no tienen ficha medida y su ventana no la decide Alfa.
+    """
+    from core.cerebro import seleccion_activa
+    from core.ficha import manual, nivel_elegido, niveles
+    from core.motores import contexto_declarado, modelos_declarados
+
+    sel = seleccion_activa()
+    de_llamacpp = modelos_declarados()
+    filas = []
+
+    for nombre, clave_motor in sorted(de_llamacpp.items()):
+        ctx = contexto_declarado(nombre)
+        n_manual = manual(nombre)
+        filas.append({
+            "modelo": nombre,
+            "motor": "llamacpp",
+            "en_vigor": ctx,
+            "elegido": n_manual or (niveles(nombre, probada=ctx).get(nivel_elegido(nombre))
+                                    if nivel_elegido(nombre) else 0),
+            "nivel": nivel_elegido(nombre),
+            "manual": n_manual,
+            "de_donde": f"ctx-size del preset ({clave_motor})",
+            "se_cambia": "aqui mismo; entra al reiniciar el motor",
+        })
+
+    # Los de Ollama: solo los que estan instalados en la maquina, y de esos
+    # solo los que Violeta usa o tienen ficha. Listar los treinta y siete que
+    # devuelve `ollama list` no informa, entierra.
+    try:
+        from core.ficha import fichas
+        medidos = set(fichas().keys())
+    except Exception:
+        medidos = set()
+    usados = {sel.get("chat_model") or "", sel.get("agent_model") or ""}
+    for nombre in sorted((medidos | usados) - set(de_llamacpp) - {""}):
+        if nombre.endswith(":cloud") or "-cloud" in nombre:
+            continue
+        n_manual = manual(nombre)
+        nv = nivel_elegido(nombre)
+        filas.append({
+            "modelo": nombre,
+            "motor": "ollama",
+            "en_vigor": _en_vigor(nombre, "ollama"),
+            "elegido": n_manual or (niveles(nombre).get(nv) if nv else 0),
+            "nivel": nv,
+            "manual": n_manual,
+            "de_donde": ("numero escrito a mano" if n_manual
+                         else f"nivel «{nv}»" if nv
+                         else "lo medido en esta maquina"),
+            "se_cambia": "aqui mismo; entra en el mensaje siguiente",
+        })
+
+    return {
+        "modelos": filas,
+        "en_uso": {"chat": sel.get("chat_model") or "",
+                   "agente": sel.get("agent_model") or ""},
+        # Por que los dos motores no se configuran igual, dicho una vez y en un
+        # sitio, para que la interfaz no lo repita a su manera.
+        "explicacion": ("En Ollama la ventana viaja en cada peticion: se cambia "
+                        "y el mensaje siguiente ya la usa. En llama.cpp se fija "
+                        "al lanzar el servidor, asi que el numero nuevo espera "
+                        "en el preset hasta que el motor se reinicie."),
+    }
 
 
 @app.get("/api/contexto")
@@ -573,13 +679,23 @@ def contexto_niveles(modelo: str = ""):
     except Exception:
         pass
     de_llamacpp = modelo in modelos_declarados()
+    from core.ficha import TOKENS_MAXIMOS, TOKENS_MINIMOS, manual
     from core.motores import contexto_declarado
+    motor = "llamacpp" if de_llamacpp else "ollama"
     return {
         "modelo": modelo,
         "niveles": niveles(modelo, declarada,
                            probada=contexto_declarado(modelo)),
         "nivel": nivel_elegido(modelo),
-        "motor": "llamacpp" if de_llamacpp else "ollama",
+        # Lo que el motor sirve AHORA, que no tiene por que ser lo elegido.
+        "en_vigor": _en_vigor(modelo, motor, declarada),
+        # El numero que Alfa escribio, si escribio alguno. 0 = no hay.
+        "manual": manual(modelo),
+        # Los limites del campo, para que la interfaz no se los invente.
+        "minimo": TOKENS_MINIMOS,
+        "maximo": TOKENS_MAXIMOS,
+        "declarada": int(declarada or 0),
+        "motor": motor,
         "cuesta": ("recarga el modelo, uno o dos minutos" if de_llamacpp
                    else "gratis, se nota en el mensaje siguiente"),
     }
@@ -587,21 +703,74 @@ def contexto_niveles(modelo: str = ""):
 
 @app.post("/api/contexto")
 def contexto_elegir(req: NivelContextoRequest):
-    """Guarda el nivel. NO reinicia el motor por su cuenta.
+    """Guarda la ventana: un nivel, un numero exacto, o nada de los dos.
 
-    En llama.cpp la ventana se fija al arrancar, asi que el nivel nuevo entra
-    cuando el motor se reinicie. Reiniciarlo aqui, sin avisar, seria tirar el
-    modelo que Alfa tiene cargado a mitad de una conversacion.
+    NO REINICIA EL MOTOR POR SU CUENTA. En llama.cpp la ventana se fija al
+    arrancar, asi que lo nuevo entra cuando el motor se reinicie. Reiniciarlo
+    aqui, sin avisar, seria tirar el modelo que Alfa tiene cargado a mitad de
+    una conversacion.
+
+    Con un numero exacto y un modelo de llama.cpp se hacen DOS cosas: se
+    guarda en la ficha y se escribe el `ctx-size` de su preset. Sin la segunda,
+    el numero se guardaria y el servidor seguiria arrancando con el viejo — o
+    sea, un campo que parece funcionar y no hace nada.
     """
-    from core.ficha import elegir_nivel
-    from core.motores import modelos_declarados
-    r = elegir_nivel(req.modelo, req.nivel)
+    from core.ficha import elegir_nivel, elegir_tokens, soltar_eleccion
+    from core.motores import fijar_contexto, modelos_declarados
+
+    de_llamacpp = req.modelo in modelos_declarados()
+
+    if req.soltar:
+        r = soltar_eleccion(req.modelo)
+        # `soltar_eleccion` devuelve lo que Violeta decidiria por lo medido, y
+        # para un modelo de llama.cpp eso no es lo que se va a servir: manda el
+        # preset. Sin esta linea, soltar contestaba «8.192» para un modelo cuyo
+        # preset dice 16.384, o sea un numero que no es el de nadie.
+        r["tokens"] = _en_vigor(req.modelo,
+                                "llamacpp" if de_llamacpp else "ollama")
+    elif req.tokens is not None:
+        declarada = 0
+        try:
+            from core.cerebro import describir, seleccion_activa
+            sel = seleccion_activa()
+            declarada = describir(sel.get("chat_backend", ""),
+                                  req.modelo).get("contexto_maximo") or 0
+        except Exception:
+            pass
+        r = elegir_tokens(req.modelo, req.tokens, tope=declarada)
+        if r.get("success") and de_llamacpp:
+            escrito = fijar_contexto(req.modelo, r["tokens"])
+            r["preset"] = escrito
+            if not escrito.get("success"):
+                # El motor seguira arrancando con el viejo. Se DICE.
+                r["aviso"] = ((r.get("aviso") or "") + " No se pudo escribir el "
+                              "preset: " + escrito.get("error", "?")).strip()
+    elif req.nivel:
+        r = elegir_nivel(req.modelo, req.nivel)
+        if r.get("success") and de_llamacpp:
+            r["preset"] = fijar_contexto(req.modelo, r["tokens"])
+    else:
+        raise HTTPException(status_code=400,
+                            detail="Hace falta `nivel`, `tokens` o `soltar`.")
+
     if not r.get("success"):
         raise HTTPException(status_code=400, detail=r["error"])
-    if req.modelo in modelos_declarados():
+
+    # EL CONTADOR TIENE QUE ENTERARSE. `/api/cerebro` cachea la ficha por
+    # (motor, modelo) y de ahi saca su numero el contador de la barra. Sin este
+    # olvido, cambiar la ventana guardaba el valor nuevo y el contador seguia
+    # diciendo el viejo hasta reiniciar Violeta: otra vez dos verdades a dos
+    # centimetros, que es el fallo que este panel entero existe para no tener.
+    try:
+        from core.cerebro import olvidar as _olvidar_cerebro
+        _olvidar_cerebro()
+    except Exception:
+        pass
+
+    if de_llamacpp:
         r["hay_que_reiniciar"] = True
-        r["aviso"] = ("En llama.cpp la ventana se fija al arrancar: el cambio "
-                      "entra al reiniciar el motor.")
+        r["aviso"] = ((r.get("aviso") or "") + " En llama.cpp la ventana se fija "
+                      "al arrancar: el cambio entra al reiniciar el motor.").strip()
     return r
 
 

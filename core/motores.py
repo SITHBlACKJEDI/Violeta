@@ -146,6 +146,88 @@ def contexto_declarado(alias: str) -> int:
     return 0
 
 
+def _ruta_preset(alias: str) -> tuple[str, str]:
+    """(ruta del INI, clave del motor) del preset donde vive ese modelo."""
+    for clave, datos in _config().items():
+        if alias in _presets(datos):
+            return _bandera(datos, "--models-preset"), clave
+    return "", ""
+
+
+def fijar_contexto(alias: str, tokens: int) -> dict:
+    """Escribe el `ctx-size` de ese modelo en su preset de llama.cpp.
+
+    Alfa, 7 de septiembre de 2026: «con cuanto contexto trabaja normalmente,
+    como hago para configurarlo?». Para llama.cpp la respuesta es: cambiando
+    esta linea. Hasta hoy habia que editar el INI a mano.
+
+    SE EDITA LA LINEA, NO SE REESCRIBE EL ARCHIVO. Lo natural seria usar
+    `configparser` y volcarlo, y seria un error: `data/llamacpp_presets.ini`
+    lleva cuarenta lineas de comentarios que explican por que la cache va a
+    q8_0, por que no hay `no-mmap` y que paso el dia que lo hubo.
+    `configparser` los borra todos al escribir. Se busca la seccion, se busca
+    su `ctx-size` y se cambia ese numero: el resto del archivo no se toca.
+
+    El cambio NO entra hasta que el motor se reinicie. En llama.cpp la ventana
+    se fija al lanzar el servidor, y reiniciarlo desde aqui seria tirar el
+    modelo que Alfa tenga cargado a media conversacion.
+    """
+    ruta, clave = _ruta_preset(alias)
+    if not ruta:
+        return {"success": False,
+                "error": f"«{alias}» no esta en ningun preset de llama.cpp."}
+    p = Path(ruta)
+    try:
+        lineas = p.read_text(encoding="utf-8").splitlines(keepends=True)
+    except Exception as e:
+        return {"success": False, "error": f"No se pudo leer {ruta}: {e}"}
+
+    dentro = False
+    antes = 0
+    puesto = False
+    fin_seccion = len(lineas)
+    for i, linea in enumerate(lineas):
+        pelada = linea.strip()
+        if pelada.startswith("[") and pelada.endswith("]"):
+            if dentro:                      # empieza la siguiente seccion
+                fin_seccion = i
+                break
+            dentro = pelada[1:-1].strip() == alias
+            continue
+        if not dentro:
+            continue
+        izq = pelada.split("=", 1)[0].strip().lower()
+        if izq == "ctx-size":
+            try:
+                antes = int(pelada.split("=", 1)[1].split(";")[0].split("#")[0])
+            except (IndexError, ValueError):
+                antes = 0
+            # Se conserva la sangria por si el INI la usa algun dia.
+            hueco = linea[:len(linea) - len(linea.lstrip())]
+            lineas[i] = f"{hueco}ctx-size = {int(tokens)}\n"
+            puesto = True
+            break
+
+    if not puesto:
+        # La seccion existe pero no tenia `ctx-size`: se añade al final de sus
+        # claves, no al final del archivo, que caeria en otra seccion.
+        if fin_seccion == len(lineas):
+            lineas.append(f"ctx-size = {int(tokens)}\n")
+        else:
+            lineas.insert(fin_seccion, f"ctx-size = {int(tokens)}\n")
+
+    try:
+        p.write_text("".join(lineas), encoding="utf-8")
+    except Exception as e:
+        return {"success": False, "error": f"No se pudo escribir {ruta}: {e}"}
+
+    return {"success": True, "modelo": alias, "motor": clave,
+            "antes": antes, "ahora": int(tokens), "archivo": p.name,
+            "hay_que_reiniciar": True,
+            "aviso": ("En llama.cpp la ventana se fija al arrancar: el cambio "
+                      "entra cuando se reinicie el motor.")}
+
+
 def modelos_declarados() -> dict:
     """{alias del modelo: clave del motor} de todo lo declarado.
 
