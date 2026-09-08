@@ -19,6 +19,33 @@ Fecha de venta: **2 de diciembre de 2026.** Trece semanas.
 
 ---
 
+## LA COLA · lo siguiente, en este orden
+
+Alfa, 7 de septiembre: «las ideas que te vaya dando simplemente ve poniéndolas
+en orden de ejecución, no dejes de hacer nada de lo que estés haciendo solo
+porque te pongo ideas, simplemente las pones en cola».
+
+Esto es esa cola. Lo de arriba se hace antes que lo de abajo, y el motivo del
+orden está en cada línea. Lo que entra nuevo se coloca donde le toque, no al
+final por ser nuevo.
+
+| # | Qué | Por qué va aquí |
+|---|-----|-----------------|
+| 1 | **Que lo adjuntado llegue al modelo** (B1) | Es lo único de la lista que hace que Violeta MIENTA. Y desbloquea dos cosas más: la visión y el arrastrar archivos desde el explorador |
+| 2 | **Botón de parar el modo agente** (B2) | Sin él, una tanda mal encaminada se mira hasta el final. Doce pasos son varios minutos |
+| 3 | **Que el modelo encuentre las herramientas del tablero** (C6a) | Medido hoy: pedirle en chat que lea el tablero y usó `fs_list` tres veces. Antes de darle seis herramientas nuevas hay que arreglar que no encuentra las dos que ya tiene |
+| 4 | **Las otras herramientas del tablero** (C6b) | Editar, mover, borrar, tomar y ejecutar. Depende de la 3 |
+| 5 | **La Bitácora como vista** (E1) | La más barata de todas y ya hay qué enseñar |
+| 6 | **Modo Gauntlet** (C7) | Depende de la 4: un objetivo se descompone en tareas, y las tareas viven en el tablero |
+| 7 | **Memoria entre instrucciones del terminal** (D1) | Lo que más tiempo de modelo desperdicia hoy |
+| 8 | **Servir las tipografías en local** (B3) | Media hora, y cierra la regla 1 |
+
+Hecho hoy, 7 de septiembre: el tablero por columnas, la biblioteca con
+pestañas y vista previa, el explorador de disco, el selector de contexto con
+número a mano, y los tres botones de la barra reordenados.
+
+---
+
 ## BLOQUE A · Decide Alfa. Bloquea.
 
 ### A1. El sandbox tiene una puerta trasera ⛔
@@ -66,7 +93,28 @@ degrada bien, así que no está roto, pero está incumpliendo.
 El arreglo es servirlas de `ui/fonts/`. Son cuatro archivos `.woff2` y no
 necesita ninguna dependencia nueva; hace falta descargarlas una vez.
 
-### B4. El contador de tokens es una estimación y lo parece a medias 🔶
+### B4. El botón de «ver» aparece y no sirve de nada 🔶
+Alfa preguntó si se había perdido. No: sale cuando el modelo de chat declara
+`vision`, y el que tiene puesto no la declara. Comprobado modelo por modelo
+contra `/api/show` de Ollama:
+
+    ornith-1.5:35b        tools thinking completion VISION
+    qwen3.5:9b            completion VISION tools thinking
+    omnicoder-9b          completion tools thinking      <- el que tiene puesto
+    qwen3-coder:30b       completion tools
+    granite4:micro        completion tools
+    ornith:latest         completion tools thinking
+    dolphin-llama3        completion
+
+Cambiando el chat a `qwen3.5:9b` el botón sale, probado y devuelto a como
+estaba. Así que el mecanismo está bien.
+
+Lo que está mal es que **encender «ver» no habilita nada**: para mandarle una
+imagen hay que adjuntarla, y adjuntar no llega al modelo (B1). O sea que hoy es
+un interruptor honesto sobre una capacidad que la aplicación no puede usar. Se
+cierra con B1, no por separado.
+
+### B5. El contador de tokens es una estimación y lo parece a medias 🔶
 `ui/js/barra.js` cuenta caracteres partido por cuatro. Lleva su `~` delante, lo
 cual es honesto, pero con código o con acentos se desvía bastante. Falta un
 tokenizador de verdad, o preguntarle al motor.
@@ -99,17 +147,48 @@ una tabla con **cada** modelo local, su ventana en vigor y de dónde sale ese
 número. Y el contador de la barra se entera al momento, no a los veinte
 segundos.
 
-### C5. Reordenar los botones del promptiador ⬜ · **en el tablero**
-Los tres están juntos a la derecha y se ven en desorden. La carpeta de adjuntar
-va a la izquierda del cuadro de escribir; enviar y abrir terminal, a la
-derecha. Funcionan, es reubicar. Va junto con B1: el botón de adjuntar hay que
-tocarlo de todas formas.
+### C5. Reordenar los botones del promptiador ✅
+Adjuntar a la izquierda de la barra, enviar justo a su derecha, terminal al
+final. Y lo que Alfa veía como desorden no era el orden: eran tres botones de
+31, 44 y 38 píxeles, con tres radios y tres pesos visuales, y el del terminal
+pidiendo una tipografía que la aplicación no carga. Ahora los tres miden 46,
+lo mismo que la barra vacía, y solo se distinguen en el color: enviar destaca
+porque es la acción principal.
+
+De paso, dos que no decían nada: el del terminal se queda encendido con el
+panel abierto, y el de adjuntar lleva la cuenta de archivos en una chapa.
 
 ### C6. Violeta gestiona el tablero ⬜ · **en el tablero**
-Hoy solo tiene `tareas_ver` y `tareas_crear`. Faltan editar, mover de columna y
-borrar, y las dos que cambian de qué sirve el tablero: **tomar** una tarea y
-**ejecutarla** en modo agente. Con esas dos el tablero pasa de ser una lista
-que mira Alfa a ser la cola de trabajo de Violeta.
+Hoy solo tiene `tareas_ver` y `tareas_crear`, y esa segunda apunta **una** por
+llamada. Faltan editar, mover de columna y borrar, y las dos que cambian de qué
+sirve el tablero: **tomar** una tarea y **ejecutarla** en modo agente. Con esas
+dos el tablero pasa de ser una lista que mira Alfa a ser la cola de trabajo de
+Violeta.
+
+**Y hay un problema antes que ese, medido el 7 de septiembre.** Alfa preguntó
+si puede pedírselo desde el chat. El camino existe: el system del chat lleva el
+bloque `[AGENTE]`, y cuando Violeta lo emite, `core/agent.py` llama al bucle
+del agente con las 26 herramientas. Probado de verdad, dos veces:
+
+    «¿qué tengo pendiente en el tablero?»    250 s   usó fs_list, fs_list, fs_list, fs_read
+    «apunta estas tres tareas...»            174 s   usó fs_read.  Tareas creadas: 0
+
+O sea que no falla el camino: **falla la elección de herramienta**. El modelo
+se va a leer archivos en vez de usar `tareas_ver`, que existe, está registrada
+y está descrita en su prompt. Así que C6 son dos trabajos y el primero no es
+añadir herramientas:
+
+- **C6a. Que encuentre las que ya tiene.** Sospechas por orden de coste:
+  la descripción de `tareas_ver` dice «mira el tablero de tareas de Alfa» y la
+  palabra que Alfa usa es «pendiente»; y el bloque `[AGENTE]` da dos ejemplos y
+  los dos son de archivos, así que el modelo generaliza de lo que ve. Antes de
+  tocar nada hay que medir cuál de las dos pesa más.
+- **C6b. Las seis herramientas nuevas.** Después. Darle seis más a un modelo
+  que no encuentra las dos que tiene es empeorar el problema.
+
+También hay una respuesta corta para Alfa: **en modo agente sí funciona** —ahí
+las herramientas están declaradas en la gramática GBNF, que le obliga a elegir
+de la lista— y **en chat hoy es una lotería**.
 
 ### C7. Modo Gauntlet ⬜ · **en el tablero**
 Un botón para ponerle un objetivo y que programe sola, alternando constructor y
