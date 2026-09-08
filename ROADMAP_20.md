@@ -31,18 +31,27 @@ final por ser nuevo.
 
 | # | Qué | Por qué va aquí |
 |---|-----|-----------------|
-| 1 | **Que lo adjuntado llegue al modelo** (B1) | Es lo único de la lista que hace que Violeta MIENTA. Y desbloquea dos cosas más: la visión y el arrastrar archivos desde el explorador |
-| 2 | **Botón de parar el modo agente** (B2) | Sin él, una tanda mal encaminada se mira hasta el final. Doce pasos son varios minutos |
-| 3 | **Que el modelo encuentre las herramientas del tablero** (C6a) | Medido hoy: pedirle en chat que lea el tablero y usó `fs_list` tres veces. Antes de darle seis herramientas nuevas hay que arreglar que no encuentra las dos que ya tiene |
-| 4 | **Las otras herramientas del tablero** (C6b) | Editar, mover, borrar, tomar y ejecutar. Depende de la 3 |
-| 5 | **La Bitácora como vista** (E1) | La más barata de todas y ya hay qué enseñar |
-| 6 | **Modo Gauntlet** (C7) | Depende de la 4: un objetivo se descompone en tareas, y las tareas viven en el tablero |
-| 7 | **Memoria entre instrucciones del terminal** (D1) | Lo que más tiempo de modelo desperdicia hoy |
-| 8 | **Servir las tipografías en local** (B3) | Media hora, y cierra la regla 1 |
+| 1 | **Que lo adjuntado llegue al modelo** (B1) | Es lo único de la lista que hace que Violeta MIENTA. Y desbloquea tres cosas: la visión, arrastrar desde el explorador, y que «ver» deje de ser un interruptor sobre nada |
+| 2 | **`/parar`, y el botón** (B2) | Sin él, una tanda mal encaminada se mira hasta el final. Doce pasos son varios minutos |
+| 3 | **Tokens de verdad, del motor** (3.46b) | Ollama y llama.cpp devuelven `prompt_eval_count` y `eval_count`. Sustituye la estimación de caracteres partido por cuatro y es la base de los otros indicadores. Sin dependencias nuevas |
+| 4 | **La barra de indicadores** (3.46) | Velocidad en vivo, fase con su reloj, carpeta de trabajo, RAM y VRAM. Se apoya en la 3 |
+| 5 | **Ocho estados de Violeta, con causa** (3.44) | El avatar ya está cableado a eventos reales; esto le da color y ritmo a lo que ya pasa. Y arregla el «escribo y no pasa nada y no sé por qué» |
+| 6 | **Que el modelo encuentre las herramientas del tablero** (C6a) | Medido: pedirle en chat que lea el tablero y usó `fs_list` tres veces. Antes de darle seis nuevas hay que arreglar que no encuentra las dos que tiene |
+| 7 | **Las otras herramientas del tablero** (C6b) | Editar, mover, borrar, tomar y ejecutar. Depende de la 6 |
+| 8 | **`/revisar` y los cuatro comandos siguientes** (3.48) | La mecánica de comandos ya está hecha; cada uno cuesta poco y `/revisar` es el que Alfa pidió por nombre |
+| 9 | **El minipanel de observaciones** (3.45) | Coste cero en modelo porque sale de la bitácora, las fichas y el tablero. Se puede hacer en cualquier momento y no bloquea nada |
+| 10 | **La Bitácora como vista** (E1) | La más barata, y la 9 va a dar ganas de abrirla |
+| 11 | **`/gauntlet` con sus tres niveles** (3.47, C7) | Depende de la 7: un objetivo se descompone en tareas, y las tareas viven en el tablero. Y de la 2: un proceso largo que no se puede parar no se lanza dos veces |
+| 12 | **Memoria entre instrucciones del terminal** (D1) | Lo que más tiempo de modelo desperdicia hoy |
+| 13 | **Servir las tipografías en local** (B3) | Media hora, y cierra la regla 1 |
 
-Hecho hoy, 7 de septiembre: el tablero por columnas, la biblioteca con
-pestañas y vista previa, el explorador de disco, el selector de contexto con
-número a mano, y los tres botones de la barra reordenados.
+El juicio de cada idea, con lo que le quitaría y por qué, está en
+[IDEAS.md](IDEAS.md) sección 3B.
+
+Hecho el 7 de septiembre: el tablero por columnas, la biblioteca con pestañas y
+vista previa, el explorador de disco, el selector de contexto con número a
+mano, los tres botones de la barra reordenados, y el contador de contexto del
+modo agente —que no faltaba: decía el número del modelo de chat—.
 
 ---
 
@@ -93,7 +102,37 @@ degrada bien, así que no está roto, pero está incumpliendo.
 El arreglo es servirlas de `ui/fonts/`. Son cuatro archivos `.woff2` y no
 necesita ninguna dependencia nueva; hace falta descargarlas una vez.
 
-### B4. El botón de «ver» aparece y no sirve de nada 🔶
+### B4. El contador hablaba del otro modelo en modo agente ✅
+Alfa: «falta el indicador de contexto del modo agente». Tenía razón, y era peor
+que faltar: enseñaba el número **equivocado**. Las tres funciones de la barra
+leían `cerebro.chat` siempre, así que con el terminal abierto decía 16.384 —la
+ventana del modelo de chat— mientras el agente trabajaba con 32.768. La mitad,
+y en la dirección que hace pensar que queda menos sitio del que hay.
+
+Los dos números existían desde el principio: `/api/cerebro` devuelve `chat` y
+`agente`, y `contexto_agente` se calculaba y **no lo leía nadie**.
+
+Ahora el contador dice de quién habla, y los interruptores y el selector siguen
+al mismo modelo.
+
+### B4b. El contador pintaba un porcentaje sobre un número inventado ✅
+Lo encontró **Violeta**, leyendo su propio código, cuando Alfa le pidió opinión
+el 7 de septiembre: «si el denominador es una suposición, el contador te va
+mintiendo toda la sesión». Y añadió lo honesto: «no verifiqué que nadie la esté
+leyendo abajo».
+
+Comprobado: `contexto_seguro` se pone en tres sitios de `cerebro.py` y lo lee
+**uno**, `_frase()`, que construye una oración para humanos. El contador no lo
+miraba: pintaba `CONTEXTO_SUPUESTO = 8192` con la misma barra y el mismo
+porcentaje que un número medido. Ahora un contexto supuesto sale con `?`
+delante, en otro color, y sin barra.
+
+Las otras dos cosas que dijo siguen abiertas y son suyas: que `describir()`
+devuelve ficha vacía con un modelo que no encaje en ningún backend conocido, y
+que `server.py` (1.960 líneas) y `agent_mode.py` (1.242) hay que tenerlos en el
+radar. Van en D7 y D8.
+
+### B5. El botón de «ver» aparece y no sirve de nada 🔶
 Alfa preguntó si se había perdido. No: sale cuando el modelo de chat declara
 `vision`, y el que tiene puesto no la declara. Comprobado modelo por modelo
 contra `/api/show` de Ollama:
@@ -114,7 +153,7 @@ imagen hay que adjuntarla, y adjuntar no llega al modelo (B1). O sea que hoy es
 un interruptor honesto sobre una capacidad que la aplicación no puede usar. Se
 cierra con B1, no por separado.
 
-### B5. El contador de tokens es una estimación y lo parece a medias 🔶
+### B6. El contador de tokens es una estimación y lo parece a medias 🔶
 `ui/js/barra.js` cuenta caracteres partido por cuatro. Lleva su `~` delante, lo
 cual es honesto, pero con código o con acentos se desvía bastante. Falta un
 tokenizador de verdad, o preguntarle al motor.
@@ -228,6 +267,21 @@ Un timeout del motor mata la tanda entera. Un reintento con espera arregla la
 mayoría, y los que no se arreglan hay que distinguirlos de los que sí.
 
 ### D6. Aprobar varios pasos de una vez ⬜
+Hoy el permiso se pide paso a paso. En una tanda de doce escrituras eso son
+doce clics para autorizar una sola cosa.
+
+### D7. Un modelo que no encaja en ningún backend deja ficha vacía ⬜
+Lo señaló Violeta el 7 de septiembre: «si un modelo nuevo no encaja en los
+backends conocidos, te quedas sin ficha, sin más. Para un producto que se vende
+en diciembre, con modelos que van a cambiar, eso es frágil». Tiene razón: hoy
+`describir()` devuelve `{error: ...}` y la interfaz se queda sin contexto, sin
+capacidades y sin tamaño, sin decir por qué.
+
+### D8. `server.py` y `agent_mode.py` son demasiado grandes 🔶
+1.960 y 1.242 líneas. Violeta: «no os apresuréis a partirlos, pero tenedlo en
+el radar». Suscrito, y con el orden que ella misma señaló: la migración de
+herramientas al registro ya abrió el camino, así que lo siguiente que salga de
+`server.py` sale por ahí y no por un corte arbitrario.
 Hoy el permiso se pide paso a paso. En una tanda de doce escrituras eso son
 doce clics para autorizar una sola cosa.
 

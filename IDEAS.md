@@ -166,6 +166,193 @@ ya hay: eso es tiempo que no va a diciembre.
 
 ---
 
+## 3B · La tanda del 7 de septiembre por la noche
+
+Alfa mandó tres capturas del Claude Code de Marc y dos ideas propias, y pidió
+lo de siempre: juicio, no entusiasmo. «Cuando las veamos hechas te diré qué me
+gustó y qué no me gustó».
+
+---
+
+### 3.44 · Indicador de estado emocional de Violeta | Alfa | 🔶 sí, pero no inventado
+
+**Lo que veo mal si se hace a la ligera.** Una emoción que sale de un contador
+aleatorio o de una rueda de estados es una mentira, y Violeta entera está
+construida sobre no mentir: la regla 4 dice «no inventa» y hoy lleva tres
+arreglos de esta semana que salieron justo de ahí (el contador con denominador
+supuesto, `exit 129 sin salida`, `steps: 0`). Un icono que diga «contenta» sin
+que nada la haya puesto contenta es la misma familia de fallo, con carita.
+
+**Lo que veo bien, y es que la mitad ya está construida.** Violeta tiene estado
+real y medible que hoy no se enseña en ningún sitio:
+
+| estado | de dónde sale, ya hoy |
+|---|---|
+| cargando | `core/motores.py` sabe si el modelo está subiendo |
+| pensando | el evento `pensando` del bucle del agente |
+| escribiendo | el streaming del chat |
+| esperando permiso | `needs_confirm` |
+| atascada | el bucle ya detecta que da vueltas (`test_agente_no_da_vueltas`) |
+| sin sitio | el contador de contexto, ahora que dice la verdad |
+| dormida | `core/reposo.py` |
+| a oscuras | el motor no responde |
+
+Ocho estados, todos derivados de algo que pasó. **Eso** es lo que yo pondría, y
+lo llamaría estado y no emoción, aunque se pinte con el color y el pulso del
+avatar. La diferencia no es de nombre: es que cada cara tiene una causa que se
+puede señalar con el dedo.
+
+**Y hay un premio.** El avatar ya está cableado a eventos reales. Darle ocho
+estados con su color y su ritmo cuesta poco y arregla un problema que Alfa ya
+ha tenido: «escribo y no pasa nada, y no sé por qué».
+
+---
+
+### 3.45 · El minipanel de pensamientos bajo el avatar | Alfa | 🔶 sí, pero de datos, no de humo
+
+Alfa: «un pequeño minipanel muy elegante donde dé pequeños mensajes para el
+usuario, como intercambiando pequeños pensamientos que se le ocurren de vez en
+cuando, para tener una relación más íntima».
+
+**El riesgo, dicho claro.** Pensamientos generados por el modelo cada pocos
+minutos son llamadas al modelo cada pocos minutos, en una máquina donde la
+primera respuesta tarda 45 segundos y el modelo del agente ocupa 20 GB. Iría a
+competir con el trabajo de Alfa. Y un pensamiento pedido cuando no hay nada que
+pensar es literalmente inventar: el modelo rellenará.
+
+**Lo que hace la idea buena, y no es lo que parece.** Violeta ya SABE cosas que
+no le cuenta a nadie:
+
+- La **bitácora** se escribe entera y no hay dónde leerla. Ahí hay fallos de
+  hoy que Alfa no ha visto.
+- Las **fichas** tienen la curva medida de cada modelo en esta máquina.
+- El **tablero** sabe qué lleva días sin moverse.
+- El **Laboratorio** sabe que A-XMP dio un 22%.
+- La **biblioteca** sabe qué guardó y no volvió a abrir.
+
+Con eso, sin una sola llamada al modelo:
+
+    «Llevas cuatro días sin tocar "Decidir si el repo pasa a privado".»
+    «Ornith va un 22% más rápido desde que encendiste A-XMP en la BIOS.»
+    «Hoy fallaron dos comandos. Están en la bitácora y no los has abierto.»
+    «Esto que estás editando lo guardaste en la biblioteca el 2 de septiembre.»
+
+Eso no es charla: es alguien que se fija. Y es más íntimo que un pensamiento
+bonito, porque demuestra que ha estado mirando.
+
+**Cómo lo haría.** Dos fuentes en el mismo panel, y se distinguen:
+
+1. **Observaciones** (por defecto): plantillas sobre datos reales, coste cero,
+   una cada pocos minutos y nunca la misma dos veces seguidas.
+2. **Un pensamiento del modelo** (opcional, con interruptor): solo cuando hay
+   una observación concreta que comentar, y aprovechando que el modelo ya está
+   caliente por otra cosa. Nunca en frío, nunca sin material.
+
+Con interruptor para apagarlo entero, porque un panel que habla solo mientras
+intentas concentrarte es un panel que se odia a la semana.
+
+---
+
+### 3.46 · La barra de indicadores de Marc, filtrada | Alfa | 📋 lo bueno, sí
+
+Lo que se lee en su captura, elemento por elemento:
+
+    V | ● PR #407 | ▓▓▓░░░░ 9% | Model: Sonnet 5 | Gen: 59s  Idle: 12s
+      | Speed: 0.3 tok/s | Tokens: 913.755 in / 3.956 out
+    ?? auto mode on (shift+tab to cycle) · PR #407 · ← for agents
+
+**Lo que le queda bien a Violeta y además le falta:**
+
+| # | Indicador | Por qué sí, para ELLA |
+|---|---|---|
+| a | **Velocidad en vivo, tok/s** | Es el único número que dice al instante si el modelo se desbordó a la CPU. Violeta ya lo mide, pero solo en el Laboratorio y a posteriori. En vivo convierte «va lento hoy» en un dato |
+| b | **Tokens de entrada / salida, del motor** | No es adorno: es el tokenizador que falta. Hoy el contador estima caracteres partido por cuatro; Ollama y llama.cpp devuelven `prompt_eval_count` y `eval_count`. Esto cierra el punto B5 del roadmap sin dependencias nuevas |
+| c | **Cargando / pensando / escribiendo, con su reloj** | Su «Gen / Idle» partido como le sirve a Violeta. El dolor real de Alfa es la primera respuesta de 45 segundos: saber en cuál de las tres fases está es la diferencia entre «está roto» y «está subiendo 20 GB» |
+| d | **La carpeta de trabajo** | Su equivalente honesto del «PR #407». Cada instrucción del terminal empieza en `C:/AI/ESCARLATIA` y hoy eso no se ve en ninguna parte, que es medio punto 6 de PENDIENTE |
+| e | **RAM y VRAM libres** | Su límite más duro son 8 GB de tarjeta y 32 de sistema. El dato ya existe en el panel derecho («4 GB libres de 31,9»); en la barra se mira sin girar la cabeza |
+| f | **Qué está haciendo ahora, en una línea** | El Banco condensado. «Leyendo server.py», «esperando permiso» |
+| g | **Minutos de modelo en esta sesión** | Su versión del coste. No hay dinero que contar porque todo es local, pero el tiempo sí se gasta, y es el número que dice si un modelo merece la pena |
+
+**Lo que NO copiaría, y por qué:**
+
+- **PR y rama de git.** Claude Code vive dentro de un repositorio; Violeta es
+  una aplicación de uso diario. Un indicador de PR estaría vacío el 95% del
+  tiempo, y un hueco permanente en la barra enseña a no mirarla. Su equivalente
+  útil es la carpeta de trabajo, que es la (d).
+- **«shift+tab to cycle».** Una chuleta de teclado en la barra de estado es lo
+  correcto en una aplicación de terminal. Violeta tiene ratón y botones a la
+  vista; eso va en el tooltip, no ocupando sitio fijo.
+- **«← for agents».** Violeta no tiene subagentes. Ponerlo sería prometer algo
+  que no existe, que es el fallo que más veces hemos arreglado esta semana.
+
+**Dónde va.** En la regla que ya existe debajo del promptiador, que hoy lleva
+caracteres, palabras y contexto. Y con la misma división que el contador
+aprendió hoy: en chat habla del modelo de chat, en el terminal del modelo del
+agente.
+
+---
+
+### 3.47 · `/gauntlet` como comando | Alfa | 📋 sí, y con la forma que ya tiene Marc
+
+De sus capturas, la sintaxis literal:
+
+    /gauntlet <goal> [--mode gauntlet-lite|gauntlet|full-gauntlet]
+                     [--reference <what to beat>]
+
+    /gauntlet-status [status|board|render|verify|pause|resume|cancel
+                      |approve <id>|override] [--run <id>]
+
+**Lo que esa sintaxis dice, y es lo importante.** No es un botón: es un
+proceso largo con estado, que se puede mirar, pausar, reanudar, cancelar y del
+que hay que aprobar cosas. Eso encaja con lo que ya tiene Violeta —el tablero
+para el estado, el Banco para el avance, `core/verificar.py` para el `verify`—
+y explica por qué el modo Gauntlet no es «un botón» sino la pieza 6 de la cola.
+
+Los tres niveles, traducidos a lo que significan aquí:
+
+| nivel | qué hace | cuándo |
+|---|---|---|
+| **ligero** | una vuelta: construir, criticar, arreglar | algo pequeño y ya sabido |
+| **normal** | vueltas hasta que el crítico no encuentre nada, con tope | el uso de todos los días |
+| **completo** | además, dos construcciones distintas y A/B a ciegas | cuando importa de verdad |
+
+Y `--referencia`, que es la mitad del método y la que se olvida: **el listón
+tiene que ser concreto e inspeccionable**. «Mejor que el Snake de ayer» sirve;
+«que quede bien» no. Sin referencia, el crítico se conforma.
+
+Los comandos en español, y `estado` en vez de `status`:
+
+    /gauntlet <objetivo> [--modo ligero|normal|completo] [--referencia <qué batir>]
+    /gauntlet-estado [estado|tablero|ver|verificar|pausa|seguir|cancelar
+                      |aprobar <id>|forzar] [--tanda <id>]
+
+---
+
+### 3.48 · La lista de comandos del terminal | Alfa | 📋 los cinco primeros
+
+Hoy hay cinco: `/deshacer`, `/historial`, `/limpiar`, `/ayuda` y `/motor`. La
+mecánica está bien hecha —una tabla de `{ayuda, run}` en `app.js`— así que
+añadir uno cuesta muy poco. Los que faltan, por orden de lo que se usaría:
+
+| comando | qué hace | por qué |
+|---|---|---|
+| `/parar` | corta la tanda en curso | Hoy NO hay forma de parar. Es el punto 2 de la cola |
+| `/revisar [ruta]` | el `/review` que pide Alfa: lee, no toca, y da una lista de fallos con archivo y línea | Es lo que Violeta acaba de hacer con su propio código, a mano y bien. Convertirlo en comando lo hace repetible |
+| `/probar` | corre la batería y resume | 647 pruebas y hoy hay que salir a una consola para verlas |
+| `/carpeta <ruta>` | fija dónde trabaja | Cada instrucción empieza de cero. Con el explorador nuevo, además, ya se sabe qué carpeta se está mirando |
+| `/contexto <n>` | la ventana, desde el terminal | El panel ya existe; esto es lo mismo sin soltar el teclado |
+| `/modelo <nombre>` | cambia de cerebro | Está en el selector; desde aquí es un tirón menos |
+| `/arreglar <qué falla>` | pega el error y que lo persiga | El caso más repetido de todos |
+| `/explicar <archivo>` | qué hace esto y por qué | Para volver a un módulo de hace un mes |
+| `/bitacora` | los fallos de hoy | Existen y no se leen |
+| `/tareas` | el tablero sin cambiar de vista | Cuando estás en medio de algo |
+
+Uno que **no** pondría: `/limpiar-todo` o cualquier cosa que borre sin
+preguntar. La regla 2 es pedir permiso antes de romper, y un comando de una
+palabra que destruye es la forma más fácil de romperla.
+
+---
+
 ## 4 · Memoria y conocimiento
 
 | | Idea | De | Estado |
