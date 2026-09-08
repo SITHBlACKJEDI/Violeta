@@ -56,7 +56,17 @@ No existe ningún control de parada en la interfaz. Comprobado. Una tanda de
 doce pasos que arranca mal se mira hasta el final. Es lo que más falta hace de
 todo lo que no está.
 
-### B3. El contador de tokens es una estimación y lo parece a medias 🔶
+### B3. Las tipografías vienen de Google y la regla 1 dice que no 🔶
+`ui/index.html:13` pide tres familias a `fonts.googleapis.com`. La regla 1 del
+SPEC es «funciona sin internet salvo para lo que el usuario pida buscar», y una
+tipografía no es algo que el usuario pida buscar. Sin red, la consola da tres
+errores y la aplicación cae a `system-ui`, que en Windows 11 es Segoe UI: se
+degrada bien, así que no está roto, pero está incumpliendo.
+
+El arreglo es servirlas de `ui/fonts/`. Son cuatro archivos `.woff2` y no
+necesita ninguna dependencia nueva; hace falta descargarlas una vez.
+
+### B4. El contador de tokens es una estimación y lo parece a medias 🔶
 `ui/js/barra.js` cuenta caracteres partido por cuatro. Lleva su `~` delante, lo
 cual es honesto, pero con código o con acentos se desvía bastante. Falta un
 tokenizador de verdad, o preguntarle al motor.
