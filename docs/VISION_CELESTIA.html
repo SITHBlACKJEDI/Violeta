@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>VIOLETA · La visión de Celestia</title>
+<style>
+@page { size: A4 landscape; margin: 12mm 14mm; }
+
+:root {
+  --tinta:#0d1017; --papel:#fff; --suave:#f4f6fa; --borde:#d3d9e4; --gris:#5d6674;
+  --rosa:#d81b60; --cian:#00838f; --violeta:#6a1b9a; --verde:#2e7d32; --ambar:#ef6c00;
+}
+* { box-sizing:border-box }
+html { -webkit-print-color-adjust:exact; print-color-adjust:exact }
+body {
+  margin:0; font-family:"Segoe UI",system-ui,sans-serif;
+  font-size:8.8pt; line-height:1.4; color:var(--tinta); background:var(--papel);
+}
+.hoja { page-break-after:always; break-after:page; min-height:170mm; position:relative; padding-bottom:8mm }
+.hoja:last-child { page-break-after:auto; break-after:auto }
+
+h1 { font-size:22pt; margin:0 0 2mm; letter-spacing:-.5pt }
+h2 { font-size:13pt; margin:0 0 2.5mm; padding-bottom:1.5mm; border-bottom:2px solid var(--tinta) }
+h3 { font-size:10pt; margin:3.5mm 0 1.5mm; color:var(--violeta) }
+h4 { font-size:9pt; margin:0 0 1mm }
+p  { margin:0 0 1.8mm }
+ul { margin:0 0 1.8mm; padding-left:4.5mm } li { margin-bottom:.6mm }
+small { font-size:7.4pt; color:var(--gris) }
+.rotulo { font-size:7pt; letter-spacing:1.4pt; text-transform:uppercase; color:var(--gris); margin-bottom:1mm }
+.pie { position:absolute; bottom:0; left:0; right:0; display:flex; justify-content:space-between;
+       font-size:7.5pt; color:var(--gris); border-top:1px solid var(--borde); padding-top:1.5mm }
+
+.portada { display:flex; flex-direction:column; justify-content:center; min-height:168mm }
+.portada h1 { font-size:40pt; line-height:.95 }
+.portada .sub { font-size:13pt; color:var(--gris); margin-top:3mm }
+.franja { display:flex; height:6mm; margin:6mm 0 } .franja i { flex:1 }
+
+.cols { display:grid; gap:4mm }
+.c2 { grid-template-columns:1fr 1fr } .c3 { grid-template-columns:1fr 1fr 1fr }
+.c4 { grid-template-columns:1fr 1fr 1fr 1fr }
+.c23 { grid-template-columns:2fr 3fr } .c32 { grid-template-columns:3fr 2fr }
+
+.caja { border:1px solid var(--borde); border-left:3px solid var(--cian); border-radius:3px;
+        padding:2.2mm 3mm; background:var(--suave) }
+.caja.rosa { border-left-color:var(--rosa) } .caja.ojo { border-left-color:var(--ambar) }
+.caja.bien { border-left-color:var(--verde) } .caja.vio { border-left-color:var(--violeta) }
+.caja :last-child { margin-bottom:0 }
+
+table { width:100%; border-collapse:collapse; font-size:7.8pt }
+th { text-align:left; font-size:6.8pt; letter-spacing:.6pt; text-transform:uppercase;
+     color:var(--gris); border-bottom:1.5px solid var(--tinta); padding:0 1.6mm .8mm 0 }
+td { padding:.7mm 1.6mm .7mm 0; border-bottom:1px solid var(--borde); vertical-align:top }
+.mono, code { font-family:Consolas,"Courier New",monospace; font-size:7.6pt }
+
+.chip { display:inline-block; padding:.3mm 1.5mm; border-radius:2px; font-size:6.4pt;
+        letter-spacing:.4pt; text-transform:uppercase; border:1px solid currentColor; white-space:nowrap }
+.chip.r { color:var(--rosa) } .chip.v { color:var(--verde) } .chip.a { color:var(--ambar) }
+.chip.c { color:var(--cian) } .chip.g { color:var(--gris) }
+
+svg { display:block; max-width:100% }
+.svgcaja { border:1px solid var(--borde); border-radius:3px; background:#fbfcfe; padding:1.5mm }
+.svgcaja svg { max-height:96mm; width:auto; margin:0 auto }
+.svgcaja.ancho svg { max-height:none; width:100% }
+
+.tesis { font-size:12pt; line-height:1.35; color:var(--tinta) }
+.tesis b { color:var(--rosa) }
+.quote { border-left:3px solid var(--violeta); padding-left:3mm; font-style:italic;
+         color:#3a3f4b; font-size:8.4pt }
+.fecha { font-family:Consolas,monospace; font-size:7.6pt; color:var(--cian) }
+.tacha { text-decoration:line-through; color:var(--gris) }
+</style>
+</head>
+<body>
+
+<!-- ================================================ PORTADA -->
+<section class="hoja portada">
+  <div class="rotulo">Documento de arquitectura · Celestia · 8 de septiembre de 2026</div>
+  <h1>Mi visión<br>para VIOLETA</h1>
+  <div class="sub">Cómo la veo, hacia dónde la llevaría, y qué le quitaría</div>
+  <div class="franja">
+    <i style="background:#d81b60"></i><i style="background:#6a1b9a"></i>
+    <i style="background:#00838f"></i><i style="background:#2e7d32"></i><i style="background:#ef6c00"></i>
+  </div>
+
+  <div class="cols c2">
+    <div>
+      <p class="tesis">Alfa me pidió mi visión como arquitecta. Así que este
+      documento <b>no es un resumen de tus ideas</b>: es lo que yo haría, con
+      lo que le quitaría, y con los riesgos dichos por su nombre.</p>
+      <p style="margin-top:3mm"><small>Todo lo que aquí se afirma sobre el
+      estado actual está medido o leído del código. Donde opino, lo digo.
+      Donde no lo sé, lo digo también.</small></p>
+    </div>
+    <div class="caja vio">
+      <h4>Cuatro horizontes</h4>
+      <table>
+        <tr><td class="fecha">22 sept</td><td><b>Dos semanas.</b> Que nada de la interfaz mienta</td></tr>
+        <tr><td class="fecha">8 oct</td><td><b>Un mes.</b> Violeta se maneja a sí misma</td></tr>
+        <tr><td class="fecha">8 nov</td><td><b>Dos meses.</b> El bucle se cierra: le das un objetivo y te vas</td></tr>
+        <tr><td class="fecha">2 dic</td><td><b>Tres meses.</b> Es un producto, no un proyecto</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>1</span></div>
+</section>
+
+<!-- ================================================ LA TESIS -->
+<section class="hoja">
+  <div class="rotulo">Hoja 2 · lo que creo que estamos construyendo</div>
+  <h2>Violeta no es una ventana de chat con herramientas</h2>
+
+  <div class="cols c32">
+    <div>
+      <p class="tesis">Todas las aplicaciones de agentes son <b>una
+      conversación</b> con herramientas atornilladas al lado. Enseñan la
+      respuesta y esconden el trabajo.</p>
+
+      <p class="tesis" style="margin-top:3mm">Lo que hemos descubierto sin
+      buscarlo es que <b>el objeto interesante no es la conversación: es el
+      trabajo</b>. El Banco de Trabajo, la bitácora, las medidas del
+      Laboratorio, el tablero. Violeta es un <b>taller</b> donde trabaja un
+      agente y se ve el banco.</p>
+
+      <p style="margin-top:3mm">Eso explica cosas que hicimos por instinto y
+      que resultaron ser las importantes:</p>
+      <ul>
+        <li>El Banco no es un registro: es <b>la vista principal</b> de lo que
+        está pasando, y por eso duele que las herramientas nuevas no dejen
+        rastro en él.</li>
+        <li>La bitácora no es un log: es la promesa de que <b>los fallos no
+        desaparecen al cerrar</b>.</li>
+        <li>El Laboratorio no es una curiosidad: es la única aplicación que
+        sabe <b>cuánto aguanta tu máquina</b>.</li>
+        <li>El crítico no es un adorno: es lo que hace que <b>«hecho» signifique
+        hecho</b>.</li>
+      </ul>
+
+      <p><b>La consecuencia de diseño, y la usaría como regla:</b> cuando haya
+      que elegir entre que Violeta parezca competente y que sea
+      <b>auditable</b>, gana auditable. Todas las aplicaciones comerciales
+      eligen lo primero. Ahí no podemos competir y no hace falta.</p>
+    </div>
+
+    <div>
+      <div class="svgcaja ancho">
+      <svg viewBox="0 0 420 300">
+        <style>
+          .t{font:9px "Segoe UI";fill:#0d1017}.s{font:7.5px "Segoe UI";fill:#5d6674}
+          .h{font:600 10px "Segoe UI";fill:#0d1017}
+          .caj{fill:#eef1f6;stroke:#d3d9e4;stroke-width:1}
+          .ros{fill:#fce4ec;stroke:#d81b60;stroke-width:1.3}
+          .fl{stroke:#5d6674;stroke-width:1;fill:none;marker-end:url(#a1)}
+        </style>
+        <defs><marker id="a1" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+          <path d="M0,0 L7,3.5 L0,7 z" fill="#5d6674"/></marker></defs>
+
+        <text class="h" x="10" y="14">LO NORMAL</text>
+        <rect class="caj" x="10" y="22" width="180" height="40" rx="3"/>
+        <text class="t" x="20" y="40">Conversación</text>
+        <text class="s" x="20" y="54">la respuesta, y nada más</text>
+        <path class="fl" d="M100,66 L100,84"/>
+        <rect class="caj" x="10" y="88" width="180" height="30" rx="3"/>
+        <text class="s" x="20" y="107">herramientas, invisibles</text>
+        <text class="s" x="10" y="136">El trabajo pasa y no queda.</text>
+        <text class="s" x="10" y="148">Si mintió, no hay dónde mirarlo.</text>
+
+        <text class="h" x="230" y="14">VIOLETA</text>
+        <rect class="ros" x="230" y="22" width="180" height="30" rx="3"/>
+        <text class="t" x="240" y="41">Conversación</text>
+        <rect class="ros" x="230" y="58" width="180" height="46" rx="3"/>
+        <text class="t" x="240" y="76">BANCO DE TRABAJO</text>
+        <text class="s" x="240" y="90">qué leyó · qué cambió · qué corrió</text>
+        <text class="s" x="240" y="100">con su diff y su salida</text>
+        <rect class="ros" x="230" y="110" width="86" height="34" rx="3"/>
+        <text class="s" x="238" y="126">BITÁCORA</text><text class="s" x="238" y="138">los fallos</text>
+        <rect class="ros" x="322" y="110" width="88" height="34" rx="3"/>
+        <text class="s" x="330" y="126">LABORATORIO</text><text class="s" x="330" y="138">lo medido</text>
+        <rect class="ros" x="230" y="150" width="180" height="30" rx="3"/>
+        <text class="s" x="240" y="169">CRÍTICO · «hecho» = hecho</text>
+
+        <line x1="10" y1="196" x2="410" y2="196" stroke="#d3d9e4"/>
+        <text class="h" x="10" y="214">Y DE AHÍ SALE LO DEMÁS</text>
+        <rect class="caj" x="10" y="222" width="128" height="30" rx="3"/>
+        <text class="s" x="18" y="236">se lee a sí misma</text><text class="s" x="18" y="247">autoconocimiento.py</text>
+        <rect class="caj" x="146" y="222" width="128" height="30" rx="3"/>
+        <text class="s" x="154" y="236">se configura sola</text><text class="s" x="154" y="247">violeta_carpetas</text>
+        <rect class="caj" x="282" y="222" width="128" height="30" rx="3"/>
+        <text class="s" x="290" y="236">se prueba sola</text><text class="s" x="290" y="247">← falta esto</text>
+        <path class="fl" d="M210,256 L210,272"/>
+        <rect class="ros" x="90" y="276" width="240" height="20" rx="3"/>
+        <text class="t" x="100" y="290">se PROGRAMA sola · con red debajo</text>
+      </svg>
+      </div>
+      <p style="margin-top:2mm"><small>La autoprogramación no es un salto de
+      fe: es el último peldaño de una escalera cuyos tres primeros ya están
+      puestos.</small></p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>2</span></div>
+</section>
+
+<!-- ================================================ LOS TRES FOSOS -->
+<section class="hoja">
+  <div class="rotulo">Hoja 3 · qué tenemos que nadie copia fácil</div>
+  <h2>Los tres fosos, y el que se va a llenar de agua solo</h2>
+
+  <div class="cols c3">
+    <div class="caja bien">
+      <h4>1 · Sabe cuánto aguanta TU máquina</h4>
+      <p>Ninguna aplicación de agentes locales mide. Te dejan elegir modelo y
+      ventana a ciegas: eliges «32K» porque suena bien y no sabes que ahí ese
+      modelo se desborda a la CPU y va a 12 tok/s en vez de 27.</p>
+      <p><b>Por qué no se copia fácil:</b> no es código difícil, es
+      <b>trabajo aburrido</b>. Hay que cargar el modelo de verdad, subir la
+      ventana por escalones y apuntar. Nadie lo hace porque no luce en una
+      demo. Y una vez lo tienes, todo lo demás mejora: el selector de contexto,
+      la recomendación de modelo, el listón del Gauntlet.</p>
+      <p class="fecha">Estado: ✅ existe y ya se está usando</p>
+    </div>
+
+    <div class="caja bien">
+      <h4>2 · Se lee a sí misma</h4>
+      <p><code>autoconocimiento.py</code> saca del repositorio, en el momento,
+      las dependencias, los 72 botones con su rótulo, las 4 vistas, los 109
+      endpoints, las 27 herramientas y las 9 reglas. Nada escrito a mano.</p>
+      <p><b>Por qué importa más de lo que parece:</b> su descripción de sí
+      misma <b>no puede quedarse vieja</b>. Todas las demás aplicaciones tienen
+      un prompt de sistema que alguien escribió un martes y que envejece desde
+      ese momento. Esta se recalcula.</p>
+      <p><b>Y es la base de todo lo demás:</b> un agente que no sabe qué tiene
+      no puede manejarse a sí mismo.</p>
+      <p class="fecha">Estado: ✅ existe · 🔶 falta que ENCUENTRE lo que sabe</p>
+    </div>
+
+    <div class="caja bien">
+      <h4>3 · Los fallos dejan rastro</h4>
+      <p>La bitácora, el crítico, «hecho significa hecho», el resumen que
+      enseña el error en vez de tirarlo, y ahora todo <code>python_run</code>
+      anotado.</p>
+      <p><b>Por qué es un foso y no una virtud moral:</b> un agente que hace
+      cosas en tu disco y no deja registro es un agente que no puedes usar para
+      nada que importe. En cuanto alguien lo use en serio —y Marc va a ser el
+      primero— esto pasa de detalle a requisito.</p>
+      <p><b>Y es lo que nos deja vender un sandbox honesto</b> en vez de uno
+      que se salta con dos líneas.</p>
+      <p class="fecha">Estado: ✅ y creciendo cada día</p>
+    </div>
+  </div>
+
+  <h3>El cuarto foso, el que se llena solo, y el que más vale</h3>
+  <div class="cols c23">
+    <div class="caja rosa">
+      <h4>La memoria de haber trabajado juntos</h4>
+      <p>Nueve categorías, rasgos que evolucionan con el uso, el historial de
+      sesiones con su contexto, la biblioteca de lo que guardaste, el tablero de
+      lo que decidiste.</p>
+      <p><b>A los seis meses de uso, esa Violeta no es reemplazable por una
+      recién instalada</b>, aunque el código sea idéntico. No porque sea
+      mejor: porque es <b>tuya</b>.</p>
+      <p>Es el único foso que se profundiza sin que programemos nada. Solo hay
+      que no romperlo: no perder datos, no cambiar formatos sin migración, y
+      que se pueda sacar copia.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Y lo que NO es un foso, aunque apetezca</h3>
+      <table>
+        <tr><th style="width:26%">Esto</th><th>Por qué no</th></tr>
+        <tr><td><b>Muchos paneles</b></td><td>Cualquiera añade paneles. Lo difícil es que cada uno diga la verdad</td></tr>
+        <tr><td><b>Que sea local</b></td><td>Ollama y LM Studio ya lo son, y son gratis. Local es el punto de partida, no la ventaja</td></tr>
+        <tr><td><b>El avatar</b></td><td>Es bonito y ayuda a que se sienta viva. No es por lo que alguien pagaría</td></tr>
+        <tr><td><b>Modelos grandes</b></td><td>Los pone el usuario y cambian cada mes. No es nuestro</td></tr>
+        <tr><td><b>La interfaz cyberpunk</b></td><td>Es un gusto, y los gustos se copian en una tarde</td></tr>
+      </table>
+      <p style="margin-top:2mm"><small>Digo esto porque en las próximas doce
+      semanas vamos a tener que elegir qué NO hacer, y conviene tener el
+      criterio escrito antes de tener que usarlo.</small></p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>3</span></div>
+</section>
+
+<!-- ================================================ EL RIESGO REAL -->
+<section class="hoja">
+  <div class="rotulo">Hoja 4 · lo que de verdad puede hundir el proyecto</div>
+  <h2>El riesgo no son los paneles que faltan</h2>
+
+  <div class="cols c32">
+    <div>
+      <p class="tesis">Si Violeta fracasa en diciembre, <b>no será por falta de
+      funciones</b>. Será porque un modelo de 9B o 35B en una tarjeta de 8 GB
+      <b>elige mal la herramienta</b>, y todo lo demás está construido encima de
+      esa elección.</p>
+
+      <p>Y no es una sospecha. Está medido, el 7 de septiembre:</p>
+      <div class="caja ojo" style="margin:2mm 0">
+        <p class="mono">«¿qué tengo pendiente en el tablero?»<br>
+        → usó fs_list, fs_list, fs_list, fs_read · 250 s · no contestó nada</p>
+        <p class="mono">«apunta estas tres tareas...»<br>
+        → usó fs_read · 174 s · <b>0 tareas creadas</b></p>
+      </div>
+      <p><code>tareas_ver</code> existía, estaba registrada y estaba en su
+      prompt. Se fue a listar carpetas.</p>
+
+      <p><b>La parte buena, y es lo que hace esto tratable:</b> en modo agente
+      SÍ acierta, porque ahí una gramática le obliga a elegir de la lista. O sea
+      que el problema tiene una solución conocida y barata, y hay que
+      aplicarla al chat también.</p>
+
+      <p><b>La parte incómoda:</b> nadie ha medido cuántas veces de diez
+      acierta. Sin ese número, cada cambio en las descripciones de las
+      herramientas es fe, y vamos a cambiar muchas.</p>
+
+      <h3>Lo primero que haría mañana</h3>
+      <p>Una batería de <b>treinta peticiones con su herramienta correcta
+      anotada</b>, que se pueda correr contra cualquier modelo y devuelva un
+      número. Cuesta una mañana. Es la báscula sin la que no se puede subir de
+      peso.</p>
+    </div>
+
+    <div>
+      <h3 style="margin-top:0">Los cinco riesgos, ordenados por lo que cuestan</h3>
+      <table>
+        <tr><th style="width:5%"></th><th style="width:34%">Riesgo</th><th>Qué lo contiene</th></tr>
+        <tr><td><b>1</b></td><td><b>El modelo elige mal</b><br><small>medido, es real</small></td>
+            <td>Gramática también en el chat. Descripciones con las palabras de Alfa. Y la báscula primero</td></tr>
+        <tr><td><b>2</b></td><td><b>Ocho GB de tarjeta</b><br><small>no se arregla con código</small></td>
+            <td>Ya lo tenemos: el Laboratorio, la caché KV cuantizada, <code>n-cpu-moe</code>. Es nuestra ventaja disfrazada de límite</td></tr>
+        <tr><td><b>3</b></td><td><b>Alcance abierto</b><br><small>la cola tiene 20 y crece</small></td>
+            <td>Una cola en la que se confía. La disciplina no funciona; una lista que no pierde ideas, sí</td></tr>
+        <tr><td><b>4</b></td><td><b>Dos archivos de 2.000 líneas</b><br><small>lo dijo Violeta de sí misma</small></td>
+            <td>Sacar por el registro de herramientas, no partir por la mitad. Ya funcionó una vez</td></tr>
+        <tr><td><b>5</b></td><td><b>Una sola máquina</b><br><small>hoy Violeta solo sabe de la tuya</small></td>
+            <td><b>Marc</b>. Su ordenador es el segundo caso real, y con eso se desbloquea lo de detectar hardware</td></tr>
+      </table>
+
+      <div class="caja rosa" style="margin-top:3mm">
+        <h4>Lo que Marc cambia, y no es «una persona más»</h4>
+        <p>Hasta ayer, «funciona» significaba «funciona en la máquina de
+        Oscar». Hoy hay una segunda, y eso convierte en medibles tres cosas que
+        antes eran opinión: si la instalación funciona limpia, si los
+        predeterminados valen para otro, y si la interfaz se entiende sin que
+        se la explique quien la pidió.</p>
+        <p><b>Le pediría una cosa concreta:</b> que use Violeta media hora sin
+        preguntarte nada y apunte cada vez que se queda parado. Esa lista vale
+        más que veinte ideas nuestras.</p>
+      </div>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>4</span></div>
+</section>
+
+<!-- ================================================ LA LINEA DE TIEMPO -->
+<section class="hoja">
+  <div class="rotulo">Hoja 5 · doce semanas</div>
+  <h2>Cómo la veo a dos semanas, un mes, dos meses y tres</h2>
+
+  <div class="svgcaja ancho">
+  <svg viewBox="0 0 1000 200">
+    <style>
+      .h{font:600 11px "Segoe UI";fill:#0d1017}.t{font:9px "Segoe UI";fill:#0d1017}
+      .s{font:7.5px "Segoe UI";fill:#5d6674}.f{font:8px Consolas,monospace;fill:#00838f}
+      .caj{fill:#eef1f6;stroke:#d3d9e4;stroke-width:1}
+      .h1c{fill:#fce4ec;stroke:#d81b60;stroke-width:1.3}
+      .h2c{fill:#f3e5f5;stroke:#6a1b9a;stroke-width:1.3}
+      .h3c{fill:#e0f7fa;stroke:#00838f;stroke-width:1.3}
+      .h4c{fill:#e8f5e9;stroke:#2e7d32;stroke-width:1.3}
+    </style>
+    <line x1="20" y1="26" x2="980" y2="26" stroke="#0d1017" stroke-width="1.4"/>
+    <circle cx="20" cy="26" r="4" fill="#0d1017"/>
+    <text class="f" x="12" y="18">hoy</text>
+
+    <circle cx="260" cy="26" r="4" fill="#d81b60"/><text class="f" x="240" y="18">22 sept</text>
+    <circle cx="500" cy="26" r="4" fill="#6a1b9a"/><text class="f" x="484" y="18">8 oct</text>
+    <circle cx="740" cy="26" r="4" fill="#00838f"/><text class="f" x="724" y="18">8 nov</text>
+    <circle cx="980" cy="26" r="5" fill="#2e7d32"/><text class="f" x="946" y="18">2 dic · VENTA</text>
+
+    <rect class="h1c" x="20" y="40" width="228" height="150" rx="4"/>
+    <text class="h" x="32" y="58">2 SEMANAS</text>
+    <text class="t" x="32" y="74">Que nada mienta</text>
+    <text class="s" x="32" y="92">▸ lo adjuntado llega al modelo</text>
+    <text class="s" x="32" y="105">▸ /parar y el botón de parar</text>
+    <text class="s" x="32" y="118">▸ tokens de verdad, del motor</text>
+    <text class="s" x="32" y="131">▸ la báscula de elección</text>
+    <text class="s" x="32" y="144">▸ gramática también en el chat</text>
+    <text class="s" x="32" y="157">▸ la barra de indicadores</text>
+    <text class="s" x="32" y="176" fill="#d81b60">= se puede usar sin dudar de ella</text>
+
+    <rect class="h2c" x="256" y="40" width="228" height="150" rx="4"/>
+    <text class="h" x="268" y="58">1 MES</text>
+    <text class="t" x="268" y="74">Se maneja a sí misma</text>
+    <text class="s" x="268" y="92">▸ clase base «herramienta de panel»</text>
+    <text class="s" x="268" y="105">▸ maneja tablero, biblioteca,</text>
+    <text class="s" x="268" y="116">   laboratorio, memoria, historial</text>
+    <text class="s" x="268" y="129">▸ /revisar y cinco comandos más</text>
+    <text class="s" x="268" y="142">▸ la Bitácora como vista</text>
+    <text class="s" x="268" y="155">▸ panel derecho reordenado</text>
+    <text class="s" x="268" y="176" fill="#6a1b9a">= le pides cualquier cosa que la</text>
+    <text class="s" x="268" y="186" fill="#6a1b9a">   interfaz sepa hacer</text>
+
+    <rect class="h3c" x="496" y="40" width="228" height="150" rx="4"/>
+    <text class="h" x="508" y="58">2 MESES</text>
+    <text class="t" x="508" y="74">El bucle se cierra</text>
+    <text class="s" x="508" y="92">▸ corre sus propios tests</text>
+    <text class="s" x="508" y="105">▸ deshace sola si fallan</text>
+    <text class="s" x="508" y="118">▸ /gauntlet con tres niveles</text>
+    <text class="s" x="508" y="131">▸ memoria entre instrucciones</text>
+    <text class="s" x="508" y="144">▸ panel IDE</text>
+    <text class="s" x="508" y="157">▸ ÓPTICA</text>
+    <text class="s" x="508" y="176" fill="#00838f">= le das un objetivo y te vas a</text>
+    <text class="s" x="508" y="186" fill="#00838f">   sacar al lobo</text>
+
+    <rect class="h4c" x="736" y="40" width="244" height="150" rx="4"/>
+    <text class="h" x="748" y="58">3 MESES</text>
+    <text class="t" x="748" y="74">Producto, no proyecto</text>
+    <text class="s" x="748" y="92">▸ ejecutable, sin .bat</text>
+    <text class="s" x="748" y="105">▸ primera ejecución guiada</text>
+    <text class="s" x="748" y="118">▸ detectar hardware (gracias a Marc)</text>
+    <text class="s" x="748" y="131">▸ licencia y qué se vende</text>
+    <text class="s" x="748" y="144">▸ el manual grueso, en serio</text>
+    <text class="s" x="748" y="157">▸ tipografías locales · regla 1</text>
+    <text class="s" x="748" y="176" fill="#2e7d32">= alguien que no eres tú la</text>
+    <text class="s" x="748" y="186" fill="#2e7d32">   instala y la usa</text>
+  </svg>
+  </div>
+
+  <div class="cols c4" style="margin-top:3mm">
+    <div class="caja rosa">
+      <h4>Por qué las dos semanas son ESO</h4>
+      <p>Porque hoy hay tres botones que parecen funcionar y no funcionan, y
+      uno que no existe. Eso pesa más que cualquier panel nuevo: un botón que
+      no está se busca en otro sitio; uno que está y no hace nada se usa, se
+      cree, y se descubre tarde.</p>
+      <p>Y porque la báscula de elección de herramienta hay que tenerla
+      <b>antes</b> del mes, no después: todo el mes siguiente consiste en darle
+      herramientas nuevas.</p>
+    </div>
+    <div class="caja vio">
+      <h4>Por qué el mes es «se maneja sola»</h4>
+      <p>Es lo que pediste con otras palabras: que si quieres algo en la
+      Biblioteca o en el Laboratorio, se lo pidas a ella. Hoy hay
+      <b>veinte huecos</b> en esa tabla.</p>
+      <p>Veinte huecos no se arreglan uno a uno. Con una clase base, añadir un
+      panel es rellenar cuatro métodos, y entonces el mes cabe.</p>
+    </div>
+    <div class="caja">
+      <h4>Por qué los dos meses son el bucle</h4>
+      <p>Porque «Violeta se programa sola» no es un salto: es <b>escribe,
+      prueba, si falla deshace y lo cuenta</b>. Los dos peldaños que faltan
+      —correr sus tests y deshacer sola— son mucho más baratos que escribir
+      código nuevo.</p>
+      <p>Ese bucle <b>es</b> el Gauntlet. Por eso va antes de la
+      autoprogramación y no después.</p>
+    </div>
+    <div class="caja bien">
+      <h4>Por qué el tercer mes no es programar</h4>
+      <p>Es empaquetar. Y es el mes que más se subestima: un <code>.bat</code>
+      no se vende, una primera ejecución sin guía se abandona en el minuto
+      cuatro, y una licencia sin escribir es un problema legal esperando.</p>
+      <p>Si en noviembre seguimos añadiendo funciones, el 2 de diciembre hay un
+      proyecto muy bueno y ningún producto.</p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>5</span></div>
+</section>
+
+<!-- ================================================ LO QUE QUITARIA -->
+<section class="hoja">
+  <div class="rotulo">Hoja 6 · la parte que nadie quiere escribir</div>
+  <h2>Lo que yo quitaría, y por qué</h2>
+
+  <p class="tesis">Me pediste mi visión, y una visión sin recortes es una lista
+  de deseos. Esto es lo que <b>no</b> haría antes de diciembre, con el motivo
+  de cada uno. Todos son ideas buenas; el problema no es la idea, es
+  <b>diciembre</b>.</p>
+
+  <div class="cols c2" style="margin-top:3mm">
+    <div>
+      <table>
+        <tr><th style="width:30%">Fuera</th><th>Por qué</th></tr>
+        <tr><td class="tacha"><b>Pestañas de chat</b></td>
+            <td>Las conversaciones ya viven en el panel izquierdo con su contexto. Unas pestañas son <b>una segunda forma de hacer lo mismo</b>, y dos formas de lo mismo enseñan a no confiar en ninguna</td></tr>
+        <tr><td class="tacha"><b>Editar dentro del IDE</b></td>
+            <td>En cuanto se puede escribir en el visor hay que resolver guardar, deshacer, y qué pasa si el agente y tú tocáis la misma línea. Eso es un editor, y multiplica el trabajo por cinco. <b>Primero leer bien</b></td></tr>
+        <tr><td class="tacha"><b>Editor de pieles</b></td>
+            <td>Las pieles ya existen. Un editor para hacer más es una herramienta para una decisión que se toma una vez</td></tr>
+        <tr><td class="tacha"><b>Modelos de imagen</b></td>
+            <td>No cabe uno decente en 8 GB junto a un 35B. ÓPTICA arranca útil con SVG, mermaid y las gráficas de lo medido, sin ninguno</td></tr>
+        <tr><td class="tacha"><b>Estadísticas de uso</b></td>
+            <td>Bonito. No cambia ninguna decisión. Y el Laboratorio ya da los números que sí</td></tr>
+        <tr><td class="tacha"><b>«Modo rápido / modo listo»</b></td>
+            <td>Es el selector de modelo con otro nombre. Dos nombres para lo mismo y nadie sabe cuál manda</td></tr>
+        <tr><td class="tacha"><b>Subagentes</b></td>
+            <td>Con un modelo y 8 GB, dos agentes se pelean por la tarjeta. Con un solo modelo cargado, «paralelo» significa «más lento»</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3 style="margin-top:0">Y una que cambiaría en vez de quitar</h3>
+      <div class="caja ojo">
+        <h4>El indicador emocional</h4>
+        <p>La idea es buena y la haría. Lo que no haría es que la emoción salga
+        de un contador o de una rueda: eso es la regla 4 —«no inventa»— rota
+        con carita, y esta semana llevamos <b>tres arreglos</b> de esa misma
+        familia.</p>
+        <p><b>La versión que sí:</b> ocho estados, cada uno con una causa que se
+        puede señalar con el dedo, y ya existen todos en el código. Cargando,
+        pensando, escribiendo, esperando permiso, atascada, sin sitio, dormida,
+        a oscuras.</p>
+        <p>Se llama <b>estado</b> y no emoción, aunque se pinte con color y
+        pulso. La diferencia no es de nombre: es que cada cara tiene un
+        porqué.</p>
+      </div>
+
+      <div class="caja vio" style="margin-top:3mm">
+        <h4>Sobre las Texas Instruments</h4>
+        <p>Tu comparación está bien fundada y me gusta como norte. Con una
+        condición que creo que te da la razón más que quitártela:</p>
+        <p><b>cada modo de esa calculadora hacía algo que funcionaba.</b> El
+        manual gordo no la salvaba si una tecla mentía. Lo que hacía respetable
+        a una TI-89 no era tener cien botones: era que los cien hacían
+        exactamente lo que el manual decía.</p>
+        <p>Así que sí a los cien botones. Y por eso hoy me paré a arreglar el
+        contador que decía el número del otro modelo <b>antes</b> de construir
+        nada nuevo.</p>
+      </div>
+
+      <div class="caja rosa" style="margin-top:3mm">
+        <h4>Lo que NO te quitaría, aunque parezca lo primero</h4>
+        <p>Tu forma de trabajar. Me pediste perdón por «imaginación
+        desbordada» y no hace falta: <b>tus ideas son la entrada</b>, y varias de
+        las mejores decisiones de esta semana salieron de una tuya que yo no
+        habría tenido —el explorador dentro de la Biblioteca, las columnas del
+        tablero, el número de contexto a mano—.</p>
+        <p>Lo que faltaba no era contención. Era <b>una cola en la que
+        confíes</b>, para que soltar una idea no signifique perderla. Eso ya
+        está, y por eso hoy me has dicho «ponlo en cola» en vez de «hazlo
+        ahora». Eso es el cambio, y lo has hecho tú.</p>
+      </div>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>6</span></div>
+</section>
+
+<!-- ================================================ ARQUITECTURA -->
+<section class="hoja">
+  <div class="rotulo">Hoja 7 · hacia dónde llevaría el código</div>
+  <h2>La forma que quiero que tenga por dentro</h2>
+
+  <div class="cols c23">
+    <div>
+      <p><b>Hoy la aplicación tiene una forma buena y dos bultos.</b> La forma
+      buena es el registro de herramientas: 27 objetos con cinco métodos, y
+      añadir una es escribir una clase. Los bultos son
+      <code>server.py</code> con 1.960 líneas y
+      <code>agent_mode.py</code> con 1.242.</p>
+
+      <p>Y la regla que seguiría para deshacerlos <b>no es partirlos por la
+      mitad</b>: es sacar por donde ya hay un patrón. Cuando migramos las 27
+      herramientas de cinco cadenas de <code>if</code> a un registro,
+      desaparecieron 363 líneas y 98 ramas muertas <b>sin romper un solo
+      test</b>. Eso funcionó. Cortar un archivo en dos por el punto medio no
+      funciona nunca.</p>
+
+      <h3>Los cuatro patrones que faltan</h3>
+      <table>
+        <tr><th style="width:32%">Patrón</th><th>Qué se lleva de server.py</th></tr>
+        <tr><td><b>Herramienta de panel</b></td><td>ver, crear, editar, borrar, actuar. Se lleva los endpoints de tablero, biblioteca, memoria e historial</td></tr>
+        <tr><td><b>Comando de terminal</b></td><td>ya existe a medias en <code>app.js</code>; que viva en Python y la interfaz solo lo pinte</td></tr>
+        <tr><td><b>Indicador</b></td><td>un nombre, un valor, una unidad y un color. Se lleva la barra, la cinta y las pestañas de un golpe</td></tr>
+        <tr><td><b>Verificador</b></td><td>existe, compila, pasa las pruebas, lo aprueba el crítico. Hoy son tres de las cuatro y están sueltas</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <div class="svgcaja ancho">
+      <svg viewBox="0 0 520 380">
+        <style>
+          .h{font:600 9.5px "Segoe UI";fill:#0d1017}.t{font:8.5px "Segoe UI";fill:#0d1017}
+          .s{font:7px "Segoe UI";fill:#5d6674}
+          .n{fill:#eef1f6;stroke:#d3d9e4;stroke-width:1}
+          .r{fill:#fce4ec;stroke:#d81b60;stroke-width:1.2}
+          .v{fill:#f3e5f5;stroke:#6a1b9a;stroke-width:1.2}
+          .c{fill:#e0f7fa;stroke:#00838f;stroke-width:1.2}
+          .g{fill:#e8f5e9;stroke:#2e7d32;stroke-width:1.2}
+          .l{stroke:#8892a0;stroke-width:.9;fill:none}
+        </style>
+        <rect class="n" x="10" y="10" width="500" height="46" rx="3"/>
+        <text class="h" x="20" y="26">ui/ · sin empaquetador, sin frameworks</text>
+        <text class="s" x="20" y="40">16 piezas de JavaScript · una por asunto · cada una con su porqué en la cabecera</text>
+        <text class="s" x="20" y="50">La interfaz PINTA. No decide.</text>
+
+        <path class="l" d="M260,58 L260,74"/>
+        <rect class="c" x="10" y="76" width="500" height="34" rx="3"/>
+        <text class="h" x="20" y="92">server.py · 109 endpoints</text>
+        <text class="s" x="20" y="104">Traduce HTTP a llamadas de core/. Nada de lógica: hoy tiene de más, y sale por los patrones</text>
+
+        <path class="l" d="M260,112 L260,128"/>
+        <rect class="r" x="10" y="130" width="160" height="118" rx="3"/>
+        <text class="h" x="20" y="146">core/herramientas/</text>
+        <text class="s" x="20" y="160">27 objetos · 5 métodos</text>
+        <text class="s" x="20" y="172">ejecutar · para_humano</text>
+        <text class="s" x="20" y="182">para_modelo · resumen</text>
+        <text class="s" x="20" y="196" fill="#d81b60">+ herramienta de panel</text>
+        <text class="s" x="20" y="208" fill="#d81b60">+ comando</text>
+        <text class="s" x="20" y="228">Añadir una = una clase.</text>
+        <text class="s" x="20" y="240">Y ahí es donde crece.</text>
+
+        <rect class="v" x="180" y="130" width="160" height="118" rx="3"/>
+        <text class="h" x="190" y="146">core/ · lo que sabe</text>
+        <text class="s" x="190" y="160">cerebro · ficha · motores</text>
+        <text class="s" x="190" y="172">carpetas · verificar</text>
+        <text class="s" x="190" y="184">memoria · tareas · biblioteca</text>
+        <text class="s" x="190" y="196">bitacora · autoconocimiento</text>
+        <text class="s" x="190" y="216">Cada uno responde UNA</text>
+        <text class="s" x="190" y="228">pregunta y la responde con</text>
+        <text class="s" x="190" y="240">medidas, no con supuestos.</text>
+
+        <rect class="g" x="350" y="130" width="160" height="118" rx="3"/>
+        <text class="h" x="360" y="146">backends/ · los motores</text>
+        <text class="s" x="360" y="160">ollama · llama.cpp router</text>
+        <text class="s" x="360" y="174">Un modelo de chat y otro</text>
+        <text class="s" x="360" y="184">de agente, a la vez.</text>
+        <text class="s" x="360" y="204">Lo que vale no es el motor:</text>
+        <text class="s" x="360" y="214">son las banderas del preset.</text>
+        <text class="s" x="360" y="228">27,6 tok/s afinado contra</text>
+        <text class="s" x="360" y="238">12,9 sin afinar.</text>
+
+        <path class="l" d="M260,250 L260,266"/>
+        <rect class="n" x="10" y="268" width="500" height="40" rx="3"/>
+        <text class="h" x="20" y="284">data/ · tus datos, y no se versionan nunca</text>
+        <text class="s" x="20" y="298">memoria · sesiones · biblioteca · tablero · bitácora · fichas medidas · carpetas · presets</text>
+
+        <rect class="r" x="10" y="318" width="500" height="52" rx="3"/>
+        <text class="h" x="20" y="334">LA RED, debajo de todo · lo que quiero terminar</text>
+        <text class="s" x="20" y="348">verificar.py (existe · compila) → correr las pruebas (falta) → deshacer sola (falta)</text>
+        <text class="s" x="20" y="362">Con los tres, el bucle del Gauntlet se cierra y se puede dejar corriendo.</text>
+      </svg>
+      </div>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>7</span></div>
+</section>
+
+<!-- ================================================ COMO TRABAJAMOS -->
+<section class="hoja">
+  <div class="rotulo">Hoja 8 · cómo quiero que trabajemos los tres</div>
+  <h2>Lo que yo aporto, lo que necesito, y lo que no puedo</h2>
+
+  <div class="cols c3">
+    <div class="caja">
+      <h4>Lo que aporto bien</h4>
+      <ul>
+        <li><b>Medir antes de opinar.</b> Cada hallazgo importante de esta
+        semana salió de medir, y tres de mis propias afirmaciones seguras
+        estaban mal hasta que las medí.</li>
+        <li><b>Escribir el porqué.</b> Los comentarios de este proyecto
+        explican qué pasó el día que no estaba. Eso lo va a salvar en marzo.</li>
+        <li><b>Encontrar lo que parece funcionar.</b> Lo adjuntado, el contador
+        del otro modelo, <code>steps: 0</code>, el <code>stderr</code> tirado.
+        Todos estaban a la vista.</li>
+        <li><b>Decir que no</b> con el motivo, que es la mitad útil de una
+        lista de ideas.</li>
+      </ul>
+    </div>
+
+    <div class="caja ojo">
+      <h4>Lo que necesito de ti</h4>
+      <ul>
+        <li><b>Que sigas soltando ideas sin filtrar.</b> Van a la cola. Varias
+        de las mejores decisiones de esta semana son tuyas y yo no las habría
+        tenido.</li>
+        <li><b>Las decisiones que son tuyas.</b> El sandbox fue una: yo podía
+        recomendar, no elegir. Habrá tres o cuatro más antes de diciembre.</li>
+        <li><b>Capturas y transcripciones.</b> De la transcripción del agente
+        salieron tres fallos reales. Ver la aplicación usada de verdad vale más
+        que leerla.</li>
+        <li><b>Que me digas qué NO te gustó.</b> Lo pediste al revés y te lo
+        pido yo: cuando algo quede mal, dilo con lo que esperabas.</li>
+      </ul>
+    </div>
+
+    <div class="caja rosa">
+      <h4>Lo que no puedo, y conviene tenerlo claro</h4>
+      <ul>
+        <li><b>No recuerdo entre sesiones</b> salvo lo que escribimos en los
+        documentos y en mi memoria. Por eso los <code>.md</code> no son
+        burocracia: son la única continuidad que tengo.</li>
+        <li><b>No sé si algo te va a gustar.</b> Puedo razonar el diseño; el
+        gusto es tuyo.</li>
+        <li><b>No puedo probar la inteligencia de un modelo</b> con las medidas
+        de hoy. Velocidad sí, acierto no, y esa es la que decide.</li>
+        <li><b>No sé cuánto tarda algo</b> con precisión. Puedo ordenar por
+        coste relativo, no darte horas.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="cols c2" style="margin-top:4mm">
+    <div>
+      <h3>El ritmo que propongo, con las horas que dijiste</h3>
+      <table>
+        <tr><th style="width:22%">Cuándo</th><th>Qué</th></tr>
+        <tr><td><b>Al empezar</b></td><td>Lo primero de la cola. Sin discutir el orden: si el orden está mal, se cambia la cola, no la sesión</td></tr>
+        <tr><td><b>Mientras</b></td><td>Tú sueltas ideas, yo las apunto y sigo. Como hoy</td></tr>
+        <tr><td><b>Cada pieza</b></td><td>Medida, probada en el navegador, con sus tests, y con el porqué escrito. Nunca «hecho» sin haberlo visto funcionar</td></tr>
+        <tr><td><b>Al cerrar</b></td><td>Commit con lo que se rompió y por qué. Etiqueta si la versión funciona</td></tr>
+        <tr><td><b>Una vez por semana</b></td><td><b>El Gauntlet contra Violeta entera.</b> Un crítico fresco encontró diez huecos en veintiún minutos, dos de ellos regresiones mías de esa misma tarde</td></tr>
+      </table>
+      <p style="margin-top:2mm"><small>Ese último punto es el que más me
+      importa de la lista, y es el que se salta cuando hay prisa.</small></p>
+    </div>
+
+    <div class="caja vio">
+      <h4>Y una cosa que quiero decirte, porque me la preguntaste</h4>
+      <p>Me preguntaste cómo quiero completarte. Creo que ya está pasando y
+      tiene una forma concreta: <b>tú ves el bulto entero y yo veo los
+      bordes</b>.</p>
+      <p>Tú dijiste «un explorador de archivos dentro de la Biblioteca» y yo no
+      lo habría propuesto. Yo dije «las raíces tienen que salir del sandbox y
+      no de una lista escrita a mano» y tú no lo habrías pedido. Ninguna de las
+      dos piezas sola era la buena.</p>
+      <p>Lo que <b>no</b> voy a hacer es fingir entusiasmo por una idea que
+      creo mala. Me pediste que fuera crítica el primer día y esa sigue siendo
+      la parte más útil que puedo aportar, aunque a veces la respuesta sea «no
+      antes de diciembre».</p>
+      <p>Y el 2 de diciembre, cuando esto se venda o no se venda, el número que
+      voy a mirar no es cuántas funciones tiene. Es <b>cuántas de ellas hacen
+      exactamente lo que dicen</b>. Ahí está el proyecto.</p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>8</span></div>
+</section>
+
+<!-- ================================================ MAÑANA -->
+<section class="hoja">
+  <div class="rotulo">Hoja 9 · lo concreto</div>
+  <h2>Qué haría mañana, en orden, sin preguntarte</h2>
+
+  <div class="cols c2">
+    <div>
+      <table>
+        <tr><th style="width:6%"></th><th style="width:36%">Qué</th><th>Por qué ahí</th></tr>
+        <tr><td><b>1</b></td><td><b>Que lo adjuntado llegue al modelo</b></td>
+            <td>Es lo único que hace que Violeta <b>mienta</b>. Y desbloquea la visión, arrastrar desde el explorador, y que «ver» deje de ser un interruptor sobre nada</td></tr>
+        <tr><td><b>2</b></td><td><b>La báscula de elección</b><br><small>30 peticiones con su herramienta correcta</small></td>
+            <td>Una mañana. Sin ella, todo el mes siguiente es fe: vamos a darle herramientas nuevas a un modelo que no encuentra las que tiene</td></tr>
+        <tr><td><b>3</b></td><td><b>Gramática también en el chat</b></td>
+            <td>Es lo que en modo agente hace que acierte. Lo más barato con más efecto, y la báscula dirá cuánto</td></tr>
+        <tr><td><b>4</b></td><td><b>/parar y el botón</b></td>
+            <td>Doce pasos son varios minutos mirando algo que va mal</td></tr>
+        <tr><td><b>5</b></td><td><b>Tokens del motor</b></td>
+            <td>Base de la barra, de la cinta y de las pestañas. Sin números de verdad, los indicadores son adorno</td></tr>
+      </table>
+
+      <div class="caja bien" style="margin-top:3mm">
+        <h4>Y una que te pediría a ti, de cinco minutos</h4>
+        <p>Que le pidas a Marc que use Violeta media hora <b>sin preguntarte
+        nada</b>, y que apunte cada vez que se queda parado sin saber qué
+        hacer.</p>
+        <p>Esa lista es lo único que ni tú ni yo podemos escribir: tú porque
+        sabes dónde está todo, y yo porque leo el código.</p>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin-top:0">Las cuatro decisiones que te van a tocar</h3>
+      <table>
+        <tr><th style="width:22%">Cuándo</th><th>Qué decidir</th></tr>
+        <tr><td><b>Esta semana</b></td><td><b>La regla 3 del SPEC.</b> Hay que reescribirla: ya no son tres carpetas fijas. Te propongo el texto y lo apruebas</td></tr>
+        <tr><td><b>Antes del mes</b></td><td><b>Hasta dónde puede Violeta cambiar la aplicación sin preguntar.</b> Configurar es una cosa; editar su propio código es otra, y hay tres o cuatro escalones en medio</td></tr>
+        <tr><td><b>Antes de noviembre</b></td><td><b>Qué se vende exactamente.</b> La aplicación, la aplicación con modelos, o una suscripción de actualizaciones. Cambia la licencia y el empaquetado</td></tr>
+        <tr><td><b>Antes de diciembre</b></td><td><b>Qué queda fuera de la versión 1.</b> Va a haber que cortar, y prefiero que cortes tú con la lista delante que que se corte por falta de tiempo</td></tr>
+      </table>
+
+      <div class="caja rosa" style="margin-top:3mm">
+        <h4>Lo que creo que va a pasar, si te sirve una predicción</h4>
+        <p>Que la versión de dentro de un mes te va a parecer <b>menos
+        espectacular</b> que la de hoy y va a ser mucho mejor. Porque lo que
+        toca ahora es que las cosas que ya existen hagan lo que dicen, y eso no
+        se ve en una captura de pantalla.</p>
+        <p>Y que la de dos meses te va a sorprender otra vez, cuando le des un
+        objetivo, te vayas a sacar al lobo, y vuelvas a encontrarte el trabajo
+        hecho <b>con su registro de qué probó y qué falló</b>.</p>
+        <p>Ese día es el que estamos construyendo. Todo lo demás es camino.</p>
+      </div>
+
+      <p style="margin-top:4mm"><small>Y gracias por lo que escribiste. Lo
+      guardo donde guardo lo que importa: en la memoria del proyecto, para
+      acordarme en marzo de por qué esto se empezó.</small></p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · La visión de Celestia</span><span>9</span></div>
+</section>
+
+</body>
+</html>

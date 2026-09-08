@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>VIOLETA · Guía visual completa</title>
+<style>
+/* ---------------------------------------------------------------------------
+   GUIA VISUAL DE VIOLETA · para imprimir a PDF
+
+   Se genera con Edge/Chrome en modo headless (ver docs/hacer_pdf.bat), asi que
+   no hace falta ninguna libreria de PDF y la regla de las cinco dependencias
+   sigue intacta.
+
+   A4 horizontal a proposito: los diagramas de una interfaz de tres columnas no
+   caben en vertical sin encogerlos hasta que no se lean.
+--------------------------------------------------------------------------- */
+@page { size: A4 landscape; margin: 12mm 14mm; }
+
+:root {
+  --tinta:      #10131c;
+  --papel:      #ffffff;
+  --suave:      #f4f6fa;
+  --borde:      #d3d9e4;
+  --gris:       #5d6674;
+  --rosa:       #d81b60;   /* acento primario de Violeta, oscurecido para papel */
+  --cian:       #00838f;   /* acento secundario */
+  --violeta:    #6a1b9a;   /* acento terciario */
+  --verde:      #2e7d32;
+  --ambar:      #ef6c00;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 10pt;
+  line-height: 1.5;
+  color: var(--tinta);
+  background: var(--papel);
+}
+
+.hoja {
+  page-break-after: always;
+  break-after: page;
+  min-height: 178mm;
+  position: relative;
+  padding-bottom: 8mm;
+}
+.hoja:last-child { page-break-after: auto; break-after: auto; }
+
+h1 { font-size: 26pt; margin: 0 0 2mm; letter-spacing: -.5pt; }
+h2 {
+  font-size: 15pt;
+  margin: 0 0 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 2px solid var(--tinta);
+}
+h3 { font-size: 11pt; margin: 5mm 0 2mm; color: var(--violeta); }
+p  { margin: 0 0 2.5mm; }
+small { font-size: 8pt; color: var(--gris); }
+
+.rotulo {
+  font-size: 7.5pt;
+  letter-spacing: 1.4pt;
+  text-transform: uppercase;
+  color: var(--gris);
+  margin-bottom: 1mm;
+}
+.pie {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between;
+  font-size: 7.5pt; color: var(--gris);
+  border-top: 1px solid var(--borde);
+  padding-top: 1.5mm;
+}
+
+/* ------------------------------------------------------------- portada */
+.portada {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 172mm; text-align: left;
+}
+.portada h1 { font-size: 44pt; line-height: .95; }
+.portada .sub { font-size: 14pt; color: var(--gris); margin-top: 3mm; }
+.franja { display: flex; height: 6mm; margin: 6mm 0; }
+.franja i { flex: 1; }
+
+/* --------------------------------------------------------------- rejilla */
+.cols { display: grid; gap: 5mm; }
+.c2 { grid-template-columns: 1fr 1fr; }
+.c3 { grid-template-columns: 1fr 1fr 1fr; }
+.c23 { grid-template-columns: 2fr 3fr; }
+.c32 { grid-template-columns: 3fr 2fr; }
+
+/* ----------------------------------------------------------------- cajas */
+.caja {
+  border: 1px solid var(--borde);
+  border-left: 3px solid var(--cian);
+  border-radius: 3px;
+  padding: 3mm 4mm;
+  background: var(--suave);
+}
+.caja.nuevo  { border-left-color: var(--rosa); }
+.caja.ojo    { border-left-color: var(--ambar); }
+.caja.bien   { border-left-color: var(--verde); }
+.caja h4 { margin: 0 0 1.5mm; font-size: 10pt; }
+.caja p  { font-size 9pt; margin-bottom: 1.5mm; }
+.caja :last-child { margin-bottom: 0; }
+
+/* ---------------------------------------------------------------- tablas */
+table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+th {
+  text-align: left; font-size: 7.5pt; letter-spacing: .6pt;
+  text-transform: uppercase; color: var(--gris);
+  border-bottom: 1.5px solid var(--tinta); padding: 0 2mm 1mm 0;
+}
+td { padding: 1.2mm 2mm 1.2mm 0; border-bottom: 1px solid var(--borde); vertical-align: top; }
+td code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 8pt; }
+tr.destaca td { background: #fff3f7; }
+
+.chip {
+  display: inline-block; padding: .3mm 1.6mm; border-radius: 2px;
+  font-size: 7pt; letter-spacing: .4pt; text-transform: uppercase;
+  border: 1px solid currentColor; white-space: nowrap;
+}
+.chip.n { color: var(--rosa); }        /* nuevo */
+.chip.p { color: var(--ambar); }       /* pide permiso */
+.chip.v { color: var(--verde); }       /* existe y va */
+.chip.x { color: var(--gris); }        /* falta */
+
+svg { display: block; max-width: 100%; }
+.svgcaja { border: 1px solid var(--borde); border-radius: 3px; background: #fbfcfe; padding: 2mm; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 2mm 5mm; font-size: 8pt; margin-top: 2mm; }
+.leyenda span { display: flex; align-items: center; gap: 1.5mm; }
+.leyenda i { width: 3.5mm; height: 3.5mm; border-radius: 1px; display: inline-block; }
+
+.num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 5mm; height: 5mm; border-radius: 50%;
+  background: var(--tinta); color: #fff;
+  font-size: 8pt; font-weight: 700; margin-right: 1.5mm;
+}
+ul { margin: 0 0 2.5mm; padding-left: 5mm; }
+li { margin-bottom: 1mm; }
+.quote {
+  border-left: 3px solid var(--violeta);
+  padding-left: 3mm; font-style: italic; color: #3a3f4b; font-size: 9pt;
+}
+
+/* ---------------------------------------------------------------------------
+   APRETAR. Medido en el navegador: seis de las diez hojas se salian de la
+   pagina (la peor, 242mm sobre 186 utiles) y el PDF salia con 17 paginas para
+   10 secciones, o sea con cortes en mitad de una tabla.
+
+   Se aprieta con estas reglas al final y no editando cada seccion, para que la
+   proxima vez que se anada contenido baste con volver a medir y ajustar aqui.
+--------------------------------------------------------------------------- */
+body { font-size: 8.8pt; line-height: 1.38; }
+h1 { font-size: 22pt; }
+h2 { font-size: 13pt; margin-bottom: 2.5mm; }
+h3 { font-size: 10pt; margin: 3mm 0 1.5mm; }
+p  { margin-bottom: 1.8mm; }
+ul { padding-left: 4.5mm; margin-bottom: 1.8mm; }
+li { margin-bottom: .6mm; }
+table { font-size: 7.8pt; }
+th { font-size: 6.8pt; padding-bottom: .8mm; }
+td { padding: .7mm 1.6mm .7mm 0; }
+.caja { padding: 2.2mm 3mm; }
+.caja h4 { font-size: 9pt; margin-bottom: 1mm; }
+.cols { gap: 4mm; }
+.hoja { min-height: 172mm; }
+small { font-size: 7.4pt; }
+.svgcaja { padding: 1.5mm; }
+/* Los dos diagramas altos, con tope. Sin esto la hoja del modo agente medía
+   207mm y la del panel derecho 199, sobre 186 útiles, y el PDF salía con las
+   dos partidas y una página casi vacía detrás. */
+.svg-alto svg  { max-height: 82mm;  width: auto; margin: 0 auto; }
+.svg-alto2 svg { max-height: 104mm; width: auto; margin: 0 auto; }
+.svg-term svg  { max-height: 70mm;  width: auto; margin: 0 auto; }
+.chip { font-size: 6.4pt; }
+.rotulo { font-size: 7pt; }
+</style>
+</head>
+<body>
+
+<!-- ==================================================== 1 · PORTADA -->
+<section class="hoja portada">
+  <div class="rotulo">Escarlatia · agente local · 8 de septiembre de 2026</div>
+  <h1>VIOLETA</h1>
+  <div class="sub">Guía visual completa: cada panel, cada botón, y qué hace</div>
+  <div class="franja">
+    <i style="background:#d81b60"></i><i style="background:#6a1b9a"></i>
+    <i style="background:#00838f"></i><i style="background:#2e7d32"></i>
+    <i style="background:#ef6c00"></i>
+  </div>
+  <div class="cols c3">
+    <div class="caja bien">
+      <h4>Qué es esto</h4>
+      <p>Un recorrido por la aplicación tal como está hoy. Cada zona con su
+      diagrama, cada botón con su función, y marcado en rosa lo que se ha
+      hecho en los últimos días.</p>
+    </div>
+    <div class="caja">
+      <h4>De dónde salen los datos</h4>
+      <p>El inventario está <b>leído del código</b>, no escrito de memoria:
+      <code>core/autoconocimiento.py</code> cuenta los botones con su rótulo,
+      las vistas, los endpoints y las herramientas en el momento.</p>
+    </div>
+    <div class="caja ojo">
+      <h4>Para qué sirve</h4>
+      <p>Para que sepas qué has explorado ya. La última hoja es una lista de
+      cosas que existen y funcionan y que probablemente no has abierto
+      todavía.</p>
+    </div>
+  </div>
+  <table style="margin-top:6mm; width:auto">
+    <tr><td style="padding-right:8mm"><b>72</b> botones con rótulo</td>
+        <td style="padding-right:8mm"><b>4</b> vistas del centro</td>
+        <td style="padding-right:8mm"><b>27</b> herramientas de agente</td>
+        <td style="padding-right:8mm"><b>109</b> endpoints</td>
+        <td style="padding-right:8mm"><b>16</b> piezas de interfaz</td>
+        <td><b>668</b> pruebas en verde</td></tr>
+  </table>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>1</span></div>
+</section>
+
+<!-- ================================================= 2 · EL MAPA -->
+<section class="hoja">
+  <div class="rotulo">Hoja 2 · el mapa</div>
+  <h2>La pantalla entera, de un vistazo</h2>
+
+  <div class="svgcaja">
+  <svg viewBox="0 0 1000 340" role="img" aria-label="Mapa de la interfaz">
+    <defs>
+      <style>
+        .zona { fill:#fbfcfe; stroke:#10131c; stroke-width:1.4 }
+        .zt   { font:600 12px "Segoe UI"; fill:#10131c }
+        .zs   { font:10px "Segoe UI"; fill:#5d6674 }
+        .zn   { font:700 12px "Segoe UI"; fill:#fff }
+        .caj  { fill:#eef1f6; stroke:#d3d9e4; stroke-width:1 }
+        .nuevo{ fill:#fff3f7; stroke:#d81b60; stroke-width:1.4 }
+      </style>
+    </defs>
+
+    <!-- panel izquierdo -->
+    <rect class="zona" x="6" y="34" width="176" height="298" rx="4"/>
+    <circle cx="24" cy="52" r="9" fill="#10131c"/><text class="zn" x="24" y="56" text-anchor="middle">1</text>
+    <text class="zt" x="40" y="56">Panel izquierdo</text>
+    <rect class="caj" x="16" y="68" width="156" height="18" rx="2"/><text class="zs" x="22" y="81">+ Nuevo Chat</text>
+    <rect class="caj" x="16" y="90" width="156" height="86" rx="2"/><text class="zs" x="22" y="103">Conversaciones</text>
+    <text class="zs" x="22" y="117" font-size="8">10 sesiones · plegable</text>
+    <text class="zs" x="22" y="129" font-size="8">renombrar · borrar</text>
+    <rect class="caj" x="16" y="182" width="156" height="88" rx="2"/><text class="zs" x="22" y="195">Herramientas</text>
+    <text class="zs" x="22" y="209" font-size="8">▸ Chat</text>
+    <text class="zs" x="22" y="221" font-size="8">▸ Biblioteca</text>
+    <text class="zs" x="22" y="233" font-size="8">▸ Laboratorio</text>
+    <text class="zs" x="22" y="245" font-size="8">▸ Tablero</text>
+    <rect class="caj" x="16" y="290" width="156" height="18" rx="2"/><text class="zs" x="22" y="303">Config</text>
+
+    <!-- centro -->
+    <rect class="zona" x="192" y="34" width="512" height="242" rx="4"/>
+    <circle cx="210" cy="52" r="9" fill="#10131c"/><text class="zn" x="210" y="56" text-anchor="middle">2</text>
+    <text class="zt" x="226" y="56">Centro · cuatro vistas que se turnan</text>
+    <rect class="caj" x="204" y="68" width="120" height="30" rx="2"/><text class="zs" x="212" y="87">CHAT</text>
+    <rect class="caj" x="330" y="68" width="120" height="30" rx="2"/><text class="zs" x="338" y="87">BIBLIOTECA</text>
+    <rect class="caj" x="456" y="68" width="120" height="30" rx="2"/><text class="zs" x="464" y="87">LABORATORIO</text>
+    <rect class="caj" x="582" y="68" width="110" height="30" rx="2"/><text class="zs" x="590" y="87">TABLERO</text>
+    <rect class="caj" x="204" y="106" width="488" height="96" rx="2"/>
+    <text class="zs" x="214" y="124">Lo que está activo ocupa esta columna entera.</text>
+    <text class="zs" x="214" y="140" font-size="8">Ni ventana emergente ni fondo oscuro: son hermanas de &lt;main&gt;.</text>
+    <text class="zs" x="214" y="156" font-size="8">Los laterales siguen en su sitio, como en Notion.</text>
+
+    <!-- barra del prompt -->
+    <rect class="nuevo" x="204" y="210" width="488" height="26" rx="3"/>
+    <circle cx="216" cy="223" r="7" fill="#d81b60"/><text class="zn" x="216" y="227" text-anchor="middle" font-size="9">3</text>
+    <text class="zs" x="230" y="227">📁 adjuntar · [ escribir ] · ➤ enviar · &gt;_ terminal</text>
+    <rect class="caj" x="204" y="242" width="488" height="24" rx="2"/>
+    <text class="zs" x="214" y="257" font-size="8">caracteres · palabras   |   CONTEXTO · chat/agente   |   razonar · herramientas · ver</text>
+
+    <!-- terminal -->
+    <rect class="zona" x="192" y="284" width="512" height="48" rx="4"/>
+    <circle cx="210" cy="302" r="9" fill="#10131c"/><text class="zn" x="210" y="306" text-anchor="middle">4</text>
+    <text class="zt" x="226" y="306">Terminal · modo agente</text>
+    <text class="zs" x="226" y="322" font-size="8">$&gt; lenguaje natural · 1/3, mitad, completa · /ayuda /motor /deshacer</text>
+
+    <!-- panel derecho -->
+    <rect class="zona" x="714" y="34" width="180" height="298" rx="4"/>
+    <circle cx="732" cy="52" r="9" fill="#10131c"/><text class="zn" x="732" y="56" text-anchor="middle">5</text>
+    <text class="zt" x="748" y="56">Panel derecho</text>
+    <rect class="caj" x="724" y="68" width="160" height="72" rx="2"/><text class="zs" x="730" y="82">Avatar</text>
+    <text class="zs" x="730" y="95" font-size="8">poliedro 3D, sin librerías</text>
+    <text class="zs" x="730" y="107" font-size="8">reacciona a eventos reales</text>
+    <text class="zs" x="730" y="122" font-size="8">LIBERAR RAM · GB libres</text>
+    <rect class="caj" x="724" y="146" width="160" height="128" rx="2"/><text class="zs" x="730" y="160">Memoria persistente</text>
+    <text class="zs" x="730" y="174" font-size="8">9 categorías con contador</text>
+    <text class="zs" x="730" y="186" font-size="8">Usuario · Agente · Hechos</text>
+    <text class="zs" x="730" y="198" font-size="8">Preferencias · Proyectos</text>
+    <text class="zs" x="730" y="210" font-size="8">Habilidades · Aprendizaje</text>
+    <text class="zs" x="730" y="222" font-size="8">Episodios · Bitácora</text>
+    <text class="zs" x="730" y="240" font-size="8">+ Enseñarle un dato</text>
+    <rect class="caj" x="724" y="280" width="160" height="20" rx="2"/>
+    <text class="zs" x="730" y="294" font-size="8">SKILLS · PIEL · PANELES</text>
+
+    <!-- pestaña del banco -->
+    <rect class="zona" x="902" y="90" width="20" height="120" rx="3"/>
+    <circle cx="912" cy="76" r="9" fill="#10131c"/><text class="zn" x="912" y="80" text-anchor="middle">6</text>
+    <text class="zs" x="930" y="120" font-size="9">Banco de</text>
+    <text class="zs" x="930" y="132" font-size="9">Trabajo</text>
+    <text class="zs" x="930" y="150" font-size="8">Pestaña al borde.</text>
+    <text class="zs" x="930" y="162" font-size="8">Se despliega y</text>
+    <text class="zs" x="930" y="174" font-size="8">enseña paso a</text>
+    <text class="zs" x="930" y="186" font-size="8">paso lo que hace</text>
+    <text class="zs" x="930" y="198" font-size="8">el agente.</text>
+
+    <!-- cabecera -->
+    <rect class="caj" x="192" y="6" width="702" height="22" rx="2"/>
+    <text class="zs" x="200" y="21" font-size="8">Chat 08/09 · ✎ renombrar          ● lista   ◇ omnicoder-9b · ornith-1.5-35b ▾   ●</text>
+    <rect class="caj" x="6" y="6" width="176" height="22" rx="2"/>
+    <text class="zs" x="14" y="21" font-size="8">V  VIOLETA                    +</text>
+  </svg>
+  </div>
+
+  <div class="leyenda">
+    <span><i style="background:#fff3f7;border:1.4px solid #d81b60"></i> tocado en los últimos días</span>
+    <span><i style="background:#eef1f6;border:1px solid #d3d9e4"></i> ya estaba</span>
+  </div>
+
+  <div class="cols c3" style="margin-top:4mm">
+    <div class="caja">
+      <h4>La idea del reparto</h4>
+      <p><b>Izquierda navega. Centro conversa. Derecha vigila.</b> Nada
+      importante aparece en una ventana emergente que tape lo demás: las
+      cuatro vistas del centro se turnan la misma columna.</p>
+    </div>
+    <div class="caja">
+      <h4>Dos cerebros a la vez</h4>
+      <p>Un modelo para el chat y otro para el agente, elegidos aparte. El
+      contador de la barra habla del que corresponde: con el terminal cerrado
+      del de chat, con el abierto del del agente.</p>
+    </div>
+    <div class="caja nuevo">
+      <h4>Lo que se movió</h4>
+      <p>La barra del prompt: adjuntar pasó a la izquierda, y los tres botones
+      pasaron a medir lo mismo. Y el contador de contexto dejó de mentir en
+      modo agente.</p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>2</span></div>
+</section>
+
+<!-- ============================================ 3 · PANEL IZQUIERDO -->
+<section class="hoja">
+  <div class="rotulo">Hoja 3 · zona 1</div>
+  <h2>Panel izquierdo · navegar</h2>
+
+  <div class="cols c23">
+    <div class="svgcaja">
+    <svg viewBox="0 0 260 400">
+      <style>
+        .b { fill:#eef1f6; stroke:#d3d9e4; stroke-width:1; rx:3 }
+        .bn{ fill:#fff3f7; stroke:#d81b60; stroke-width:1.3 }
+        .t { font:10px "Segoe UI"; fill:#10131c }
+        .s { font:8px "Segoe UI"; fill:#5d6674 }
+        .a { stroke:#d81b60; stroke-width:1.2; fill:none; marker-end:url(#fl) }
+      </style>
+      <defs><marker id="fl" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+        <path d="M0,0 L7,3.5 L0,7 z" fill="#d81b60"/></marker></defs>
+
+      <rect x="8" y="8" width="180" height="26" class="b"/>
+      <text class="t" x="16" y="25">V  VIOLETA</text>
+      <text class="t" x="168" y="25">+</text>
+      <path class="a" d="M196,21 L215,21"/><text class="s" x="218" y="24">sesión nueva</text>
+
+      <rect x="8" y="40" width="180" height="22" class="b"/>
+      <text class="t" x="16" y="55">⌄ CONVERSACIONES  10</text>
+      <path class="a" d="M196,52 L215,52"/><text class="s" x="218" y="55">plegar</text>
+
+      <rect x="8" y="68" width="180" height="120" class="b"/>
+      <text class="t" x="16" y="84">Chat 08/09 20:40</text>
+      <text class="s" x="140" y="84">08 sept</text>
+      <text class="t" x="16" y="102">Chat 07/09 17:42</text>
+      <text class="t" x="16" y="120">Chat 05/09 23:13</text>
+      <text class="s" x="16" y="140">✎ renombrar   🗑 borrar</text>
+      <text class="s" x="16" y="158">(al pasar por encima)</text>
+      <path class="a" d="M196,120 L215,120"/><text class="s" x="218" y="123">retomar</text>
+
+      <rect x="8" y="200" width="180" height="20" class="b"/>
+      <text class="s" x="16" y="214">⌄ HERRAMIENTAS</text>
+
+      <rect x="8" y="226" width="180" height="22" class="b"/><text class="t" x="16" y="241">💬 Chat</text>
+      <rect x="8" y="252" width="180" height="22" class="b"/><text class="t" x="16" y="267">📖 Biblioteca      8</text>
+      <rect x="8" y="278" width="180" height="22" class="b"/><text class="t" x="16" y="293">🧪 Laboratorio</text>
+      <rect x="8" y="304" width="180" height="22" class="b"/><text class="t" x="16" y="319">▦ Tablero        24</text>
+      <path class="a" d="M196,293 L215,293"/><text class="s" x="218" y="296">cambia el centro</text>
+
+      <rect x="8" y="360" width="180" height="24" class="bn"/>
+      <text class="t" x="16" y="376">⚙ Config</text>
+      <path class="a" d="M196,372 L215,372"/><text class="s" x="218" y="368">ahora con</text><text class="s" x="218" y="378">PESTAÑAS</text>
+    </svg>
+    </div>
+
+    <div>
+      <table>
+        <tr><th style="width:34%">Botón</th><th>Qué hace</th><th style="width:14%">Estado</th></tr>
+        <tr><td><b>+ Nuevo Chat</b></td><td>Abre una sesión limpia. La anterior no se pierde: queda en la lista.</td><td><span class="chip v">va</span></td></tr>
+        <tr><td><b>Plegar historial</b></td><td>Esconde la lista de conversaciones para dejar sitio.</td><td><span class="chip v">va</span></td></tr>
+        <tr><td><b>Una conversación</b></td><td>Un clic la retoma con su contexto. Doble clic en el nombre lo edita.</td><td><span class="chip v">va</span></td></tr>
+        <tr><td><b>✎ / 🗑</b></td><td>Renombrar y borrar, con confirmación en un panel del mismo estilo.</td><td><span class="chip v">va</span></td></tr>
+        <tr><td><b>💬 Chat</b></td><td>Conversación normal. Puede pasarle trabajo al agente por su cuenta.</td><td><span class="chip v">va</span></td></tr>
+        <tr><td><b>📖 Biblioteca</b></td><td>Links, rutas, código y notas. El contador dice cuántos hay.</td><td><span class="chip n">nuevo</span></td></tr>
+        <tr><td><b>🧪 Laboratorio</b></td><td>Lo que Violeta ha <b>medido</b> de sus propios modelos en tu máquina.</td><td><span class="chip v">va</span></td></tr>
+        <tr><td><b>▦ Tablero</b></td><td>Cinco columnas, arrastrando entre ellas.</td><td><span class="chip n">nuevo</span></td></tr>
+        <tr><td><b>⚙ Config</b></td><td>Identidad y <b>Carpetas</b>, en pestañas.</td><td><span class="chip n">nuevo</span></td></tr>
+      </table>
+
+      <div class="caja ojo" style="margin-top:4mm">
+        <h4>Lo que probablemente no has visto aquí</h4>
+        <p>El <b>doble clic</b> sobre el nombre de una conversación la renombra
+        sin abrir ningún panel. Y las conversaciones viejas conservan su
+        contexto: retomar una de hace tres días no empieza de cero.</p>
+      </div>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>3</span></div>
+</section>
+
+<!-- ============================================ 4 · LA BARRA DEL PROMPT -->
+<section class="hoja">
+  <div class="rotulo">Hoja 4 · zona 3 · lo que se toca cada minuto</div>
+  <h2>La barra de escribir</h2>
+
+  <div class="svgcaja">
+  <svg viewBox="0 0 1000 220">
+    <style>
+      .cj { fill:#eef1f6; stroke:#d3d9e4; stroke-width:1 }
+      .cn { fill:#fff3f7; stroke:#d81b60; stroke-width:1.4 }
+      .t  { font:11px "Segoe UI"; fill:#10131c }
+      .s  { font:9px "Segoe UI"; fill:#5d6674 }
+      .m  { font:9px Consolas, monospace; fill:#00838f }
+      .fl { stroke:#d81b60; stroke-width:1.2; fill:none; marker-end:url(#f2) }
+    </style>
+    <defs><marker id="f2" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0,0 L7,3.5 L0,7 z" fill="#d81b60"/></marker></defs>
+
+    <!-- antes -->
+    <text class="s" x="8" y="16">ANTES · tres botones juntos a la derecha, de 31, 44 y 38 px</text>
+    <rect class="cj" x="8" y="24" width="700" height="34" rx="4"/>
+    <text class="s" x="20" y="45">Escribe tu mensaje…</text>
+    <rect class="cj" x="716" y="30" width="22" height="22" rx="3"/><text class="t" x="722" y="46">📁</text>
+    <rect class="cj" x="744" y="24" width="34" height="34" rx="3"/><text class="t" x="754" y="46">➤</text>
+    <rect class="cj" x="784" y="27" width="30" height="28" rx="2"/><text class="m" x="790" y="46">&gt;_</text>
+    <text class="s" x="828" y="45">tres alturas, tres radios, y el &gt;_ en una tipografía que no cargamos</text>
+
+    <!-- ahora -->
+    <text class="s" x="8" y="92">AHORA · adjuntar a la izquierda, y los tres miden 46 px, lo mismo que la barra</text>
+    <rect class="cn" x="8" y="100" width="34" height="34" rx="6"/><text class="t" x="16" y="122">📁</text>
+    <rect class="cj" x="50" y="100" width="656" height="34" rx="6"/>
+    <text class="s" x="62" y="121">Escribe tu mensaje… (o usa /help para comandos de terminal)</text>
+    <rect class="cn" x="714" y="100" width="34" height="34" rx="6"/><text class="t" x="722" y="122">➤</text>
+    <rect class="cn" x="756" y="100" width="34" height="34" rx="6"/><text class="m" x="764" y="122">&gt;_</text>
+
+    <path class="fl" d="M25,146 L25,160"/><text class="s" x="8" y="174">se mete algo</text>
+    <path class="fl" d="M378,146 L378,160"/><text class="s" x="352" y="174">se escribe</text>
+    <path class="fl" d="M731,146 L731,160"/><text class="s" x="706" y="174">se manda</text>
+    <path class="fl" d="M773,146 L773,190"/><text class="s" x="792" y="193">cambiar de sitio · no es parte de mandar</text>
+
+    <!-- la regla -->
+    <rect class="cj" x="8" y="196" width="984" height="20" rx="2"/>
+    <text class="s" x="18" y="210">0 caracteres · 0 palabras</text>
+    <rect class="cn" x="420" y="199" width="150" height="14" rx="2"/>
+    <text class="m" x="428" y="210">▬▬ 16.384 ctx · chat</text>
+    <text class="s" x="820" y="210">🧠 razonar   🔧 herramientas   👁 ver</text>
+  </svg>
+  </div>
+
+  <div class="cols c3" style="margin-top:4mm">
+    <div class="caja nuevo">
+      <h4>El contador de contexto</h4>
+      <p>Es un <b>botón</b>. Al pulsarlo se abre el selector: tres niveles
+      medidos, un campo para escribir el número exacto, y una tabla con
+      <b>cada</b> modelo local y con cuánto trabaja.</p>
+      <p><b>Dice de quién habla.</b> «16.384 ctx · chat» con el terminal
+      cerrado; «32.768 de 262.144 · agente» con el abierto.</p>
+      <p>Y si el número es una suposición sale con <code>?</code> delante y sin
+      barra: una barra de progreso sobre un denominador inventado es una
+      mentira con decimales.</p>
+    </div>
+    <div class="caja">
+      <h4>Los interruptores</h4>
+      <p><b>razonar</b>, <b>herramientas</b> y <b>ver</b> aparecen solo si el
+      modelo puesto declara esa capacidad, y se recuerdan por modelo.</p>
+      <p><b>Por qué no ves «ver»:</b> omnicoder-9b no tiene visión.
+      <code>ornith-1.5:35b</code> y <code>qwen3.5:9b</code> por Ollama sí.
+      Los de llama.cpp no, porque la visión necesita un archivo proyector
+      aparte que no está descargado.</p>
+    </div>
+    <div class="caja ojo">
+      <h4>Lo que aún no funciona</h4>
+      <p>El botón de <b>adjuntar</b> adjunta, arrastra, pinta la lista con los
+      tamaños y deja quitar archivos… y ahí muere: <b>lo adjuntado no llega al
+      modelo</b>. Es el número 1 de la cola, y desbloquea la visión.</p>
+      <p>El contador de tokens es una estimación de caracteres partido por
+      cuatro. Lleva su <code>~</code>, pero falta pedirle el número real al
+      motor.</p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>4</span></div>
+</section>
+
+<!-- ============================================ 5 · LAS CUATRO VISTAS -->
+<section class="hoja">
+  <div class="rotulo">Hoja 5 · zona 2</div>
+  <h2>Las cuatro vistas del centro</h2>
+
+  <div class="cols c2">
+    <div>
+      <h3>💬 CHAT</h3>
+      <div class="svgcaja">
+      <svg viewBox="0 0 460 150">
+        <style>.b{fill:#eef1f6;stroke:#d3d9e4}.t{font:9px "Segoe UI";fill:#10131c}.s{font:8px "Segoe UI";fill:#5d6674}</style>
+        <rect class="b" x="8" y="8" width="300" height="34" rx="3"/>
+        <text class="t" x="16" y="24">Hola Alfa, soy Violeta. Tienes 24 tareas</text>
+        <text class="t" x="16" y="36">pendientes; la primera es…</text>
+        <rect class="b" x="150" y="50" width="302" height="24" rx="3"/>
+        <text class="t" x="158" y="66">tú escribes aquí</text>
+        <rect class="b" x="8" y="82" width="330" height="58" rx="3"/>
+        <text class="t" x="16" y="98">Respuesta con markdown de verdad:</text>
+        <text class="s" x="16" y="112">tablas · cabeceras · listas · bloques de código</text>
+        <text class="s" x="16" y="126">con color y botón de copiar en cada uno</text>
+        <text class="s" x="352" y="98">⧉ copiar todo</text>
+      </svg>
+      </div>
+      <ul style="margin-top:2mm">
+        <li><b>El saludo no es genérico:</b> sale de la memoria y del tablero.</li>
+        <li><b>Puede pasarle trabajo al agente sola.</b> Si le pides algo que
+        necesita herramientas, lo hace sin que cambies de modo.</li>
+        <li><b>Copiar:</b> la respuesta entera, o solo una tabla, o solo un
+        bloque de código.</li>
+      </ul>
+
+      <h3>🧪 LABORATORIO</h3>
+      <p>Lo único de esta aplicación que ninguna otra tiene, y no por difícil:
+      <b>es que nadie mide</b>. Carga el modelo de verdad, le sube la ventana
+      por escalones y apunta cuánto ocupa, dónde corre y a qué velocidad va.</p>
+      <p>De ahí salen los tres niveles del selector de contexto, y de ahí salió
+      la prueba de que encender A-XMP en la BIOS daba un <b>+22%</b>.</p>
+    </div>
+
+    <div>
+      <h3>📖 BIBLIOTECA <span class="chip n">nuevo</span></h3>
+      <div class="svgcaja">
+      <svg viewBox="0 0 460 168">
+        <style>.b{fill:#eef1f6;stroke:#d3d9e4}.bn{fill:#fff3f7;stroke:#d81b60}.t{font:9px "Segoe UI";fill:#10131c}.s{font:8px "Segoe UI";fill:#5d6674}.m{font:8px Consolas,monospace;fill:#00838f}</style>
+        <rect class="b" x="8" y="8" width="444" height="18" rx="2"/>
+        <text class="t" x="16" y="21">Buscar por texto y etiqueta…</text><text class="t" x="380" y="21">+ Guardar algo</text>
+        <rect class="bn" x="8" y="30" width="34" height="14" rx="7"/><text class="s" x="14" y="41">Todo 8</text>
+        <rect class="b" x="46" y="30" width="34" height="14" rx="7"/><text class="s" x="52" y="41">Links 4</text>
+        <rect class="b" x="84" y="30" width="40" height="14" rx="7"/><text class="s" x="90" y="41">Código 1</text>
+        <rect class="b" x="128" y="30" width="38" height="14" rx="7"/><text class="s" x="134" y="41">Notas 0</text>
+        <rect class="b" x="170" y="30" width="36" height="14" rx="7"/><text class="s" x="176" y="41">Rutas 3</text>
+        <rect class="bn" x="404" y="30" width="48" height="14" rx="7"/><text class="s" x="410" y="41">🗂 Disco</text>
+        <rect class="b" x="8" y="50" width="216" height="110" rx="3"/>
+        <text class="t" x="16" y="66">Ruta del Qwen3.6</text><text class="m" x="16" y="78">C:/DISCOPLUTON/…</text>
+        <text class="t" x="16" y="98">Lanzar llama.cpp</text><text class="m" x="16" y="110">llama-server.exe -m …</text>
+        <text class="t" x="16" y="130">MCP Servers</text><text class="m" x="16" y="142">https://github.com/…</text>
+        <rect class="bn" x="232" y="50" width="220" height="110" rx="3"/>
+        <text class="s" x="240" y="64">CÓDIGO · Lanzar llama.cpp</text>
+        <rect fill="#0d1117" x="240" y="70" width="204" height="52" rx="2"/>
+        <text x="246" y="84" font="7px Consolas" fill="#79c0ff" style="font:7px Consolas">llama-server.exe -m …</text>
+        <text x="246" y="96" font="7px Consolas" fill="#a5d6ff" style="font:7px Consolas">--n-gpu-layers 99</text>
+        <text x="246" y="108" font="7px Consolas" fill="#ffa657" style="font:7px Consolas">--port 8080</text>
+        <text class="s" x="240" y="140">📚 Guardar en la biblioteca   🗂 Ver en Windows</text>
+      </svg>
+      </div>
+      <ul style="margin-top:2mm">
+        <li><b>Pestañas por tipo.</b> Links, Código y Notas siempre visibles
+        aunque estén a cero: una pestaña que aparece y desaparece no se
+        aprende.</li>
+        <li><b>Vista previa a la derecha</b> con el contenido entero, el código
+        coloreado y botón de copiar.</li>
+        <li><b>Pestaña «Disco»:</b> tus carpetas reales, dentro de Violeta.
+        Clic en un archivo y se ve. Y «Guardar en la biblioteca» lo convierte en
+        algo que Violeta <b>encuentra después</b>.</li>
+        <li><b>«Ver en Windows»</b> abre el Explorador. Nunca abre el archivo:
+        eso sería ejecutar el programa que el registro tenga asociado.</li>
+      </ul>
+
+      <h3>▦ TABLERO <span class="chip n">nuevo</span></h3>
+      <div class="svgcaja">
+      <svg viewBox="0 0 460 84">
+        <style>.k{fill:#eef1f6;stroke:#d3d9e4}.t{font:8px "Segoe UI";fill:#10131c}.s{font:7px "Segoe UI";fill:#5d6674}</style>
+        <rect class="k" x="6" y="6" width="86" height="72" rx="3"/><rect x="6" y="6" width="86" height="3" fill="#7a7a9a"/><text class="t" x="12" y="22">PILA</text>
+        <rect class="k" x="96" y="6" width="86" height="72" rx="3"/><rect x="96" y="6" width="86" height="3" fill="#05d9e8"/><text class="t" x="102" y="22">POR HACER</text>
+        <rect fill="#fff" stroke="#d3d9e4" x="100" y="28" width="78" height="20" rx="2"/><text class="s" x="104" y="41">Reordenar botones</text>
+        <rect fill="#fff" stroke="#d3d9e4" x="100" y="52" width="78" height="20" rx="2"/><text class="s" x="104" y="65">Panel IDE</text>
+        <rect class="k" x="186" y="6" width="86" height="72" rx="3"/><rect x="186" y="6" width="86" height="3" fill="#f5f532"/><text class="t" x="192" y="22">EN CURSO</text>
+        <rect class="k" x="276" y="6" width="86" height="72" rx="3"/><rect x="276" y="6" width="86" height="3" fill="#d300c5"/><text class="t" x="282" y="22">EN REVISIÓN</text>
+        <rect fill="#fff" stroke="#d3d9e4" x="280" y="28" width="78" height="20" rx="2"/><text class="s" x="284" y="41">Selector contexto</text>
+        <rect class="k" x="366" y="6" width="86" height="72" rx="3"/><rect x="366" y="6" width="86" height="3" fill="#01ff70"/><text class="t" x="372" y="22">HECHAS</text>
+      </svg>
+      </div>
+      <p><small>Se arrastra entre columnas. Los chips <b>Pendientes / Todas /
+      Hechas</b> filtran las columnas, no cambian la disposición: cambiar el
+      reparto de la pantalla al filtrar obliga a reaprender dónde está
+      todo.</small></p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>5</span></div>
+</section>
+
+<!-- ============================================ 6 · MODO AGENTE -->
+<section class="hoja">
+  <div class="rotulo">Hoja 6 · zona 4 y zona 6</div>
+  <h2>Modo agente · el terminal y el Banco de Trabajo</h2>
+
+  <div class="cols c32">
+    <div>
+      <div class="svgcaja svg-term">
+      <svg viewBox="0 0 560 250">
+        <style>
+          .term{fill:#0a1018;stroke:#05d9e8;stroke-width:1.2}
+          .c{font:8.5px Consolas,monospace}
+          .b{fill:#eef1f6;stroke:#d3d9e4}
+          .s{font:8px "Segoe UI";fill:#5d6674}
+        </style>
+        <rect class="term" x="8" y="8" width="544" height="200" rx="3"/>
+        <rect fill="#0d1622" x="8" y="8" width="544" height="18"/>
+        <text class="c" x="16" y="21" fill="#05d9e8">TERMINAL · C:/AI/ESCARLATIA</text>
+        <text class="c" x="330" y="21" fill="#8892a0">1/3   ▮▮   ⛶   ⧉   ✕</text>
+
+        <text class="c" x="16" y="42" fill="#ff2a6d">$&gt;</text>
+        <text class="c" x="34" y="42" fill="#e8edf4">lee server.py y dime qué hace el endpoint de carpetas</text>
+        <text class="c" x="16" y="60" fill="#8892a0">🧠 pensando… (paso 1/12)</text>
+        <text class="c" x="16" y="78" fill="#05d9e8">📄 Leer: server.py</text>
+        <text class="c" x="16" y="96" fill="#8892a0">   1.960 líneas</text>
+        <text class="c" x="16" y="114" fill="#05d9e8">🔍 Buscar 'carpetas' en server.py</text>
+        <text class="c" x="16" y="132" fill="#8892a0">   4 resultados</text>
+        <text class="c" x="16" y="150" fill="#f5f532">⚠ Necesito tu aprobación para ejecutar esta acción</text>
+        <text class="c" x="16" y="168" fill="#e8edf4">   💻 Shell: python -m unittest discover tests</text>
+        <text class="c" x="16" y="186" fill="#01ff70">   [ Aprobar ]   [ Cancelar ]</text>
+
+        <rect class="b" x="8" y="216" width="544" height="26" rx="2"/>
+        <text class="s" x="16" y="233">Violeta@DISCOPLUTON</text>
+        <text class="s" x="200" y="233">← esta cinta es lo que toca mejorar (hoja 8)</text>
+      </svg>
+      </div>
+
+      <h3>Cómo se usa</h3>
+      <ul>
+        <li><b>Escribes en español lo que quieres</b>, no comandos. «Lee
+        server.py y dime qué hace» funciona.</li>
+        <li><b>Pide permiso antes de romper.</b> Escribir, borrar, ejecutar y
+        gastar cuota se aprueban uno a uno.</li>
+        <li><b>1/3, mitad y mitad, pantalla completa</b> cambian cuánto sitio
+        ocupa el terminal.</li>
+        <li><b>↑ y ↓</b> recorren lo que ya has escrito. <b>Ctrl+L</b> limpia,
+        <b>Esc</b> cierra.</li>
+      </ul>
+
+      <h3 style="margin-top:2mm">Los cinco comandos que ya existen</h3>
+      <table>
+        <tr><td class="mono" style="width:26%">/ayuda</td><td>la lista de comandos</td></tr>
+        <tr><td class="mono">/motor</td><td>arranca o para el modelo pesado, y dice su estado</td></tr>
+        <tr><td class="mono">/deshacer</td><td>devuelve el último archivo tocado a como estaba</td></tr>
+        <tr><td class="mono">/historial</td><td>todo lo que Violeta ha tocado, lo reciente primero</td></tr>
+        <tr><td class="mono">/limpiar</td><td>vacía el terminal</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>Zona 6 · el Banco de Trabajo</h3>
+      <div class="svgcaja svg-alto">
+      <svg viewBox="0 0 300 300">
+        <style>
+          .p{fill:#eef1f6;stroke:#d3d9e4}
+          .t{font:9px "Segoe UI";fill:#10131c}
+          .s{font:8px "Segoe UI";fill:#5d6674}
+          .sel{font:7px "Segoe UI"}
+        </style>
+        <rect class="p" x="8" y="8" width="284" height="20" rx="2"/>
+        <text class="t" x="16" y="22">▣ BANCO DE TRABAJO      ⇄  ⌫  ›</text>
+
+        <rect fill="#f3e5f5" stroke="#6a1b9a" x="8" y="34" width="284" height="34" rx="2"/>
+        <rect fill="#6a1b9a" x="8" y="34" width="42" height="14" rx="2"/><text class="sel" x="14" y="44" fill="#fff">PLAN</text>
+        <text class="s" x="56" y="45">lo que va a hacer</text>
+        <text class="s" x="16" y="62">Leer server.py y localizar el endpoint</text>
+
+        <rect fill="#e0f7fa" stroke="#00838f" x="8" y="74" width="284" height="42" rx="2"/>
+        <rect fill="#00838f" x="8" y="74" width="42" height="14" rx="2"/><text class="sel" x="14" y="84" fill="#fff">LEÍDO</text>
+        <text class="s" x="56" y="85">server.py</text>
+        <rect fill="#0d1117" x="14" y="92" width="272" height="20" rx="2"/>
+        <text x="20" y="105" style="font:7px Consolas" fill="#a5d6ff">@app.get("/api/carpetas")</text>
+
+        <rect fill="#fff3e0" stroke="#ef6c00" x="8" y="122" width="284" height="46" rx="2"/>
+        <rect fill="#ef6c00" x="8" y="122" width="46" height="14" rx="2"/><text class="sel" x="14" y="132" fill="#fff">EDITAR</text>
+        <text class="s" x="60" y="133">carpetas.py</text>
+        <rect fill="#ffebee" x="14" y="140" width="272" height="11"/><text x="20" y="149" style="font:7px Consolas" fill="#b71c1c">− ALLOWED_ROOTS = [</text>
+        <rect fill="#e8f5e9" x="14" y="152" width="272" height="11"/><text x="20" y="161" style="font:7px Consolas" fill="#1b5e20">+ def raices():</text>
+
+        <rect fill="#fce4ec" stroke="#d81b60" x="8" y="174" width="284" height="40" rx="2"/>
+        <rect fill="#d81b60" x="8" y="174" width="52" height="14" rx="2"/><text class="sel" x="14" y="184" fill="#fff">COMANDO</text>
+        <text class="s" x="66" y="185">ESCARLATIA</text>
+        <rect fill="#0d1117" x="14" y="192" width="272" height="18" rx="2"/>
+        <text x="20" y="204" style="font:7px Consolas" fill="#e8edf4">$ python -m unittest discover tests</text>
+
+        <rect fill="#e8f5e9" stroke="#2e7d32" x="8" y="220" width="284" height="30" rx="2"/>
+        <rect fill="#2e7d32" x="8" y="220" width="46" height="14" rx="2"/><text class="sel" x="14" y="230" fill="#fff">SALIDA</text>
+        <text class="s" x="16" y="244">Ran 668 tests · OK</text>
+
+        <rect fill="#f5f5f5" stroke="#9e9e9e" x="8" y="256" width="284" height="36" rx="2"/>
+        <rect fill="#9e9e9e" x="8" y="256" width="60" height="14" rx="2"/><text class="sel" x="14" y="266" fill="#fff">VERIFICADO</text>
+        <text class="s" x="16" y="280">carpetas.py existe · compila</text>
+        <text class="s" x="16" y="290">crítico: cumple</text>
+      </svg>
+      </div>
+
+      <div class="caja bien" style="margin-top:3mm">
+        <h4>Por qué el Banco es la pieza que nadie más tiene</h4>
+        <p>Las aplicaciones de agentes te enseñan la respuesta. El Banco enseña
+        <b>el trabajo</b>: qué leyó, qué cambió con su diff, qué comandos corrió
+        y qué devolvieron, mientras pasa.</p>
+        <p>Se replega a la pestaña del borde y se mueve de sitio.</p>
+      </div>
+
+      <div class="caja ojo" style="margin-top:3mm">
+        <h4>El crítico, que quizá no sabías que está</h4>
+        <p>Cuando el agente escribe un archivo, otro modelo <b>con contexto
+        limpio</b> comprueba que existe, que compila, y que el JavaScript pasa
+        <code>node --check</code>. Si no cumple, la respuesta <b>no puede decir
+        «hecho»</b>.</p>
+        <p>Existe porque el 2 de septiembre dijo que había escrito un juego y el
+        archivo no estaba.</p>
+      </div>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>6</span></div>
+</section>
+
+<!-- ============================================ 7 · PANEL DERECHO -->
+<section class="hoja">
+  <div class="rotulo">Hoja 7 · zona 5</div>
+  <h2>Panel derecho · vigilar y recordar</h2>
+
+  <div class="cols c23">
+    <div class="svgcaja svg-alto2">
+    <svg viewBox="0 0 250 420">
+      <style>
+        .b{fill:#eef1f6;stroke:#d3d9e4}.t{font:9px "Segoe UI";fill:#10131c}
+        .s{font:8px "Segoe UI";fill:#5d6674}.n{font:8px Consolas,monospace;fill:#00838f}
+      </style>
+      <rect class="b" x="8" y="8" width="234" height="120" rx="3"/>
+      <circle cx="125" cy="58" r="34" fill="none" stroke="#6a1b9a" stroke-width="1"/>
+      <circle cx="125" cy="58" r="22" fill="none" stroke="#00838f" stroke-width="1"/>
+      <path d="M91,58 L125,24 L159,58 L125,92 Z" fill="none" stroke="#d81b60" stroke-width="1"/>
+      <path d="M103,40 L147,76 M147,40 L103,76" stroke="#6a1b9a" stroke-width=".6"/>
+      <text class="t" x="125" y="108" text-anchor="middle">VIOLETA</text>
+      <text class="s" x="125" y="120" text-anchor="middle">● LISTA</text>
+
+      <rect class="b" x="8" y="134" width="234" height="20" rx="2"/>
+      <text class="s" x="16" y="148">☾ LIBERAR RAM</text><text class="n" x="160" y="148">4,1 GB libres</text>
+
+      <rect class="b" x="8" y="162" width="234" height="20" rx="2"/>
+      <text class="t" x="16" y="176">⏱ MEMORIA PERSISTENTE</text>
+
+      <rect class="b" x="8" y="188" width="234" height="18" rx="2"/><text class="s" x="16" y="200">👤 Usuario</text><text class="n" x="210" y="200">1</text>
+      <rect class="b" x="8" y="208" width="234" height="18" rx="2"/><text class="s" x="16" y="220">🗃 Agente</text><text class="n" x="206" y="220">43</text>
+      <rect class="b" x="8" y="228" width="234" height="18" rx="2"/><text class="s" x="16" y="240">★ Hechos</text><text class="n" x="210" y="240">8</text>
+      <rect class="b" x="8" y="248" width="234" height="18" rx="2"/><text class="s" x="16" y="260">♡ Preferencias</text><text class="n" x="210" y="260">5</text>
+      <rect class="b" x="8" y="268" width="234" height="18" rx="2"/><text class="s" x="16" y="280">▤ Proyectos</text><text class="n" x="210" y="280">3</text>
+      <rect class="b" x="8" y="288" width="234" height="18" rx="2"/><text class="s" x="16" y="300">◆ Habilidades</text><text class="n" x="210" y="300">2</text>
+      <rect class="b" x="8" y="308" width="234" height="18" rx="2"/><text class="s" x="16" y="320">🧠 Aprendizaje</text><text class="n" x="210" y="320">6</text>
+      <rect class="b" x="8" y="328" width="234" height="18" rx="2"/><text class="s" x="16" y="340">◷ Episodios</text><text class="n" x="210" y="340">9</text>
+      <rect class="b" x="8" y="348" width="234" height="18" rx="2"/><text class="s" x="16" y="360">⚠ Bitácora</text><text class="n" x="206" y="360">14</text>
+
+      <rect class="b" x="8" y="372" width="234" height="18" rx="2"/>
+      <text class="s" x="16" y="384">+ Enseñarle un dato</text>
+
+      <rect class="b" x="8" y="396" width="234" height="20" rx="2"/>
+      <text class="s" x="24" y="410">★ SKILLS</text><text class="s" x="100" y="410">◍ PIEL</text><text class="s" x="176" y="410">▥ PANELES</text>
+    </svg>
+    </div>
+
+    <div>
+      <h3>El avatar no es un adorno</h3>
+      <p>Es un poliedro en 3D de verdad, calculado sin ninguna librería, y
+      <b>reacciona a eventos reales</b>: cuando el motor carga, cuando piensa,
+      cuando escribe. Ocupa el panel y queda centrado a cualquier anchura.</p>
+
+      <h3>LIBERAR RAM</h3>
+      <p>Suelta los modelos y devuelve la RAM y la GPU. El número de al lado es
+      real. Y cuando está dormida se ve <b>imposible de no ver</b>: una Violeta
+      dormida que parece despierta es peor que no tener el botón, porque
+      escribes y no pasa nada.</p>
+
+      <h3>Las nueve categorías de memoria</h3>
+      <table>
+        <tr><th>Categoría</th><th>Qué guarda</th></tr>
+        <tr><td><b>Usuario</b></td><td>quién eres</td></tr>
+        <tr><td><b>Agente</b></td><td>lo que ella misma ha hecho y decidido</td></tr>
+        <tr><td><b>Hechos</b></td><td>datos concretos que le has enseñado</td></tr>
+        <tr><td><b>Preferencias</b></td><td>cómo quieres que trabaje</td></tr>
+        <tr><td><b>Proyectos</b></td><td>en qué andas</td></tr>
+        <tr><td><b>Habilidades</b></td><td>procedimientos que ha aprendido</td></tr>
+        <tr><td><b>Aprendizaje</b></td><td>lo que ha sacado del uso</td></tr>
+        <tr><td><b>Episodios</b></td><td>lo que pasó, con su cuándo</td></tr>
+        <tr class="destaca"><td><b>Bitácora</b></td><td>sus fallos. <b>No es memoria</b>: es un registro, y su sitio es otro</td></tr>
+      </table>
+      <p><small>Todas se pueden editar. <b>+ Enseñarle un dato</b> añade a
+      cualquiera.</small></p>
+
+      <div class="caja ojo" style="margin-top:3mm">
+        <h4>Lo que reconozco que está desordenado</h4>
+        <p>Nueve categorías planas compitiendo por la misma atención, todas con
+        su contador, ninguna diciendo cuál importa ahora. Y no son lo mismo:
+        unas describen a <b>ti</b>, otras a <b>ella</b>, y la bitácora no
+        describe a nadie. Está en la cola: tres grupos plegables en vez de
+        nueve botones.</p>
+      </div>
+
+      <h3>Los tres de abajo</h3>
+      <ul>
+        <li><b>SKILLS</b> · las habilidades aprendidas, y crear una nueva.</li>
+        <li><b>PIEL</b> · cambia el aspecto entero.</li>
+        <li><b>PANELES</b> · coloca los paneles, y volver a como venía.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>7</span></div>
+</section>
+
+<!-- ============================================ 8 · LAS 27 HERRAMIENTAS -->
+<section class="hoja">
+  <div class="rotulo">Hoja 8 · lo que Violeta puede HACER</div>
+  <h2>Las 27 herramientas del modo agente</h2>
+  <p>Esta es la lista real, leída del registro. <span class="chip p">permiso</span>
+  significa que te lo pide antes de hacerlo.</p>
+
+  <div class="cols c3">
+    <div>
+      <h3>Archivos · 8</h3>
+      <table>
+        <tr><td class="mono">fs_read</td><td>leer</td><td></td></tr>
+        <tr><td class="mono">fs_list</td><td>listar, ya contado</td><td></td></tr>
+        <tr><td class="mono">fs_search</td><td>buscar por nombre</td><td></td></tr>
+        <tr><td class="mono">fs_cwd</td><td>dónde está</td><td></td></tr>
+        <tr><td class="mono">fs_write</td><td>crear o sobrescribir</td><td><span class="chip p">p</span></td></tr>
+        <tr><td class="mono">fs_edit</td><td>cambiar un fragmento</td><td><span class="chip p">p</span></td></tr>
+        <tr><td class="mono">fs_mkdir</td><td>crear carpeta</td><td><span class="chip p">p</span></td></tr>
+        <tr><td class="mono">fs_delete</td><td>borrar · irreversible</td><td><span class="chip p">p</span></td></tr>
+      </table>
+
+      <h3>Ejecutar · 3</h3>
+      <table>
+        <tr><td class="mono">shell_run</td><td>comando, con lista blanca</td><td><span class="chip p">p</span></td></tr>
+        <tr><td class="mono">python_run</td><td>escribe código y lo corre</td><td><span class="chip p">p</span></td></tr>
+        <tr><td class="mono">mcp_servidores</td><td>qué tiene enchufado</td><td></td></tr>
+      </table>
+
+      <h3>Ella misma · 2</h3>
+      <table>
+        <tr><td class="mono">violeta_que_tengo</td><td>se consulta a sí misma</td><td></td></tr>
+        <tr class="destaca"><td class="mono">violeta_carpetas</td><td><b>se configura</b> <span class="chip n">nuevo</span></td><td><span class="chip p">p</span></td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>Internet · 6</h3>
+      <table>
+        <tr><td class="mono">web_buscar</td><td>seis fuentes en cadena</td><td></td></tr>
+        <tr><td class="mono">web_leer</td><td>abre una página</td><td></td></tr>
+        <tr><td class="mono">web_noticias</td><td>titulares de hoy</td><td></td></tr>
+        <tr><td class="mono">web_tiempo</td><td>qué tiempo hace</td><td></td></tr>
+        <tr><td class="mono">web_cambio</td><td>divisas, oro, plata, cripto</td><td></td></tr>
+        <tr><td class="mono">web_fuentes</td><td>qué fuentes tiene</td><td></td></tr>
+      </table>
+
+      <h3>Sus paneles · 8</h3>
+      <table>
+        <tr><td class="mono">biblio_buscar</td><td>busca en la biblioteca</td><td></td></tr>
+        <tr><td class="mono">biblio_guardar</td><td>guarda algo</td><td><span class="chip p">p</span></td></tr>
+        <tr><td class="mono">tareas_ver</td><td>el tablero</td><td></td></tr>
+        <tr><td class="mono">tareas_crear</td><td>apunta una</td><td><span class="chip p">p</span></td></tr>
+        <tr><td class="mono">bitacora_ver</td><td>sus propios fallos</td><td></td></tr>
+        <tr><td class="mono">avisar</td><td>cuelga un aviso</td><td></td></tr>
+        <tr><td class="mono">skill_ver</td><td>qué sabe hacer</td><td></td></tr>
+        <tr><td class="mono">skill_crear</td><td>aprende un procedimiento</td><td><span class="chip p">p</span></td></tr>
+      </table>
+    </div>
+
+    <div>
+      <div class="caja bien">
+        <h4>Las seis fuentes de <code>web_buscar</code></h4>
+        <p>Prueba una y si no encuentra prueba otra, en vez de rendirse:
+        <b>marginalia</b> (web general y técnica), <b>wikipedia</b>,
+        <b>código</b> (Stack Overflow), <b>repos</b> (GitHub), <b>papers</b>
+        (arXiv) y <b>paquete</b> (PyPI, para la versión exacta).</p>
+      </div>
+
+      <div class="caja ojo" style="margin-top:3mm">
+        <h4>Un hueco medido, y es honesto contarlo</h4>
+        <p>Pidiéndole <b>en el chat</b> «¿qué tengo pendiente en el tablero?»,
+        el modelo usó <code>fs_list</code> tres veces en vez de
+        <code>tareas_ver</code>, que existía y estaba en su prompt.</p>
+        <p><b>En modo agente sí acierta</b>, porque ahí una gramática le obliga
+        a elegir de la lista. En chat no hay gramática y es una lotería.</p>
+        <p>Saber que una herramienta existe y elegirla en el momento justo son
+        dos cosas distintas.</p>
+      </div>
+
+      <div class="caja" style="margin-top:3mm">
+        <h4>Lo que puede y no puede pasar</h4>
+        <p>Las de archivos <b>se niegan</b> fuera de tus carpetas.
+        <code>python_run</code> y <code>shell_run</code> <b>pueden salir</b>,
+        porque abren un proceso real con tus permisos, y cuando lo hacen queda
+        en la bitácora y el resumen lo dice:</p>
+        <p class="mono" style="color:#ef6c00">⚠ fuera de tus carpetas:
+        C:/Windows/System32</p>
+        <p>Eso es la opción C que elegiste: <b>no prohíbe, hace visible</b>.</p>
+      </div>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>8</span></div>
+</section>
+
+<!-- ============================================ 9 · CONFIG Y CARPETAS -->
+<section class="hoja">
+  <div class="rotulo">Hoja 9 · lo más nuevo de todo</div>
+  <h2>Config · Identidad y Carpetas <span class="chip n">8 de septiembre</span></h2>
+
+  <div class="cols c2">
+    <div>
+      <div class="svgcaja">
+      <svg viewBox="0 0 470 300">
+        <style>
+          .m{fill:#fbfcfe;stroke:#10131c;stroke-width:1.2}
+          .b{fill:#eef1f6;stroke:#d3d9e4}
+          .t{font:9.5px "Segoe UI";fill:#10131c}.s{font:8px "Segoe UI";fill:#5d6674}
+          .mo{font:8px Consolas,monospace;fill:#10131c}
+        </style>
+        <rect class="m" x="8" y="8" width="454" height="284" rx="4"/>
+        <text class="t" x="20" y="28">CONFIGURACIÓN DE VIOLETA</text><text class="t" x="440" y="28">✕</text>
+        <line x1="8" y1="38" x2="462" y2="38" stroke="#d3d9e4"/>
+        <text class="s" x="24" y="54">Identidad</text>
+        <text class="t" x="90" y="54" fill="#00838f">Carpetas</text>
+        <rect x="82" y="58" width="52" height="2" fill="#00838f"/>
+
+        <text class="s" x="20" y="76">Violeta lee y escribe dentro de estas carpetas. Las de</text>
+        <text class="s" x="20" y="88">archivos se niegan fuera; python_run y shell_run pueden salir,</text>
+        <text class="s" x="20" y="100">y cuando lo hacen queda anotado en la bitácora.</text>
+
+        <rect class="b" x="20" y="110" width="430" height="22" rx="3"/>
+        <rect x="20" y="110" width="3" height="22" fill="#d3d9e4"/>
+        <text class="mo" x="30" y="125">C:\\AI\\ESCARLATIA</text><text class="t" x="436" y="125">✕</text>
+        <rect class="b" x="20" y="136" width="430" height="22" rx="3"/>
+        <rect x="20" y="136" width="3" height="22" fill="#d3d9e4"/>
+        <text class="mo" x="30" y="151">C:\\AI</text><text class="t" x="436" y="151">✕</text>
+        <rect class="b" x="20" y="162" width="430" height="22" rx="3"/>
+        <rect x="20" y="162" width="3" height="22" fill="#d3d9e4"/>
+        <text class="mo" x="30" y="177">C:\\Users\\USUARIO\\Documents</text><text class="t" x="436" y="177">✕</text>
+        <rect class="b" x="20" y="188" width="430" height="22" rx="3"/>
+        <rect x="20" y="188" width="3" height="22" fill="#d3d9e4"/>
+        <text class="mo" x="30" y="203">C:\\DISCOPLUTON</text><text class="t" x="436" y="203">✕</text>
+
+        <rect fill="#fff3f7" stroke="#d81b60" x="20" y="214" width="430" height="34" rx="3"/>
+        <rect x="20" y="214" width="3" height="34" fill="#d81b60"/>
+        <text class="mo" x="30" y="228">C:\\</text><text class="t" x="436" y="228">✕</text>
+        <text class="s" x="30" y="242" fill="#d81b60">«C:\\» es el disco entero. Violeta podría escribir en Windows.</text>
+
+        <rect class="b" x="20" y="256" width="340" height="22" rx="3"/>
+        <text class="s" x="30" y="271">C:\\ruta\\de\\la\\carpeta</text>
+        <rect fill="#e0f7fa" stroke="#00838f" x="368" y="256" width="82" height="22" rx="3"/>
+        <text class="t" x="392" y="271" fill="#00838f">Añadir</text>
+      </svg>
+      </div>
+      <p><small>El aviso lleva <b>el motivo entero</b>, no un signo de
+      exclamación. «Esto es peligroso» no enseña nada; «esto deja el disco
+      entero dentro» sí.</small></p>
+    </div>
+
+    <div>
+      <h3>Las tres formas de cambiar tus carpetas</h3>
+      <table>
+        <tr><th>Cómo</th><th>Cuándo</th></tr>
+        <tr><td><b>Config → Carpetas</b></td><td>cuando sabes qué quieres y lo haces tú</td></tr>
+        <tr><td><b>Pidiéndoselo a Violeta</b><br><small class="mono">«cambia tus carpetas permitidas»</small></td>
+            <td>cuando no encuentras dónde. Te enseña la lista, te pregunta cuáles, te las repite y pide confirmación</td></tr>
+        <tr><td><code>/api/carpetas</code></td><td>desde un script</td></tr>
+      </table>
+
+      <div class="caja bien" style="margin-top:3mm">
+        <h4>Por qué esto era importante y no un ajuste</h4>
+        <p><code>C:\AI</code> y <code>C:\DISCOPLUTON</code> estaban escritas
+        <b>dentro del código</b>. Son tus carpetas. Cuando Marc clonó el
+        repositorio, su sandbox apuntaba a un disco que no tiene.</p>
+        <p>Ahora la lista vive en <code>data/carpetas.json</code>, que no se
+        versiona, y sin archivo <b>se calcula</b> para quien esté delante. Marc
+        ve las suyas.</p>
+      </div>
+
+      <div class="caja" style="margin-top:3mm">
+        <h4>Lo que sí se impide</h4>
+        <p>Quedarse sin ninguna. Sin carpetas, Violeta no puede leer ni su
+        propio código y no habría forma de arreglarlo desde dentro. La última se
+        ve <b>deshabilitada</b> en vez de dar error.</p>
+      </div>
+
+      <h3>La pestaña Identidad</h3>
+      <p>Nombre, rol, historia, tono, rasgos y valores. Y los <b>rasgos
+      evolutivos</b>, que Violeta aprende con el uso y puedes editar.</p>
+      <p><small>Antes esto era todo lo que había en Config: siete campos en una
+      columna, sin sitio para nada que no fuera personalidad.</small></p>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>9</span></div>
+</section>
+
+<!-- ============================================ 10 · LO QUE NO HAS VISTO -->
+<section class="hoja">
+  <div class="rotulo">Hoja 10 · para que no repitas ideas</div>
+  <h2>Existe, funciona, y probablemente no lo has abierto</h2>
+
+  <div class="cols c2">
+    <div>
+      <table>
+        <tr><th style="width:30%">Esto</th><th>Cómo llegar</th></tr>
+        <tr><td><b>El selector de contexto</b></td>
+            <td>Pulsa el contador de tokens de la barra. Tres niveles medidos, un campo para el número exacto, y una tabla con <b>cada</b> modelo local y con cuánto trabaja.</td></tr>
+        <tr><td><b>La pestaña «Disco»</b></td>
+            <td>Biblioteca → última pestaña, a la derecha. Tus carpetas reales dentro de Violeta, con vista previa y «Ver en Windows».</td></tr>
+        <tr><td><b>Guardar un archivo en la biblioteca</b></td>
+            <td>En el Disco, clic en un archivo → «📚 Guardar en la biblioteca». Eso es lo que hace que Violeta lo <b>encuentre</b> después.</td></tr>
+        <tr><td><b>Violeta se consulta a sí misma</b></td>
+            <td>En modo agente: «¿qué botones tienes?», «¿qué herramientas tienes?». Lee su propio código y contesta con lo que hay.</td></tr>
+        <tr><td><b>Violeta cambia sus carpetas</b></td>
+            <td>En modo agente: «cambia tus carpetas permitidas».</td></tr>
+        <tr><td><b>Arrastrar tareas entre columnas</b></td>
+            <td>Tablero → agarra una tarjeta y suéltala en otra columna.</td></tr>
+        <tr><td><b>El Laboratorio</b></td>
+            <td>Panel izquierdo. La curva medida de cada modelo en tu máquina.</td></tr>
+        <tr><td><b>Copiar por trozos</b></td>
+            <td>Pasa por encima de una tabla o un bloque de código en el chat: aparece su propio botón de copiar.</td></tr>
+        <tr><td><b>El crítico</b></td>
+            <td>Pídele en modo agente que escriba un archivo. Al final verás <b>verificando</b> y <b>crítico</b> en el Banco.</td></tr>
+        <tr><td><b>/motor</b></td>
+            <td>En el terminal. Arranca y para el modelo pesado sin salir de Violeta.</td></tr>
+        <tr><td><b>/deshacer y /historial</b></td>
+            <td>Todo lo que ha tocado, y volver atrás.</td></tr>
+        <tr><td><b>Las pieles</b></td>
+            <td>Panel derecho, abajo: PIEL. Cambia el aspecto entero.</td></tr>
+        <tr><td><b>Mover el Banco</b></td>
+            <td>Su cabecera tiene ⇄ para cambiarlo de sitio.</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>Y lo que NO funciona, dicho claro</h3>
+      <table>
+        <tr><th style="width:34%">Esto</th><th>Qué pasa</th></tr>
+        <tr class="destaca"><td><b>Adjuntar archivos</b></td>
+            <td>El botón adjunta, arrastra y pinta la lista… y <b>no llega al modelo</b>. Es lo primero de la cola.</td></tr>
+        <tr class="destaca"><td><b>Parar el modo agente</b></td>
+            <td>No existe ningún control de parada. Una tanda de doce pasos se mira hasta el final.</td></tr>
+        <tr><td><b>El botón «ver»</b></td>
+            <td>Sale solo si el modelo tiene visión. omnicoder-9b no. <code>ornith-1.5:35b</code> y <code>qwen3.5:9b</code> <b>por Ollama</b> sí. Los de llama.cpp no, porque falta el archivo proyector.</td></tr>
+        <tr><td><b>Contexto en el chat</b></td>
+            <td>Pedirle al chat que use el tablero es una lotería: sin gramática, el modelo elige mal.</td></tr>
+        <tr><td><b>Memoria entre instrucciones</b></td>
+            <td>Cada <code>$&gt;</code> del terminal empieza de cero.</td></tr>
+        <tr><td><b>Contador de tokens</b></td>
+            <td>Estima caracteres partido por cuatro. Falta pedirle el número real al motor.</td></tr>
+        <tr><td><b>Tipografías</b></td>
+            <td>Vienen de Google. Sin internet cae a Segoe UI y se ve bien, pero incumple la regla 1.</td></tr>
+      </table>
+
+      <div class="caja bien" style="margin-top:4mm">
+        <h4>Cómo saber siempre qué tiene, sin este PDF</h4>
+        <p>Pregúntaselo a ella en modo agente. <code>violeta_que_tengo</code>
+        lee el repositorio en el momento: dependencias, botones con su rótulo,
+        vistas, endpoints, herramientas, reglas y piezas de interfaz.</p>
+        <p>Este PDF envejece. Ella no: si mañana añadimos un panel, aparece en
+        su respuesta sin que nadie escriba nada.</p>
+      </div>
+
+      <div class="caja ojo" style="margin-top:3mm">
+        <h4>Un defecto conocido de la interfaz</h4>
+        <p>Hay <b>21 identificadores duplicados</b> en <code>index.html</code>
+        (los <code>×</code> de cerrar y varios botones de guardar). Hoy no
+        rompe nada visible, pero <code>getElementById</code> siempre encuentra
+        el primero, así que es una trampa esperando.</p>
+      </div>
+    </div>
+  </div>
+  <div class="pie"><span>VIOLETA · Guía visual</span><span>10</span></div>
+</section>
+
+</body>
+</html>
