@@ -1,253 +1,244 @@
-# Las próximas 20 cosas
+# Lo que queda por hacer, en orden
 
-**Empezado el 2026-09-02.** Alfa dio carta abierta para el orden. Aquí está,
-con el motivo de por qué cada una va donde va. Se tacha lo que se termina.
+**Rehecho el 7 de septiembre de 2026.** La lista anterior era del 2 de
+septiembre y ya mentía: daba por pendientes cosas hechas y por hechas cosas a
+medias. Esta se escribió comprobando cada línea contra el código, no contra la
+memoria.
 
-    ✅ hecho     🔶 a medias     ⬜ pendiente
+    ✅ hecho y comprobado   🔶 a medias, y se dice en qué
+    ⬜ sin empezar          🧊 en remojo, con motivo
+    ⛔ decide Alfa
 
-**El criterio del orden.** Primero lo que está roto y ya lo has tocado con la
-mano. Después la barra de escribir, porque es lo que se toca cada minuto y hoy
-no dice nada. Luego lo que le impide aguantar una sesión de trabajo de verdad.
-Después la forma. Y al final lo de vender, que no sirve de nada si lo anterior
+**El orden.** Primero lo que Alfa tiene que decidir, porque bloquea. Después lo
+que **parece funcionar y no funciona**, que es peor que lo que falta. Luego lo
+que pidió hoy. Después lo que le impide aguantar una sesión de trabajo de
+verdad. Al final la forma y lo de vender, que no sirve de nada si lo anterior
 no está.
 
----
-
-## BLOQUE 0 · Lo que rompió el juego de serpiente
-
-Eran veinte. Son veintidós: el Snake que Alfa le pidió la noche del 2 de
-septiembre encontró dos que no estaban en la lista, y son **anteriores a
-todo lo demás** — sin ellos el agente no puede escribir un programa real ni
-seguir una conversación de más de un turno.
-
-### 0a. Memoria entre instrucciones del terminal ⬜
-Cada `$>` empieza de cero. «Dentro de esa carpeta que creaste» → fue a su cwd.
-«¿No has creado el juego?» → no sabía qué juego. `history` hoy solo sirve
-para reanudar tras un permiso dentro de una misma instrucción.
-
-- [ ] El bucle recibe un resumen de las últimas N instrucciones: qué se pidió
-      y qué quedó hecho (rutas absolutas creadas/escritas)
-- [ ] «Esa carpeta», «el juego», «lo de antes» resuelven a lo que fue
-- [ ] Prueba fija: dos instrucciones encadenadas por referencia
-
-### 0b. Techo de tokens por modo ✅
-`TECHO_TOKENS = 1536` es un freno del chat que aplica al agente. Un archivo
-de 300 líneas dentro de `args.content` no cabe: el JSON se corta, el parser
-falla, el bucle muere. **Hoy el agente no puede escribir ningún archivo
-real.**
-
-- [x] `num_predict` alto en agente, 1536 solo en chat
-- [ ] Detectar truncado y decírselo al modelo: «escribe el archivo en partes»
-
-**HECHO, y hacían falta DOS arreglos.** Subir el techo a 8192 destapó el
-siguiente límite: 8192 tokens a 26 tok/s son 315 segundos, y el tiempo de
-espera eran 180 en llama.cpp y **120 en Ollama**. La petición moría justo
-cuando el modelo escribía lo importante. Ahora la espera sale del techo, no
-de un número suelto.
-
-**Comprobado con el prompt de Alfa tal cual:** `serpiente.html`, 28 KB, en la
-carpeta que pidió. Y no solo existe — se abre, se dibuja, cero errores de
-consola, con inicio, pausa, reiniciar, tres dificultades, selector de
-velocidad, puntos y récord. 413 s, 4 pasos.
-- [x] Prueba fija: el Snake, tal cual lo pidió Alfa. El archivo existe, pesa
-      más de 5 KB, se abre
+Fecha de venta: **2 de diciembre de 2026.** Trece semanas.
 
 ---
 
-## BLOQUE 1 · Lo que ya te ha fallado hoy
+## BLOQUE A · Decide Alfa. Bloquea.
 
-### 1. Que sepa qué modelo lleva puesto ✅
-Le preguntaste en el chat qué modelo era y no supo. Es de las cosas que más
-delatan a una aplicación: la que corre el modelo debería ser la primera en
-saber cuál es.
+### A1. El sandbox tiene una puerta trasera ⛔
+Las herramientas de archivos respetan `C:\AI`, `C:\DISCOPLUTON` y
+`Documentos`. `python_run` y `shell_run` no, porque abren un proceso real con
+los permisos de Alfa. Comprobado a mano. Y en la transcripción del 7 de
+septiembre se ve al modelo darse cuenta y decirlo antes de rodearlo.
 
-- [x] Chat y agente saben su modelo, su backend y su tamaño de contexto
-- [x] Si cambias de modelo a mitad de sesión, lo nota y lo dice
-- [x] Preguntárselo no gasta una vuelta del modelo: se contesta con el dato
+Tres salidas escritas con su coste en
+[PENDIENTE.md](PENDIENTE.md#decisión-de-alfa--el-sandbox-tiene-una-puerta-trasera-).
+Recomendación: **C**, sandbox declarado y ampliable con rastro en la bitácora.
+**Hace falta una letra: A, B o C.** Con C, además, la lista inicial de
+carpetas.
 
-**HECHO.** `core/cerebro.py` le pregunta a quien sirve el modelo, nunca adivina
-por el nombre del archivo. Probado: *«qué modelo usas en el chat y cuál en modo
-agente»* → los dos, con servidor, tamaño y contexto.
-
-### 2. Avisar cuando los dos cerebros no caben ✅
-Tu `[error de conexión con Ollama: Read timed out]` no era de red. llama.cpp
-tenía 22 GB con Qwen3.6 y a Ollama le quedaban 4,5 GB libres para meter los
-6,6 de qwen3.5. **Se estaban peleando por la RAM**, y la aplicación no dijo ni
-una palabra: dejó que se agotaran 300 segundos.
-
-- [x] Antes de cargar, mirar si cabe
-- [x] Si no cabe, decirlo y ofrecer soltar el otro
-- [x] Que se vea en el panel cuánta memoria queda
-
-**HECHO, y era peor de lo que parecía.** Ollama no tenía NADA cargado: con
-llama.cpp ocupando 22 GB, expulsaba qwen3.5 después de cada mensaje y el
-siguiente lo releía del disco entero. Medido:
-
-    chat por Ollama, modelo expulsado cada vez      62 s
-    chat por llama.cpp, modelo ya en memoria        16 s
-
-**Cuatro veces más lento** por repartir la memoria entre dos runtimes que no se
-hablan. Ahora, si no caben, el chat se muda al runtime que ya tiene el modelo
-dentro — y lo dice en un aviso, porque cambiar el modelo por debajo en silencio
-hace que la aplicación parezca embrujada.
-
-### 3. El terminal muere sin decir por qué ✅
-El `network error` **ya está resuelto**: era el par descuadrado
-`llamacpp + qwen3-coder:30b` en disco — llama-server recibía un modelo que no
-tenía. `cerebro.par_valido()` lo impide desde hoy.
-
-Lo que queda es peor: el Snake terminó en `🏁 Terminado · undefined pasos ·
-undefined`. **Cuatro salidas del bucle no emiten `fin`.** Rompe la regla 6 del
-SPEC: dejar rastro.
-
-- [x] `network error`: causa encontrada y cerrada
-- [x] Una sola salida del bucle, `terminar(motivo)`, que siempre emite `fin`
-- [x] El motivo llega a la interfaz en castellano: «me corté a mitad de la
-      respuesta», «el modelo no contestó», no `undefined`
-
-**HECHO.** Y sirvió de inmediato: al reintentar el Snake, el fallo salió como
-*«El modelo falló en el paso 1: Timeout: llama.cpp no respondió en 180s»* en
-vez de `undefined`. Eso es lo que permitió encontrar el segundo problema en
-un minuto en vez de a ciegas.
+Bloquea a: el explorador de archivos ampliado, la regla 3 del SPEC, y lo que
+se pueda prometer en la caja del producto.
 
 ---
 
-## BLOQUE 2 · La barra de escribir
+## BLOQUE B · Parece que funciona y no funciona
 
-Es lo que más tocas y hoy es una caja muda. Todo esto va junto porque es una
-sola pieza de diseño, no cinco parches.
+Esto va antes de todo lo demás. Un botón que no está se busca en otro sitio;
+un botón que está y no hace nada se usa, se cree, y se descubre tarde.
 
-### 4. Contador de caracteres y palabras ✅
-Con el tope de lo que cabe en una interacción. Lo pediste como
-«importantísimo» y lo es: sin él, pegas un texto largo y te enteras de que no
-cabía cuando ya falló.
+### B1. Lo adjuntado nunca llega al modelo ⬜ · **el peor de la lista**
+El botón adjunta, se puede arrastrar, se pinta la lista de archivos con su
+tamaño y se pueden quitar. Y ahí muere: `window.violetaAdjuntos` se escribe en
+`ui/js/barra.js:195` y **no lo lee nadie en toda la aplicación**. Comprobado
+con una búsqueda del proyecto entero. Adjuntar un CSV y preguntar por él da una
+respuesta inventada con toda la confianza del mundo, que es la regla 4 del SPEC
+rota por un botón decorativo.
 
-- [x] Caracteres · palabras · cuánto queda hasta el tope
-- [x] Avisa antes de pasarse, no después
-- [x] El tope sale del modelo que esté puesto, no de un número inventado
+### B2. No hay forma de parar el modo agente ⬜
+No existe ningún control de parada en la interfaz. Comprobado. Una tanda de
+doce pasos que arranca mal se mira hasta el final. Es lo que más falta hace de
+todo lo que no está.
 
-### 5. Contador de tokens, como en Pi 🔶
-Cuántos tokens tiene de contexto el modelo y cuántos van gastados. Tus propios
-datos dicen por qué importa: **68% de 65K tras seis tareas**.
-
-- [x] Contexto total del modelo y gastado, en vivo
-- [x] Cambia de color según se llena
-- [ ] Cuenta de verdad, no estima por caracteres
-
-**A MEDIAS.** Se ve `32.768 de 262.144`, con barra que cambia de color, y al
-pasar el ratón dice cuánto aguanta el modelo y con qué `-c` relanzarlo. Pero
-son **~4 caracteres por token estimados**, no contados: por eso el rótulo lleva
-`~`. Contarlos de verdad necesita el tokenizador.
-
-### 6. Botón de adjuntar 🔶
-Con un icono que no sea el clip de todo el mundo.
-
-- [x] Arrastrar y soltar, además del botón
-- [x] Imágenes, texto, PDF, código
-- [x] Se ve lo adjuntado antes de enviarlo, y se puede quitar
-- [ ] Que lo adjuntado llegue al modelo
-
-**A MEDIAS.** El botón —una carpeta abriéndose, no el clip de siempre—, el
-arrastrar y soltar y la lista funcionan. Falta que el contenido llegue al
-modelo, que es otro trabajo: texto va en el prompt, imágenes solo si el modelo
-ve.
-
-### 7. Interruptores del modelo ✅
-Razonar sí o no, visión sí o no, y lo que cada modelo traiga. Y solo aparecen
-**los que ese modelo tenga de verdad**: un ojo apagado en un modelo sin visión
-es una promesa falsa.
-
-- [x] Detectar qué soporta el modelo puesto
-- [x] Interruptor de razonar (afecta a la velocidad; que se note)
-- [x] Ojo de visión solo si lo tiene
-- [x] Lo que elijas se recuerda por modelo
-
-**HECHO.** Y el dato es real, no adivinado. Ollama publica `capabilities`;
-llama.cpp lo tiene repartido en tres sitios —`modalities`,
-`chat_template_caps`, `meta`— y la primera versión daba capacidades vacías
-porque busqué una lista al estilo de Ollama. Ahora salen `herramientas` y
-`razonar` en Qwen3.6, y el ojo aparecería solo si el modelo viera imágenes.
+### B3. El contador de tokens es una estimación y lo parece a medias 🔶
+`ui/js/barra.js` cuenta caracteres partido por cuatro. Lleva su `~` delante, lo
+cual es honesto, pero con código o con acentos se desvía bastante. Falta un
+tokenizador de verdad, o preguntarle al motor.
 
 ---
 
-## BLOQUE 3 · Que aguante trabajar
+## BLOQUE C · Lo que Alfa pidió el 7 de septiembre
 
-### 8. Compactación automática ⬜
-El hueco grande. Sin esto, una sesión larga se muere.
+### C1. El tablero por columnas con nombre ✅
+Cinco columnas en español, arrastrando entre ellas: Pila, Por hacer, En curso,
+En revisión, Hechas. Las cinco tareas que ya existían entraron solas sin script
+de migración.
 
-- [ ] Al 70% del contexto, resume lo viejo y sigue
-- [ ] Lo resumido se puede desplegar: nada desaparece a tus espaldas
-- [ ] Se ve cuándo ocurre
+### C2. La biblioteca con pestañas y vista previa ✅
+Links, Código y Notas siempre visibles aunque estén a cero, más las que
+existan. Panel derecho con el contenido entero, código coloreado y copiar.
 
-### 9. Verificación que EJECUTA ⬜
-De tu experimento: dijo «100% funcional» de una app que se cae al instante,
-porque `py_compile` no dio error. **Compilar no es funcionar.**
+### C3. El explorador de archivos ✅
+Pestaña «Disco» en el panel de la biblioteca. Las raíces salen del sandbox, no
+de una lista escrita en la interfaz. «Guardar en la biblioteca» convierte el
+archivo en un recurso que Violeta encuentra luego con `biblio_buscar`,
+comprobado de punta a punta. Y abre el Explorador de Windows sin abrir nunca el
+archivo.
 
-- [ ] Antes de decir «hecho», arrancar o importar lo que construyó
-- [ ] Si asume algo del entorno para saltarse una comprobación, comprobarlo
-- [ ] Comparar lo construido con lo planificado
+### C4. La longitud de contexto: número a mano y los tres niveles ✅
+Se puede escribir el número, se valida y se dice por qué cuando no vale, y hay
+camino de vuelta a lo que decida Violeta. Para llama.cpp se escribe el
+`ctx-size` del preset sin llevarse por delante sus comentarios. El panel enseña
+una tabla con **cada** modelo local, su ventana en vigor y de dónde sale ese
+número. Y el contador de la barra se entera al momento, no a los veinte
+segundos.
 
-### 10. Reintentos ante fallos pasajeros ⬜
-Un corte de red o un modelo que tarda no pueden acabar la tarea.
+### C5. Reordenar los botones del promptiador ⬜ · **en el tablero**
+Los tres están juntos a la derecha y se ven en desorden. La carpeta de adjuntar
+va a la izquierda del cuadro de escribir; enviar y abrir terminal, a la
+derecha. Funcionan, es reubicar. Va junto con B1: el botón de adjuntar hay que
+tocarlo de todas formas.
 
-### 11. Aprobar varios pasos de una vez ⬜
-Hoy cada permiso corta el bucle. Ya bajó de 112 s a 43 s; esto lo baja más.
+### C6. Violeta gestiona el tablero ⬜ · **en el tablero**
+Hoy solo tiene `tareas_ver` y `tareas_crear`. Faltan editar, mover de columna y
+borrar, y las dos que cambian de qué sirve el tablero: **tomar** una tarea y
+**ejecutarla** en modo agente. Con esas dos el tablero pasa de ser una lista
+que mira Alfa a ser la cola de trabajo de Violeta.
+
+### C7. Modo Gauntlet ⬜ · **en el tablero**
+Un botón para ponerle un objetivo y que programe sola, alternando constructor y
+crítico. El protocolo ya está escrito y probado a mano, y el crítico ya vive en
+`core/verificar.py`. Falta el bucle que alterne los dos sin que Alfa lo lleve
+de la mano, y una página donde se vea el avance en vivo. Depende de C6: un
+objetivo se descompone en tareas, y las tareas viven en el tablero.
 
 ---
 
-## BLOQUE 4 · La forma
+## BLOQUE D · Que aguante una sesión de trabajo
 
-### 12. Una columna, dos modos ⬜
-Chat y agente dejan de pelearse 120 píxeles. El split pasa a ser **estado**:
-aparece solo mientras ella trabaja.
+### D1. Memoria entre instrucciones del terminal ⬜
+Cada `$>` empieza de cero. En la transcripción del 7 de septiembre el modelo
+gastó tres búsquedas encontrando una carpeta que ya había visto en la
+instrucción anterior. Lo que hace falta no es más contexto: es que el resumen
+de la tanda anterior entre en la siguiente.
 
-### 13. Pestañas de chat ⬜
-Tu idea, y es buena: varias conversaciones abiertas como en el navegador.
+### D2. Reanudar desde un paso ⬜
+Cuando el paso 7 de 12 falla se repite la instrucción entera y se pagan otra
+vez seis pasos que salieron bien. El Banco de Trabajo ya enseña los pasos uno a
+uno, así que el sitio donde pulsar ya existe.
 
-- [ ] Pestañas con cerrar, sin borrar el chat
-- [ ] Clic derecho en el historial → abrir en pestaña
-- [ ] Se recuerdan al reabrir
+### D3. El crítico EJECUTA lo que se escribió 🔶
+`core/verificar.py` comprueba que el archivo existe, que compila y que el JS
+pasa `node --check`. Eso es leer, no ejecutar, y por eso hoy no pide permiso.
+Un Snake que compila puede no ser un Snake. Ejecutarlo es una acción y necesita
+permiso, así que esto es tanto código como decisión de diseño.
 
-### 14. Reorganizar los tres paneles ⬜
-Izquierda navega. Centro conversa. Derecha vigila. La memoria baja a la
-izquierda; la derecha se queda solo con lo que pasa ahora.
+### D4. Compactación automática de contexto ⬜
+Sin esto, una conversación larga se corta por arriba en silencio. Con el
+selector de contexto ya se ve cuánto queda, que es la mitad del problema; la
+otra mitad es qué hacer cuando se acaba.
 
-### 15. Bloques de código con color y copiar ⬜
-Resaltado por lenguaje y un botón de copiar. Barato y se nota en cada
-respuesta.
+### D5. Reintentos ante fallos pasajeros ⬜
+Un timeout del motor mata la tanda entera. Un reintento con espera arregla la
+mayoría, y los que no se arreglan hay que distinguirlos de los que sí.
+
+### D6. Aprobar varios pasos de una vez ⬜
+Hoy el permiso se pide paso a paso. En una tanda de doce escrituras eso son
+doce clics para autorizar una sola cosa.
 
 ---
 
-## BLOQUE 5 · Que se pueda vender
+## BLOQUE E · La forma
 
-### 16. Detectar el hardware y sugerir modelos ⬜
-Que al instalarse mire la RAM, la GPU y la CPU, y **diga qué modelos le van a
-ir bien a esa máquina**. Es lo que hace que alguien con un portátil normal no
-se sienta estafado.
+### E1. La Bitácora como vista ⬜ · **la más barata de todas**
+Ya se escribe entera y no hay dónde leerla. La regla 6 dice «deja rastro»; el
+rastro existe y es invisible.
 
-### 17. Primera ejecución guiada ⬜
-Un modelo pequeño de arranque que ayude a configurar la aplicación y a
-aprender a usarla. Que Violeta se presente a sí misma.
+### E2. Cinta de pestañas verticales en el lateral ⬜
+Lo pidió Alfa el 6 de septiembre y lo llamó «la clave»: un separador de agenda
+en el borde del panel, para cambiar de vista sin ir al menú.
 
-### 18. Que cambie de modelo sola ⬜
-Que puedas decirle «cámbiate al grande» y lo haga. Y que ella proponga el
-cambio cuando la tarea lo pida.
+### E3. La Memoria como vista, buscable y editable ⬜
+Hoy son nueve categorías en el panel derecho. Buscar dentro no se puede.
 
-### 19. Ejecutable ⬜
-PyInstaller. Cinco dependencias juegan a favor.
+### E4. Las Habilidades como vista ⬜
+Donde se le enseña algo nuevo. Existe el mecanismo, no la pantalla.
 
-### 20. Licencias ⬜
-Clave firmada, activación sin llamar a casa constantemente. Es un producto de
-privacidad: no puede depender de pedir permiso a un servidor.
+### E5. Exportar la conversación ⬜
+Lo que Violeta produce se queda dentro de Violeta. Un informe que no sale de la
+aplicación no es un informe.
+
+### E6. Rehacer con otro modelo ⬜
+La misma pregunta al grande cuando el pequeño contesta flojo. Con tres modelos
+en el router es un clic.
+
+### E7. Deshacer lo que escribió el agente ⬜
+`core/filesystem.py` ya guarda una versión en cada escritura. Está el dato y
+falta el botón.
+
+### E8. Pestañas de chat estilo navegador ⬜
+Varias conversaciones abiertas a la vez.
+
+### E9. Una columna, dos modos ⬜
+Que chat y agente compartan la columna del centro en vez de turnarse.
+
+### E10. Terminal de verdad dentro de Violeta ⬜
+Hoy el `$>` es el modo agente, no un shell. Son dos cosas y conviene que se
+distingan.
+
+### E11. Editor de pieles ⬜
+Existen las pieles; no hay dónde hacer una nueva.
+
+---
+
+## BLOQUE F · Que se pueda vender
+
+### F1. Ejecutable ⬜
+Hoy se arranca con un `.bat`. Nadie compra un `.bat`.
+
+### F2. Primera ejecución guiada 🧊
+Aparcado el 6 de septiembre con F3: mientras Violeta se diseñe para **esta**
+máquina, una pantalla de bienvenida que pregunte por el hardware no tiene a
+quién preguntar.
+
+### F3. Detectar el hardware y sugerir modelos 🧊
+Aparcado por decisión de Alfa el 6 de septiembre: «diseñemos Violeta con base a
+mi máquina». Se retoma cuando haya una segunda máquina de verdad donde
+probarlo.
+
+### F4. Que cambie de modelo sola ⬜
+Que el modelo pequeño conteste lo corto y el grande lo largo, sin que Alfa
+elija cada vez. Depende de tener con qué medir «flojo», y eso es el
+Laboratorio.
+
+### F5. Licencias ⬜
+Qué se vende, con qué permiso y qué pasa con los modelos, que no son nuestros.
+
+### F6. Plantillas de instrucción ⬜
+Alfa repite las mismas cinco frases. El Promptiador está a medio camino.
 
 ---
 
 ## Fuera de la lista, a propósito
 
-**No entra Pi Agent.** Ni dentro ni conectada. Se toman tres mecanismos
-—compactación, reintentos, verificación real— y se escriben en Python. Meter
-Pi es meter un runtime de Node en el ejecutable que vas a vender.
+**Un botón de «modo rápido / modo listo».** Suena bien y es el selector de
+modelo con otro nombre. Con dos nombres para lo mismo nadie sabe cuál manda.
 
-**El 30 de septiembre se congelan las capacidades.** De ahí en adelante, todo
-va al 19 y al 20. Cada función nueva en octubre es una semana menos de
-instalador.
+**Un tablero de estadísticas de uso.** Bonito. No cambia ninguna decisión.
+
+**Más temas de color** más allá de las pieles que ya hay. Es tiempo que no va a
+diciembre.
+
+**Adelgazar el bloque de herramientas.** Lo puse como «lo más rentable que
+queda» y estaba equivocado: llama.cpp cachea el prefijo del prompt, así que
+cuesta 12,6 s una vez y 0,3 s después. Medido, no supuesto.
+Ver [PENDIENTE.md](PENDIENTE.md) punto 0.
+
+---
+
+## Dónde está cada cosa
+
+| Para | Documento |
+|---|---|
+| Qué funciona hoy | [STATUS.md](STATUS.md) |
+| El detalle de un pendiente, con números | [PENDIENTE.md](PENDIENTE.md) |
+| Una idea que alguien dijo, con juicio de viabilidad | [IDEAS.md](IDEAS.md) |
+| Qué ES Violeta y las nueve reglas | [SPEC.md](SPEC.md) |
+| El diario de lo que se programó cada día | [TRABAJO_EN_CURSO.md](TRABAJO_EN_CURSO.md) |
+| Las trece semanas hasta la venta | [PLAN_PRODUCTO.md](PLAN_PRODUCTO.md) |
