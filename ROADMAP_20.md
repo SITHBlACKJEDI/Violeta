@@ -44,6 +44,19 @@ final por ser nuevo.
 | 11 | **`/gauntlet` con sus tres niveles** (3.47, C7) | Depende de la 7: un objetivo se descompone en tareas, y las tareas viven en el tablero. Y de la 2: un proceso largo que no se puede parar no se lanza dos veces |
 | 12 | **Memoria entre instrucciones del terminal** (D1) | Lo que más tiempo de modelo desperdicia hoy |
 | 13 | **Servir las tipografías en local** (B3) | Media hora, y cierra la regla 1 |
+| 14 | **Clase base «herramienta de panel»** (3.51) | Veinte huecos en la tabla de qué puede manejar Violeta. Veinte no se arreglan uno a uno |
+| 15 | **Reorganizar el panel derecho** (3.56) | Nueve categorías planas compitiendo por la misma atención, y la bitácora ahí sin ser memoria |
+| 16 | **Las cinco pestañas del borde** (3.57) | Depende de la 15: las pestañas son el sitio donde va lo que se saque del panel |
+| 17 | **Los iconos del agente** (3.58) | Barato, y de paso mata el emoji duplicado en dos sitios |
+| 18 | **Panel IDE** (3.53) | Sus cuatro piezas ya existen. Es una disposición, no una construcción |
+| 19 | **ÓPTICA** (3.54) | Arranca útil sin modelo de visión: SVG, mermaid y la curva del Laboratorio |
+| 20 | **Correr sus tests y deshacer sola** (3.52) | Los dos peldaños que quedan para que la autoprogramación no sea fe |
+
+**Lo que Alfa eligió el 8 de septiembre y ya está:** la opción C del sandbox.
+Las carpetas son de cada usuario, se editan en Config → Carpetas, por
+`/api/carpetas`, o pidiéndoselo a Violeta en modo agente con
+`violeta_carpetas`. Y todo `python_run` y `shell_run` deja rastro en la
+bitácora.
 
 El juicio de cada idea, con lo que le quitaría y por qué, está en
 [IDEAS.md](IDEAS.md) sección 3B.
@@ -55,9 +68,29 @@ modo agente —que no faltaba: decía el número del modelo de chat—.
 
 ---
 
-## BLOQUE A · Decide Alfa. Bloquea.
+## BLOQUE A · Decidido
 
-### A1. El sandbox tiene una puerta trasera ⛔
+### A1. El sandbox: opción C, elegida el 8 de septiembre ✅
+Alfa: «sigamos tu recomendación, siempre y cuando los directorios mencionados
+no pasen a ser únicamente dominio de Violeta y haz que eso lo pueda redefinir o
+modificar».
+
+Hecho. Las carpetas viven en `data/carpetas.json`, que no se versiona, y sin
+archivo se **calculan** para el usuario que esté delante. Marc clona el
+repositorio y ve las suyas, no las de Oscar. Tres formas de cambiarlas:
+Config → Carpetas, `/api/carpetas`, o pidiéndoselo a Violeta en modo agente.
+
+Y la otra mitad de la C: todo `python_run` y `shell_run` queda en la bitácora,
+y si la ruta de fuera aparece escrita, el resumen lo dice primero.
+
+Tres pruebas vigilan que los avisos **no** se conviertan en vetos. El día que
+alguien lo cambie, la aplicación empieza a prometer una seguridad que un
+intérprete de Python no puede dar.
+
+### A2. Lo que sigue abierto del sandbox ⬜
+La regla 3 del SPEC hay que reescribirla: ya no son tres carpetas fijas, es una
+lista del usuario, y `python_run` puede salir dejando rastro. El documento
+todavía promete lo de antes.
 Las herramientas de archivos respetan `C:\AI`, `C:\DISCOPLUTON` y
 `Documentos`. `python_run` y `shell_run` no, porque abren un proceso real con
 los permisos de Alfa. Comprobado a mano. Y en la transcripción del 7 de

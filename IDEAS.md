@@ -353,6 +353,338 @@ palabra que destruye es la forma más fácil de romperla.
 
 ---
 
+## 3C · La tanda del 8 de septiembre · Violeta se maneja a sí misma
+
+Alfa mandó ocho ideas y una pregunta directa. Empiezo por la pregunta, porque
+es la que decide la forma de todo lo demás.
+
+---
+
+### 3.49 · «¿Puede Violeta configurarse a sí misma?» | Alfa | ✅ sí, y ya está la primera
+
+Alfa: «si por alguna razón el usuario quiera configurar esas rutas principales
+debería poder en modo agente pedirle a Violeta misma, sin importar el modelo,
+que le ayude a configurar las rutas... y ella debería poder hacerlo por el
+usuario. Dime si esto es posible».
+
+**Es posible, está hecha, y se llama `violeta_carpetas`.** Se le pide en modo
+agente «cambia tus carpetas permitidas» y hace exactamente la coreografía que
+Alfa describió: enseña la lista, pregunta cuáles quiere, las repite y pide
+confirmación antes de tocar nada.
+
+Dos decisiones dentro que parecen de menos y son las importantes:
+
+**No adivina.** Sin ruta, devuelve la lista y pregunta. Un agente que elige por
+ti dónde puede escribir es justo lo que no queremos, y pedir permiso no basta:
+aprobar una acción cuyos argumentos se inventó el modelo es aprobar a ciegas.
+
+**Los textos están escritos para que el modelo la ENCUENTRE.** El 7 de
+septiembre se midió que, pidiéndole «qué tengo pendiente en el tablero», el
+modelo usó `fs_list` tres veces en vez de `tareas_ver`, que existía y estaba
+descrita. La descripción lleva las seis palabras que puede usar Alfa —rutas,
+directorios, carpetas, sandbox, permisos, configurar— porque cualquiera de
+ellas puede ser la que escriba.
+
+---
+
+### 3.50 · El índice maestro: que CUALQUIER modelo sepa todo lo que puede hacer | Alfa | 🔶 medio hecho, y el resto es medible
+
+Alfa: «sin importar si cargo Qwen3.5 o Qwen3.6, sea Ollama o llama.cpp, o así
+sea un modelo que luego salga nuevo, cualquier modelo fácilmente debería
+adquirir un índice maestro de funciones, botones, habilidades, cualidades,
+comandos, y ser consciente de todo lo que puede hacer la aplicación».
+
+**La mitad existe y funciona.** `core/autoconocimiento.py` lee el repositorio
+en el momento y saca las dependencias, los botones con su rótulo, las vistas,
+los endpoints, las herramientas, las reglas y las piezas de interfaz. No hay
+nada escrito a mano: si mañana añadimos un panel, aparece solo. La ficha corta
+(~260 tokens) va en el prompt de todos los modelos, y el detalle está detrás de
+`violeta_que_tengo`. Eso ya es independiente del modelo, que es lo que Alfa
+pide.
+
+**La otra mitad es el problema de verdad, y no es «saber»: es ENCONTRAR.** Está
+medido y es incómodo: el modelo tenía `tareas_ver` en su prompt y se fue a
+listar carpetas. Saber que una herramienta existe y elegirla en el momento
+justo son dos cosas distintas, y la segunda no se arregla escribiendo más
+prompt. Tres cosas que sí la mueven, por orden de coste:
+
+| # | Qué | Por qué |
+|---|---|---|
+| 1 | **Gramática GBNF también en el chat** | En modo agente el modelo acierta porque la gramática le obliga a elegir de la lista. En chat no hay gramática y es una lotería. Esto es lo que más cambia por lo que menos cuesta |
+| 2 | **Las descripciones con las palabras de Alfa** | «Pendiente», «apuntar», «rutas», «configurar». Hoy varias dicen lo que la herramienta ES y no lo que Alfa PIDE |
+| 3 | **Un índice buscable, no una lista** | Con 27 herramientas la lista entera cabe en el prompt. Con 60 no, y entonces hace falta que el modelo pueda preguntar «¿qué tienes para X?» antes de elegir. Es la puerta a lo demás y no hace falta todavía |
+
+Y una medida que hay que tomar antes de tocar nada: **cuántas veces de diez
+elige bien**. Sin ese número, cualquier cambio en las descripciones es fe.
+
+---
+
+### 3.51 · Violeta maneja TODA la aplicación por el usuario | Alfa | 🔶 el patrón está, faltan las herramientas
+
+Alfa: «que si el Usuario le pide que haga algo con la Biblioteca Violeta lo
+pueda hacer, que si el Usuario quiere hacer algo en el laboratorio Violeta lo
+pueda hacer por él, y así con el Tablero, con la memoria persistente, con el
+historial de chats y con todo el resto».
+
+**Esto ya no es una idea: es un patrón que se repite y conviene verlo así.**
+Cada panel de Violeta necesita las mismas cinco cosas, y hoy están a medias:
+
+| panel | ver | crear | editar | borrar | actuar |
+|---|---|---|---|---|---|
+| Biblioteca | ✅ | ✅ | ⬜ | ⬜ | — |
+| Tablero | ✅ | ✅ | ⬜ | ⬜ | ⬜ tomar y ejecutar |
+| Laboratorio | ⬜ | — | — | — | ⬜ medir un modelo |
+| Memoria | ✅ | ✅ | 🔶 | ⬜ | — |
+| Historial | ⬜ | — | — | ⬜ | ⬜ retomar una sesión |
+| Carpetas | ✅ | ✅ | — | ✅ | — |
+| Contexto | ⬜ | — | ✅ | — | — |
+
+Cinco huecos en una fila se arreglan uno a uno; una tabla con veinte se
+arregla con un patrón. Lo que propongo: una clase base para «herramienta que
+maneja un panel», con las cinco acciones y el permiso ya puesto, de modo que
+añadir el Laboratorio o el Historial sea rellenar cuatro métodos y no escribir
+otra herramienta desde cero. Es exactamente lo que ya hicimos con
+`core/herramientas/base.py` para las 27 de hoy, y funcionó.
+
+**Con una regla que no negocio: las de leer no piden permiso, las de escribir
+sí, y las de borrar enseñan qué se va a borrar antes.** «Violeta, limpia mi
+tablero» no puede ser un clic.
+
+---
+
+### 3.52 · Que Violeta se programe a sí misma | Alfa | 🧊 no todavía, y el orden importa
+
+Alfa: «sé que va a ser difícil que logremos que llegue a tener funciones
+avanzadas de autoprogramarse... que Violeta pueda programar dentro de su propia
+aplicación cualquier panel nuevo que el usuario quiera agregar».
+
+**Lo digo claro: hoy no, y no por falta de ambición.** Ya se midió lo que pasa
+cuando escribe código sin verificar: el 2 de septiembre dijo que había escrito
+el Snake y no existía el archivo. Por eso está `core/verificar.py`. Un agente
+que se edita a sí misma con esa tasa de acierto se rompe y se lleva por delante
+la única cosa que podría arreglarla.
+
+**Pero el camino tiene un orden, y las tres primeras están hechas o casi.** No
+es un salto, son seis peldaños:
+
+1. **Se lee a sí misma.** ✅ `autoconocimiento.py`.
+2. **Se configura a sí misma.** ✅ hoy, con las carpetas. Y la clave está en
+   que fue con datos, no con código.
+3. **Verifica lo que escribe.** 🔶 `verificar.py` comprueba que existe, que
+   compila y que el JS pasa `node --check`. Falta ejecutarlo.
+4. **Se prueba a sí misma.** ⬜ que pueda correr los 668 tests y leer el
+   resultado. Es el peldaño que convierte «he cambiado algo» en «he cambiado
+   algo y sigue funcionando».
+5. **Se deshace a sí misma.** 🔶 `filesystem.py` ya guarda versión en cada
+   escritura; falta que ELLA pueda volver atrás sola cuando la prueba falla.
+6. **Escribe una pieza nueva.** ⬜ y entonces sí, y con red.
+
+El 4 y el 5 son los que faltan de verdad, y son mucho más baratos que el 6.
+Con esos dos puestos, «Violeta se programa» deja de ser un salto de fe y se
+convierte en un bucle que se puede dejar corriendo: escribe, prueba, si falla
+deshace y lo cuenta. Ese bucle es el Gauntlet, y por eso el Gauntlet va antes
+que la autoprogramación y no después.
+
+---
+
+### 3.53 · Panel IDE | Alfa | 📋 no es descabellada, es la consecuencia
+
+Alfa: «podríamos agregar un Panel completo tipo IDE donde podamos tener todo un
+entorno dedicado a modo Agente avanzado... no tiene que ser tan supercompleto
+de momento».
+
+**No es descabellada y además ya está medio construida sin que lo pareciera.**
+El explorador de disco es el árbol de archivos, la vista previa con código
+coloreado es el visor, el terminal es el terminal, y el Banco de Trabajo es lo
+que ninguna de las tres aplicaciones que nombra tiene: el registro de lo que el
+agente hizo, paso a paso. Lo que falta no son las piezas: es una disposición
+donde quepan las cuatro a la vez.
+
+**Cómo lo empezaría, y qué NO haría al principio.** Tres columnas —árbol,
+archivo, conversación— con el Banco abajo, plegables las laterales, y un botón
+para volver. Lo que no haría todavía: editar archivos dentro. En el momento en
+que se puede escribir en el visor hay que resolver guardar, deshacer, conflictos
+con lo que escribe el agente y qué pasa si los dos tocan la misma línea. Eso es
+un editor, no un panel, y multiplica el trabajo por cinco. **Primero leer bien;
+escribir después.**
+
+Y una cosa a favor que no es técnica: es el panel que hace que Alfa no tenga que
+salir de Violeta para trabajar. Todo lo que le obliga a irse a otra aplicación
+es una razón para no volver.
+
+---
+
+### 3.54 · El panel de gráficos | Alfa | 📋 sí, y propongo llamarlo ÓPTICA
+
+Alfa pidió un nombre: «MESA DE DIBUJO o MODO DIBUJO o MODO GRÁFICO, no sé,
+invéntate un nombre genial».
+
+**Mi propuesta: «ÓPTICA».** Una palabra, encaja con Biblioteca, Laboratorio y
+Tablero —todos sustantivos de sitio, ninguno un verbo— y dice de qué va sin
+prometer un editor de dibujo. «Mesa de dibujo» promete que dibujas tú; esto es
+para que Violeta te enseñe algo que ha calculado. Segunda opción si suena
+raro: **«PIZARRA»**, que es más caliente y menos preciso.
+
+**Lo que sí puede hacer hoy, sin dependencias nuevas y sin un modelo de
+visión.** Esto es importante porque la idea suena a que hace falta un modelo
+especial y no:
+
+- SVG generado por el modelo. Es texto, se pinta directo, y los modelos de
+  código lo escriben bien.
+- Mermaid para diagramas de flujo y arquitectura, con un intérprete pequeño.
+- Gráficas de datos con `<canvas>`, alimentadas por lo que ya mide el
+  Laboratorio: la curva de tokens por segundo contra la ventana de contexto es
+  la primera gráfica que Violeta puede dibujar de sí misma.
+
+O sea que el panel arranca útil el primer día con lo que ya hay, y lo de los
+modelos de imagen se le añade encima cuando haya uno que quepa en 8 GB.
+
+---
+
+### 3.55 · Qué es el Laboratorio, y para qué lo programé | Celestia
+
+Alfa: «el LABORATORIO no sé, deberías explicarme la idea que tienes para ese
+botón, pero sí me gustó que lo programaras».
+
+**Es lo único de esta aplicación que ninguna otra tiene, y no porque sea
+difícil: es que nadie mide.** Todas las aplicaciones de agentes locales te
+dejan elegir modelo y ventana a ciegas. Tú eliges «32K» porque suena bien y no
+sabes que a 32K ese modelo se desborda a la CPU y va a 12 tok/s en vez de 27.
+
+El Laboratorio carga el modelo de verdad, le sube la ventana por escalones y
+apunta qué pasa: cuánto ocupa, dónde corre, a qué velocidad va. Eso produce
+tres cosas que ya se están usando hoy:
+
+1. **Los tres niveles del selector de contexto** salen de esa curva, no de
+   potencias de dos. Por eso ofrecen números que caben.
+2. **La prueba de que A-XMP daba un 22%.** Sin medida antes y después, esa
+   casilla de la BIOS habría seguido apagada.
+3. **El argumento de venta que no se puede copiar fácil.** «Violeta sabe cuánto
+   aguanta TU máquina» no lo dice ninguna.
+
+**Y hacia dónde va, que es lo que preguntas.** Tres cosas, por orden:
+
+- **Comparar dos modelos con la misma tarea**, no con la misma pregunta.
+  Velocidad ya se mide; acierto todavía no, y es el número que de verdad
+  decide.
+- **Recomendar con motivo.** «Para esta tarea usa ornith a 16K: es un 30% más
+  lento que a 8K pero es el único que termina.» Eso es el punto 4 del bloque F
+  del roadmap, y depende de medir acierto.
+- **Volverse la báscula del Gauntlet.** El listón del Gauntlet tiene que ser
+  concreto e inspeccionable; el Laboratorio es donde se pesa.
+
+---
+
+### 3.56 · Reorganizar el panel derecho | Alfa | 📋 con plan, porque hay un motivo detrás
+
+Alfa: «todos los botones que tienes debajo de memoria persistente haz que se
+puedan replegar en ese botón para que liberemos espacio... la forma en cómo
+organiza la información me parece que no se visualiza bien, está como muy
+desordenada».
+
+**Tiene razón y el motivo es concreto: nueve categorías planas compitiendo por
+la misma atención.** Usuario, Agente, Hechos, Preferencias, Proyectos,
+Habilidades, Aprendizaje, Episodios, Bitácora. Todas al mismo nivel, todas con
+su contador, ninguna diciendo cuál importa ahora. Y no todas son lo mismo: unas
+son cosas que Violeta SABE de Alfa, otras son cosas que Violeta sabe de SÍ
+MISMA, y una —la bitácora— no es memoria: es un registro de fallos.
+
+**El plan, en cuatro pasos y en este orden:**
+
+1. **Agrupar por a quién describen**, no por tipo de dato. «De ti» (usuario,
+   preferencias, hechos, proyectos), «De mí» (agente, habilidades,
+   aprendizaje), «Lo que pasó» (episodios, bitácora). Tres grupos plegables en
+   vez de nueve botones planos.
+2. **Que la Memoria Persistente sea el plegable de los tres**, como pide Alfa.
+   Cerrada, una línea con el total. Abierta, los tres grupos.
+3. **Que cada categoría enseñe la información como es.** Hoy todas se pintan
+   igual, y no lo son: una preferencia es una frase, un proyecto tiene estado y
+   fecha, un episodio tiene un cuándo. Esto es lo que Alfa llama «no se
+   visualiza bien», y es lo que más se nota.
+4. **Sacar la bitácora de ahí.** No es memoria. Su sitio es una vista propia,
+   que ya está en la cola.
+
+---
+
+### 3.57 · Las pestañas del borde | Alfa | 📋 cinco nombres provisionales
+
+Alfa quiere cinco pestañas más junto al Banco de Trabajo, con nombre editable y
+una pestaña `+` al final, para ir decidiendo qué pone en cada una. Mis cinco
+propuestas, elegidas porque cada una tiene ya datos que enseñar y ninguna
+necesita código nuevo para tener sentido:
+
+| pestaña | qué enseñaría | por qué esta |
+|---|---|---|
+| **BANCO** | lo que existe hoy | — |
+| **PULSO** | tok/s, RAM, VRAM, fase, minutos de modelo | Los indicadores del punto 3.46 necesitan una casa que no sea la barra |
+| **BITÁCORA** | los fallos, que ya se escriben | Es la más barata de toda la lista |
+| **RASTRO** | qué archivos ha tocado, con Deshacer al lado | El dato existe en `filesystem.py` y no se ve |
+| **NOTAS** | lo que Alfa escribe al margen mientras trabaja | Lo único de las cinco que no sale de datos: sale de él |
+| **ÓPTICA** | lo que Violeta dibuja | Enlaza con 3.54 |
+
+Y la `+` al final, con el nombre editable, que es lo que pidió: así decide sobre
+algo que ya puede tocar en vez de sobre una lista mía.
+
+---
+
+### 3.58 · Iconos del modo agente | Alfa | 📋 propuesta, para que elija
+
+Alfa: «unos iconos menos de chat de adolescentes, digamos unos iconos más
+profesionales más cibernéticos».
+
+Hoy son emoji: 📄 📁 ✏️ 🔍 💻 🐍 📚 ✅ 🌐 🪞 🗂️. El problema no es que sean
+alegres: es que **son de otra fuente y de otro estilo que todo lo demás de la
+aplicación**, y en Windows los pinta Segoe UI Emoji, a todo color, dentro de una
+interfaz que por lo demás es monocroma con dos acentos. Se ven pegados.
+
+**La propuesta: SVG de un solo trazo, heredando el color del acento**, como los
+del promptiador que ya se cambiaron hoy. Mismo grosor de línea (1.7), mismo
+tamaño, y el color diciendo la categoría en vez del dibujo:
+
+| acción | trazo | color |
+|---|---|---|
+| leer, listar, buscar | corchete, líneas, lupa angular | cian, el acento de «mirar» |
+| escribir, editar | pluma, cursor de bloque | violeta, el de «cambiar» |
+| ejecutar, shell, python | `>` con guion bajo, chevron | rosa, el de «actuar» |
+| borrar | cruz fina | rosa, y el único con el trazo más grueso |
+| red, web | círculo con meridianos | cian |
+| mirarse, configurarse | anillo concéntrico | violeta |
+
+Esto además arregla algo que hoy no se nota y molesta: **el emoji está
+duplicado**, una vez en el atributo `icono` de la herramienta y otra vez
+escrito a mano dentro de su texto `para_humano`. Si un día no coinciden, la
+misma acción sale con dos iconos distintos en dos sitios de la pantalla.
+
+---
+
+### 3.59 · La cinta inferior del modo agente | Alfa | 📋 con lo de Pi filtrado
+
+De su captura, la línea de estado de Pi:
+
+    π | ◈ carstenuhlig/omnicoder-9b:latest | think:med | 📁 USUARIO
+      | ▤ 0.0%/262k | ⚡
+
+Seis elementos, y los seis tienen sentido aquí porque son de estado y no de
+adorno: quién eres, qué modelo, cuánto piensa, dónde estás, cuánto contexto
+llevas, y si hay actividad. El `Violeta@DISCOPLUTON` de hoy tiene dos de los
+seis.
+
+Lo que le pondría a Violeta en esa cinta, y ya está casi todo medido:
+
+    ◈ ornith-1.5-35b · llama.cpp   el cerebro del AGENTE, no el del chat
+    ▤ 12% de 32.768                contexto, con el número de verdad
+    ⚡ 27 tok/s                     en vivo, dice si se desbordó a la CPU
+    ⏱ pensando 4s                  la fase, que es lo que falta cuando tarda
+    📁 C:/AI/ESCARLATIA            la carpeta, que hoy no se ve en ningún sitio
+    ⌁ 4,1 GB libres                la RAM, su límite más duro
+
+Y el `think:med` de Pi es interesante y no lo copiaría igual: en Violeta el
+esfuerzo de razonamiento ya es el interruptor «razonar», así que en la cinta
+sobra. Lo que sí falta es el **contador de tokens del agente**, que es el punto
+3 de la cola.
+
+---
+
 ## 4 · Memoria y conocimiento
 
 | | Idea | De | Estado |
