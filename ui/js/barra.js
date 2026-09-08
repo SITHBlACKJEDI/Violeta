@@ -32,12 +32,34 @@
     // sería mentir con precisión decimal.
     const aTokens = t => Math.ceil((t || '').length / 4);
 
+    // ------------------------------------------------------------------
+    // DE QUÉ MODELO HABLA EL CONTADOR
+    //
+    // Alfa, 7 de septiembre: «falta el indicador de longitud de contexto del
+    // modo agente porque creo que solo lo hace para el modo chat».
+    //
+    // Tenía razón, y era peor que faltar: enseñaba el número EQUIVOCADO. Las
+    // tres funciones de aquí leían `cerebro.chat` siempre, así que con el
+    // terminal abierto la barra decía 16.384 —la ventana de omnicoder-9b, el
+    // modelo de chat— mientras el agente trabajaba de verdad con 32.768 de
+    // ornith-1.5-35b. La mitad, y en la dirección que hace pensar que queda
+    // menos sitio del que hay.
+    //
+    // Los dos números existían desde el principio: /api/cerebro devuelve
+    // `chat` y `agente`. Solo nadie preguntaba por el segundo.
+    function cual() {
+        const cli = document.getElementById('cli-panel');
+        const enAgente = !!(cli && cli.classList.contains('open'));
+        const c = cerebro && (enAgente ? cerebro.agente : cerebro.chat);
+        return { c: c, papel: enAgente ? 'agente' : 'chat' };
+    }
+
     function contar() {
         const t = caja.value;
         nCar.textContent = miles(t.length) + ' caracteres';
         nPal.textContent = miles(t.trim() ? t.trim().split(/\s+/).length : 0) + ' palabras';
 
-        const limite = (cerebro && cerebro.chat && cerebro.chat.contexto) || 0;
+        const limite = (cual().c && cual().c.contexto) || 0;
         if (!limite) { tope.textContent = ''; regla.className = 'regla'; return; }
 
         // A la caja se le deja como mucho la mitad del contexto: la otra mitad
@@ -51,29 +73,49 @@
     }
 
     function pintarContexto() {
-        const c = cerebro && cerebro.chat;
+        const { c, papel } = cual();
         if (!c || !c.contexto) { ctxTexto.textContent = '—'; return; }
-        ctxTexto.textContent = miles(c.contexto) + ' ctx';
+
+        // SI EL NÚMERO ES UNA SUPOSICIÓN, SE DICE. Esto lo encontró Violeta
+        // leyendo su propio código el 7 de septiembre: «si el denominador es
+        // una suposición, el contador te va mintiendo toda la sesión».
+        // Comprobado: `contexto_seguro` se ponía en tres sitios de cerebro.py
+        // y lo leía UNO, y no era este. Cuando no se puede medir la ventana,
+        // cerebro.py cae en CONTEXTO_SUPUESTO = 8.192 y el contador lo
+        // enseñaba igual que un número medido, con su barra y su porcentaje.
+        // Ahora lleva «?» delante y la barra se apaga: una barra de progreso
+        // sobre un denominador inventado es una mentira con decimales.
+        const supuesto = c.contexto_seguro === false;
+        const marca = supuesto ? '?' : '';
+
+        ctxTexto.textContent = marca + miles(c.contexto) + ' ctx · ' + papel;
 
         const hilo = document.getElementById('chat-messages');
         const gastado = aTokens(hilo ? hilo.innerText : '');
         const pct = Math.min(100, Math.round(100 * gastado / c.contexto));
-        ctxBarra.style.width = pct + '%';
-        ctxCaja.className = 'contexto' + (pct > 85 ? ' lleno' : pct > 60 ? ' medio' : '');
-        ctxCaja.title = c.modelo + ' por ' + c.servidor
+        ctxBarra.style.width = supuesto ? '0%' : pct + '%';
+        ctxCaja.className = 'contexto'
+            + (supuesto ? ' supuesto' : pct > 85 ? ' lleno' : pct > 60 ? ' medio' : '');
+
+        const quien = papel === 'agente' ? 'Modelo del AGENTE' : 'Modelo del CHAT';
+        ctxCaja.title = quien + ': ' + c.modelo + ' por ' + c.servidor
             + (c.tamano ? ' · ' + c.tamano : '') + '\n'
-            + miles(c.contexto) + ' tokens de contexto\n'
-            + '~' + miles(gastado) + ' gastados (' + pct + '%)';
+            + (supuesto
+                ? 'No se pudo leer su ventana real. ' + miles(c.contexto)
+                  + ' es un valor de reserva, no una medida, asi que no se '
+                  + 'pinta el porcentaje.'
+                : miles(c.contexto) + ' tokens de contexto\n'
+                  + '~' + miles(gastado) + ' gastados (' + pct + '%)');
 
         // Lo que el modelo AGUANTA frente a lo que este arranque sirve. Alfa
         // lanza llama-server a mano con -c, y saber que tiene 32K puestos de
         // los 262K posibles es justo lo que necesita para decidir si
         // relanzarlo con más antes de una sesión larga.
-        if (c.contexto_maximo && c.contexto_maximo > c.contexto * 1.5) {
-            ctxTexto.textContent = miles(c.contexto) + ' de ' + miles(c.contexto_maximo);
+        if (!supuesto && c.contexto_maximo && c.contexto_maximo > c.contexto * 1.5) {
+            ctxTexto.textContent = miles(c.contexto) + ' de '
+                + miles(c.contexto_maximo) + ' · ' + papel;
             ctxCaja.title += '\nEl modelo aguanta ' + miles(c.contexto_maximo)
-                + ': relanza llama-server con -c ' + c.contexto_maximo
-                + ' si vas a trabajar largo.';
+                + ': subelo en el selector si vas a trabajar largo.';
         }
     }
 
@@ -95,7 +137,10 @@
     }
 
     function pintarInterruptores() {
-        const c = cerebro && cerebro.chat;
+        // Del mismo modelo del que habla el contador: unos interruptores que
+        // describen las capacidades del modelo de chat mientras trabajas en el
+        // agente son tres botones sobre otra cosa.
+        const c = cual().c;
         interruptores.innerHTML = '';
         if (!c || !c.capacidades || !c.capacidades.length) return;
 
@@ -149,6 +194,13 @@
     // ronda de los 20 segundos llegaria igual, pero veinte segundos mirando el
     // numero viejo despues de cambiarlo se leen como «no ha funcionado».
     window.refrescarContador = mirarCerebro;
+    // DE QUIEN habla el contador ahora mismo. Lo pregunta el selector de
+    // contexto: si el contador dice «32.768 · agente» y al pulsarlo se abre un
+    // panel del modelo de CHAT, son otra vez dos verdades a dos centimetros.
+    window.violetaModeloVisible = function () {
+        const q = cual();
+        return { modelo: (q.c && q.c.modelo) || '', papel: q.papel };
+    };
 })();
 
 

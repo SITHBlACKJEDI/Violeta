@@ -49,7 +49,14 @@
 
   async function traer() {
     try {
-      datos = await (await fetch('/api/contexto')).json();
+      // El MISMO modelo del que habla el contador. Sin este parametro el
+      // endpoint contesta por el de chat, y con el terminal abierto el
+      // contador dice «agente» y el panel abriria el de chat.
+      const v = window.violetaModeloVisible
+        ? window.violetaModeloVisible() : { modelo: '', papel: 'chat' };
+      const q = v.modelo ? '?modelo=' + encodeURIComponent(v.modelo) : '';
+      datos = await (await fetch('/api/contexto' + q)).json();
+      datos.papel = v.papel;
     } catch (e) { datos = null; }
     return datos;
   }
@@ -129,7 +136,8 @@
 
     const cab = document.createElement('div');
     cab.className = 'ctx-panel__cab';
-    cab.textContent = 'Longitud de contexto';
+    cab.textContent = 'Longitud de contexto · '
+      + (datos.papel === 'agente' ? 'modelo del AGENTE' : 'modelo del CHAT');
     panel.appendChild(cab);
 
     // DOS VERDADES A DOS CENTÍMETROS, y esto las separa. El crítico del
@@ -283,5 +291,10 @@
   // Al cambiar de modelo, los niveles son otros: la ficha es del par
   // (modelo, máquina), no del modelo.
   document.getElementById('chat-model')?.addEventListener('change', () => { datos = null; });
+  document.getElementById('agent-model')?.addEventListener('change', () => { datos = null; });
+  // Abrir o cerrar el terminal cambia de que modelo se habla, asi que lo
+  // guardado ya no vale.
+  document.getElementById('btn-toggle-cli')?.addEventListener('click', () => { datos = null; });
+  document.getElementById('btn-cli-close')?.addEventListener('click', () => { datos = null; });
   window.ContextoNiveles = { traer, refrescar: () => { datos = null; } };
 })();

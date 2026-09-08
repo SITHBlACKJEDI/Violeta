@@ -4272,3 +4272,13 @@ body::after {
 /* El mismo radio que los botones: con 8 en la barra y 10 en los botones, la
    fila se ve como tres cosas puestas juntas y no como una barra. */
 .user-input { border-radius: 10px; min-height: 46px; }
+
+/* Un contexto SUPUESTO no se ve igual que uno medido. Sin esto, la barra
+   pintaba un porcentaje sobre un denominador inventado --CONTEXTO_SUPUESTO,
+   8.192-- con el mismo aspecto que uno real. Lo encontro Violeta leyendo su
+   propio codigo el 2026-09-07. */
+.contexto.supuesto {
+    border-color: var(--accent-primary);
+    opacity: .85;
+}
+.contexto.supuesto #contexto-texto { color: var(--accent-primary); }
