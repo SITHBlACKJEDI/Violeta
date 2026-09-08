@@ -137,3 +137,48 @@ pasan sin tocarlos; el bloque sigue en 29 y el orden se conserva. Quedan 9: web 
 shell_run, python_run, mcp_servidores. Las ramas muertas se borran cuando entren
 las 25.
 
+
+---
+
+## Tanda del 7 de septiembre, tarde · las tres capturas de Alfa
+
+Alfa mandó tres cosas: una captura de Jira, una de su Celestia anterior y la
+transcripción entera de una sesión suya en modo agente. De cada una salió una
+pieza, y de la tercera salió una decisión que no me toca a mí.
+
+**El Tablero, por columnas.** Cinco estados con nombre en español (Pila, Por
+hacer, En curso, En revisión, Hechas), arrastrando entre ellos. `estado` manda
+y `hecha` es su sombra, así que las cinco tareas que ya existían entraron solas
+en «Por hacer» sin script de migración y sin tocar ni un test.
+
+**La Biblioteca, con pestañas y vista previa.** Links, Código y Notas siempre a
+la vista aunque estén a cero — una pestaña que aparece y desaparece según lo
+guardado no se aprende dónde está. Panel derecho con el contenido entero,
+código coloreado y botón de copiar.
+
+**El disco de Alfa, dentro de Violeta.** Pestaña «Disco» en el mismo panel. Las
+raíces salen de `ALLOWED_ROOTS`, no de una lista escrita en la interfaz.
+«Guardar en la biblioteca» convierte un archivo en un recurso de tipo `ruta`, y
+eso es lo que hace que Violeta lo encuentre después: comprobado de punta a
+punta con `biblio_buscar('serpiente')`. El botón de Windows lanza siempre
+`explorer.exe` y nunca el archivo.
+
+**Violeta no sabía la mitad de lo que tiene.** Su ficha se sacaba parseando
+`index.html`, y el tablero por columnas, las pestañas y el explorador no ponen
+ni un `<button>` ahí. Decía «4 vistas y 68 botones» sin saber que tiene un
+explorador de disco. Ahora lee las cabeceras de `ui/js/*.js`: quince piezas con
+su título, sacado del propio archivo.
+
+**Dos cosas que la transcripción destapó y ya están arregladas.** El resumen de
+`shell_run` tiraba `stderr`: Alfa vio `exit 129 · (sin salida)` para un comando
+que había explicado el fallo en 1.250 bytes. Y todo el historial del agente
+decía `steps: 0`, incluidas tandas de trece pasos, porque el endpoint del
+terminal llamaba al guardado sin el contador.
+
+**Una que no arreglo yo.** `python_run` y `shell_run` se saltan el sandbox de
+la regla 3, y en la transcripción se ve al modelo darse cuenta y decirlo en voz
+alta antes de rodearlo. Escrito en [PENDIENTE.md](PENDIENTE.md) con las tres
+salidas, lo que cuesta cada una y mi recomendación. Es una decisión de producto
+y la firma Alfa.
+
+634 tests en verde.

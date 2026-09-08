@@ -102,6 +102,35 @@ nuestra, no un modelo más grande.
 | 3.29 | **Habilidades** como vista — donde le enseñas algo nuevo | Celestia | 📋 |
 | 3.30 | **Explorador de archivos** en árbol, con vista previa | Violeta | 📋 |
 | 3.31 | El banco deja rastro de las 28 herramientas, no de 8 | Celestia | ✅ |
+| 3.22 y 3.30 | **Explorador de archivos con vista previa** — hecho el 7 de sept., dentro del panel de la Biblioteca | Alfa · Violeta | ✅ |
+| 3.32 | **Tablero por columnas con nombre**, arrastrando entre ellas | Alfa | ✅ |
+| 3.33 | **Pestañas por tipo en la Biblioteca** y vista previa a la derecha | Alfa | ✅ |
+
+### Qué otros botones, de verdad · respuesta del 7 de septiembre
+
+Alfa: «revisa qué otros botones y opciones debería tener VIOLETA que sean de
+utilidad». Aquí van, ordenados por **lo que cambia el día a día partido por lo
+que cuesta**, y no por lo que luce en una demo. Las cinco primeras las
+programaría en este orden.
+
+| # | Botón | Qué resuelve HOY | Coste |
+|---|-------|------------------|-------|
+| 3.34 | **Detener** en modo agente | Ahora mismo una tanda de doce pasos no se puede parar. Si arranca mal, se mira hasta el final. Es el botón que más falta hace y no está | bajo |
+| 3.35 | **Reanudar aquí** sobre un paso del Banco | Cuando el paso 7 de 12 falla, se repite la instrucción entera y se pagan otra vez seis pasos que ya salieron bien | medio |
+| 3.36 | **Bitácora** como vista | Ya se escribe entera y no hay dónde leerla. La regla 6 dice «deja rastro»; el rastro existe y es invisible. Es la más barata de todas | muy bajo |
+| 3.37 | **Fijar carpeta de trabajo** en la barra | Cada `$>` empieza en `C:/AI/ESCARLATIA` y el modelo gasta pasos buscando dónde está. Es el punto 6 de PENDIENTE visto desde la interfaz | bajo |
+| 3.38 | **Rehacer con otro modelo** | La misma pregunta al modelo grande cuando el pequeño contesta flojo. Con tres modelos cargados en el router, es un clic | bajo |
+| 3.39 | **Exportar la conversación** a `.md` | Lo que Violeta produce se queda dentro de Violeta. Un informe que no sale de la aplicación no es un informe | bajo |
+| 3.40 | **Comparar dos respuestas** lado a lado | Es la mitad del Gauntlet dentro de la aplicación, y lo que convierte el Laboratorio en algo que decide y no solo mide | medio |
+| 3.41 | **Plantillas de instrucción** | Alfa repite las mismas cinco frases. El Promptiador ya está a medio camino | bajo |
+| 3.42 | **Deshacer lo que escribió el agente** | `core/filesystem.py` ya guarda versiones en cada escritura. Está el dato y falta el botón | bajo |
+| 3.43 | **Adjuntar arrastrando** un archivo a la barra | Hoy hay que dar la ruta a mano, y el explorador nuevo ya sabe qué archivo se está mirando | bajo |
+
+**Las tres que NO haría, y por qué.** Un botón de «modo rápido / modo listo»:
+suena bien y en realidad es el selector de modelo con otro nombre, y con dos
+nombres para lo mismo nadie sabe cuál manda. Un tablero de estadísticas de uso:
+bonito, no cambia ninguna decisión. Y temas de color más allá de las pieles que
+ya hay: eso es tiempo que no va a diciembre.
 
 > **3.26, el Laboratorio, y por qué lo programé antes que los otros cinco:**
 > es lo único de esta aplicación que ninguna otra tiene, y no porque sea
