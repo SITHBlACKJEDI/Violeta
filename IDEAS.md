@@ -943,9 +943,10 @@ aplicación».
 
 **Las dos cosas son buenas y una es mucho más barata que la otra.**
 
-**El suelo como carretera: barato y muy efectivo.** La rejilla del fondo ya
-existe y ya se desplaza; solo hay que atarle la velocidad a lo que esté
-pasando. Y tiene una ventaja que no es estética: **la velocidad del suelo
+**El suelo como carretera: barato y muy efectivo.** ✅ hecho el 11 de
+septiembre. (Aquí escribí que la rejilla «ya se desplaza» y era falso: existía
+y estaba QUIETA, con las líneas en posiciones fijas. Se vio abriendo el
+archivo, no leyendo esta nota.) Y tiene una ventaja que no es estética: **la velocidad del suelo
 puede ser los tokens por segundo de verdad**. Entonces no es un adorno que
 sugiere velocidad, es el velocímetro. Va en cuanto estén los tokens del motor,
 que es el punto 6 de la cola.

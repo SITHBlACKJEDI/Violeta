@@ -116,6 +116,51 @@
   let estado = 'reposo', t = 0, volverA = null;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // ========================================================================
+  // EL SUELO COMO CARRETERA
+  //
+  // Alfa, 11 de septiembre: «cuando esté haciendo búsquedas o trabajando
+  // debería empezar a pasar el plano de abajo, el piso del avatar, a pasar
+  // rápido, como a girar o pasar como una carretera: eso le da velocidad a la
+  // aplicación».
+  //
+  // Apunté que la rejilla «ya se desplaza» y era falso: existe y está QUIETA,
+  // sus líneas están en posiciones fijas. Se vio abriendo el archivo.
+  //
+  // LO QUE HACE QUE ESTO NO SEA UN ADORNO
+  //
+  // La velocidad son los **tok/s de verdad** que cuenta el motor, no un número
+  // elegido para que quede bien. Así el suelo no sugiere velocidad: la mide.
+  // Es un velocímetro, y se puede mirar para saber si hoy va lenta.
+  //
+  // Y cuando NO se sabe el ritmo —un backend que no da cuentas, o la primera
+  // respuesta antes de que llegue ninguna— el suelo se mueve a un paso fijo y
+  // tranquilo. Eso no es fingir: que está trabajando es un hecho que sí
+  // sabemos; lo que no sabemos es a cuánto. Un suelo parado mientras genera
+  // diría algo falso, y uno a toda velocidad, también.
+  const TOK_S_LLENO = 30;     // medido: ornith a 33 tok/s es su techo aquí
+  const PASO_SIN_DATO = 0.35; // «trabajando, ritmo desconocido»
+  const SUELO_MAX = 0.055;    // por fotograma; más marea
+  let suelo = 0;              // la fase, lo único que se acumula
+
+  function velocidadSuelo() {
+    // Solo corre cuando hay trabajo. En reposo una carretera en marcha sería
+    // el salvapantallas que Alfa NO pidió.
+    if (estado !== 'pensando' && estado !== 'hablando' && estado !== 'ejecutando') {
+      return 0;
+    }
+    let k = PASO_SIN_DATO;
+    // Son los tok/s de la respuesta ANTERIOR, y no hay forma de que sean otra
+    // cosa: el ritmo de la que se está generando no se sabe hasta que acaba.
+    // Vale igual porque lo que mide es esta máquina con este modelo, que es
+    // lo que no cambia entre una respuesta y la siguiente. Lo que sí se nota
+    // —y es el sentido de todo esto— es cambiar de ornith a omnicoder: el
+    // suelo pasa de una vuelta cada 2,4 s a una cada 6,4.
+    const c = window.VioletaCuentas && VioletaCuentas.leer('chat');
+    if (c && c.tokS > 0) k = Math.min(1, c.tokS / TOK_S_LLENO);
+    return SUELO_MAX * k;
+  }
+
   // Los parámetros se interpolan hacia el estado destino: los cambios se ven
   // como una transición, no como un corte.
   const act = { ...ESTADOS.reposo };
@@ -181,12 +226,28 @@
     cx.fillStyle = '#05060d';
     cx.fillRect(0, 0, W, H);
     // Rejilla en perspectiva, muy tenue: da suelo sin robar protagonismo.
-    cx.save(); trazo(act.color, 1, 6, 0.10);
+    cx.save();
+    const TENUE = 0.10;   // «da suelo sin robar protagonismo»
+    trazo(act.color, 1, 6, TENUE);
     const hy = H * 0.80;
+    // La fase avanza y las líneas bajan: hacia el espectador se lee como
+    // avanzar. Si se restara, parecería ir marcha atrás.
+    suelo = (suelo + (reduce ? 0 : velocidadSuelo())) % 1;
     for (let i = 0; i < 8; i++) {
-      const y = hy + Math.pow(i / 7, 2.2) * (H - hy);
+      // `i + suelo` en vez de `i`: la misma curva de perspectiva, recorrida.
+      // El módulo hace que la línea que sale por abajo reaparezca arriba, en
+      // el horizonte, que es justo donde nace una carretera.
+      const f = ((i + suelo) % 8) / 7;
+      const y = hy + Math.pow(f, 2.2) * (H - hy);
+      // Las del horizonte casi no se ven: sin esto la línea que reaparece
+      // arriba «aparece» de golpe y se ve el truco. Va MULTIPLICADO por el
+      // alfa tenue, no en su lugar: puesto encima dejaba las líneas diez veces
+      // más visibles de lo que pide el diseño, y de paso se llevaba por
+      // delante las verticales de abajo, que usan el mismo alfa.
+      cx.globalAlpha = TENUE * Math.min(1, f * 3.2);
       cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke();
     }
+    cx.globalAlpha = TENUE;
     for (let i = -5; i <= 5; i++) {
       cx.beginPath(); cx.moveTo(CX + i * 18, hy); cx.lineTo(CX + i * 170, H); cx.stroke();
     }
