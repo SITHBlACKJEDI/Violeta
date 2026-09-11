@@ -551,6 +551,9 @@ async function sendMessage() {
     addMessage('user', message);
     addTypingIndicator();
     avatarSet('pensando');
+    // El reloj de la barra de indicadores arranca AQUI, en el sitio donde
+    // pasa, no adivinandolo del estado del avatar. Ver ui/js/indicadores.js.
+    if (window.Indicadores) Indicadores.empezar();
 
     try {
         // Se pide por streaming: el texto se escribe delante de Alfa en vez de
@@ -621,6 +624,7 @@ async function sendMessage() {
                 } else {
                     addMessage('assistant', 'Acción cancelada.');
                     isProcessing = false;
+                    if (window.Indicadores) Indicadores.terminar();
                     modoParar(false);
                     sendBtn.disabled = false;
                     userInput.focus();
@@ -679,6 +683,7 @@ async function sendMessage() {
     modoParar(false);
     sendBtn.disabled = false;
     userInput.focus();
+    if (window.Indicadores) Indicadores.terminar();
 }
 
 // Muestra preview del paso pendiente en el chat
@@ -1643,6 +1648,9 @@ const btnCliClose = document.getElementById('btn-cli-close');
 const btnSelectProject = document.getElementById('btn-select-project');
 
 let agentCwd = 'C:/AI/ESCARLATIA';
+// Visible para la barra de indicadores: es su equivalente honesto del
+// «PR #407» de la captura de Marc, y hoy no se ve en ninguna parte.
+Object.defineProperty(window, 'agentCwd', { get: () => agentCwd });
 let agentHistory = [];
 let agentHistIdx = -1;
 let currentPlan = null;  // plan pendiente de ejecutar
@@ -2762,6 +2770,10 @@ async function chatStream(cuerpo) {
                     removeTypingIndicator();
                     abrirBurbuja();
                     avatarSet('hablando');
+                    // La frontera entre «esperando» y «escribiendo»: es la
+                    // que separa los 20 s de leer el prompt de los 32 de
+                    // generar, y la que contesta «esta rota o esta cargando».
+                    if (window.Indicadores) Indicadores.primerToken();
                     primerTexto = false;
                 }
                 colaChat += ev.fragmento;

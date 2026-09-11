@@ -4791,3 +4791,48 @@ body::after {
 /* Una columna apagada: sus botones de sitio no se pueden pulsar, porque
    colocar algo que no se ve no significa nada. */
 .opcion:disabled { opacity: .35; cursor: not-allowed; }
+
+/* ==========================================================================
+   LA BARRA DE INDICADORES  ·  ui/js/indicadores.js
+   Debajo de la regla, que es donde ya se mira. Tenue de serie: lo que dice no
+   es para leerlo todo el rato, es para tenerlo a mano sin girar la cabeza.
+   ========================================================================== */
+.indicadores {
+    display: flex; align-items: center;
+    gap: 0 7px;
+    padding: 3px 12px 5px;
+    font-family: var(--font-mono);
+    font-size: 10px; letter-spacing: .04em;
+    color: var(--text-dim);
+    /* UNA SOLA LINEA, SIEMPRE. Con `wrap` y el chat estrecho se partia en
+       cuatro filas y empujaba el promptiador hacia arriba: una barra de estado
+       que mueve la interfaz es peor que no tenerla. Lo que no cabe se desliza,
+       y lo primero —la fase con su reloj, que es lo unico que se mira
+       mientras se espera— se queda siempre a la vista. */
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    min-height: 17px;
+}
+.indicadores::-webkit-scrollbar { height: 0 }
+.indicadores[hidden] { display: none !important; }
+.ind { white-space: nowrap; }
+.ind-sep { opacity: .3; }
+
+/* La fase es lo unico que se lee de un vistazo mientras se espera, asi que es
+   lo unico con color. Los demas son consulta. */
+.ind--trabajando { color: var(--accent-secondary); }
+.ind--trabajando::before {
+    content: ''; display: inline-block; width: 5px; height: 5px;
+    border-radius: 50%; background: currentColor; margin-right: 5px;
+    vertical-align: middle; animation: ind-latir 1.1s ease-in-out infinite;
+}
+@keyframes ind-latir { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+@media (prefers-reduced-motion: reduce) {
+    .ind--trabajando::before { animation: none }
+}
+
+/* Poca RAM. Ambar, no rojo: es un aviso, no un fallo. */
+.ind--apurado { color: #F59E0B; }
+.ind--vel { color: var(--text-secondary); }
+.ind--cwd { opacity: .75; }
