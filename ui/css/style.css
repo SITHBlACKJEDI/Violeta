@@ -4457,3 +4457,42 @@ body::after {
 @media (prefers-reduced-motion: reduce) {
     .send-btn.parando { animation: none; }
 }
+
+
+/* EL LAPIZ DE EDITAR Y REENVIAR, en los mensajes de Alfa.
+   Apagado hasta que se pasa por encima del mensaje: un boton siempre visible
+   en cada burbuja llena la conversacion de iconos, y este se usa una vez cada
+   veinte mensajes. */
+.message.user { position: relative; }
+.msg-editar {
+    position: absolute;
+    /* DENTRO de la burbuja, arriba a la derecha. Con `left: -30px` caia fuera
+       de la columna del chat y quedaba TAPADO por el panel izquierdo: visto en
+       la captura, no en el codigo. El relleno de la derecha del contenido le
+       reserva el hueco para que no pise la primera linea. */
+    top: 5px;
+    right: 5px;
+    width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .15s ease, color .15s ease, border-color .15s ease;
+}
+.msg-editar svg { width: 13px; height: 13px; }
+.message.user:hover .msg-editar,
+.msg-editar:focus-visible { opacity: 1; }
+.msg-editar:hover {
+    color: var(--accent-secondary);
+    border-color: var(--accent-secondary);
+}
+/* El hueco que le reserva el texto. Va siempre, no solo al pasar por encima:
+   si apareciera solo en hover, el texto se movia al acercar el raton. */
+.message.user .message-content { padding-right: 34px; }
+
+/* Un adjunto que vuelve del lapiz: mismo chip, con el borde marcado para que
+   se vea que no se acaba de elegir del disco. */
+.adjunto--repuesto { border-color: var(--accent-secondary); }

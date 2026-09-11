@@ -440,9 +440,65 @@ function addMessage(role, content, animate = true) {
         contentDiv.textContent = content;
     }
     div.appendChild(contentDiv);
+
+    // EL LAPIZ, solo en los mensajes de Alfa.
+    //
+    // Alfa, 10 de septiembre: «para no tener que volver a escribir todo
+    // deberia haber un boton al lado del prompt ya enviado donde pueda
+    // devolverlo al promptiador para editarlo».
+    //
+    // Va junto con el STOP y no es casualidad: el caso real es que para
+    // porque se le olvido algo, y ahora mismo eso significa volver a escribir
+    // cuatrocientas palabras.
+    if (role === 'user') {
+        const lapiz = document.createElement('button');
+        lapiz.className = 'msg-editar';
+        lapiz.type = 'button';
+        lapiz.title = 'Devolverlo al promptiador para editarlo y reenviarlo';
+        lapiz.setAttribute('aria-label', 'Editar y reenviar');
+        lapiz.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+            + ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+            + '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+        lapiz.addEventListener('click', function () { editarYReenviar(div, content); });
+        div.appendChild(lapiz);
+    }
+
     chatMessages.appendChild(div);
     chatMessages.scrollTop = chatMessages.scrollHeight;
     return div;
+}
+
+// Devolver un mensaje al promptiador, con lo que llevaba adjunto.
+//
+// SE BORRA LO DE DESPUES, y eso es una decision, no un efecto secundario. Si
+// se quedara la respuesta vieja debajo, la conversacion contaria dos veces la
+// misma pregunta con dos respuestas distintas, y eso es exactamente lo que se
+// le vuelve a inyectar al modelo como historial en la vuelta siguiente. Es lo
+// que hace Claude Code y por eso lo hace.
+function editarYReenviar(div, texto) {
+    if (isProcessing) { pedirParar(); }
+
+    userInput.value = texto;
+    userInput.focus();
+    // El cursor al final, que es donde va a escribir lo que se le olvido.
+    try { userInput.setSelectionRange(texto.length, texto.length); } catch (e) {}
+    userInput.dispatchEvent(new Event('input'));
+
+    // Los adjuntos que llevaba, ya leidos: no hay que volver a elegirlos del
+    // disco. El objeto File se perdio al mandarlo, pero el contenido no.
+    if (div.__adjuntos && window.reponerAdjuntos) {
+        window.reponerAdjuntos(div.__adjuntos);
+    }
+
+    // Fuera este mensaje y todo lo que vino despues.
+    let n = div.nextElementSibling;
+    while (n) { const sig = n.nextElementSibling; n.remove(); n = sig; }
+    div.remove();
+
+    if (window.Avisos) {
+        Avisos.poner('Lo tienes otra vez en el cuadro de escribir. Añade lo que '
+                     + 'falte y vuelve a enviarlo.', 'violeta', 'Editar', 'editar');
+    }
 }
 
 function addTypingIndicator() {
@@ -493,6 +549,16 @@ async function sendMessage() {
         // El recorte a lo que quepa lo hace el servidor: es el único que sabe
         // qué modelo hay y cuánta ventana tiene.
         const adjuntos = window.leerAdjuntos ? await window.leerAdjuntos() : null;
+        // SE CUELGA DEL MENSAJE QUE YA ESTA PINTADO, no de una variable que
+        // `addMessage` recogeria: los archivos se leen DESPUES de pintar la
+        // burbuja (la lectura es asincrona), asi que cuando se pinto todavia
+        // no habia nada que colgar. Probandolo salio que el lapiz devolvia el
+        // texto y perdia los adjuntos.
+        if (adjuntos && adjuntos.length) {
+            const suyos = chatMessages.querySelectorAll('.message.user');
+            const mio = suyos[suyos.length - 1];
+            if (mio) mio.__adjuntos = adjuntos;
+        }
 
         let data = await chatStream({
             message,

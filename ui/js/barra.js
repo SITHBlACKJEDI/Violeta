@@ -270,7 +270,28 @@
 
     function pintar() {
         lista.innerHTML = '';
-        lista.hidden = puestos.length === 0;
+        lista.hidden = puestos.length === 0 && !(repuestos && repuestos.length);
+
+        // Los repuestos primero, con su chip igual que los demas: para Alfa
+        // son lo mismo, y si no se vieran creeria que se perdieron.
+        (repuestos || []).forEach(function (a, i) {
+            const el = document.createElement('span');
+            el.className = 'adjunto adjunto--repuesto';
+            const nombre = document.createElement('b');
+            nombre.textContent = a.nombre;
+            el.appendChild(nombre);
+            el.appendChild(document.createTextNode(' ' + legible(a.tamano || 0)));
+            const x = document.createElement('button');
+            x.type = 'button';
+            x.title = 'Quitar ' + a.nombre;
+            x.setAttribute('aria-label', 'Quitar ' + a.nombre);
+            x.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none"'
+                + ' stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+            x.addEventListener('click', function () { repuestos.splice(i, 1); pintar(); });
+            el.appendChild(x);
+            lista.appendChild(el);
+        });
+
         puestos.forEach(function (f, i) {
             const el = document.createElement('span');
             el.className = 'adjunto';
@@ -366,15 +387,29 @@
         });
     }
 
+    // Los que vuelven del lapiz ya estan LEIDOS: son {nombre, tipo, tamano,
+    // texto|datos}, no objetos File. Se guardan aparte porque no se pueden
+    // meter en `puestos`, que es una lista de File de verdad.
+    let repuestos = [];
+
     window.leerAdjuntos = async function () {
-        if (!puestos.length) return null;
-        return await Promise.all(puestos.map(leerUno));
+        const leidos = puestos.length ? await Promise.all(puestos.map(leerUno)) : [];
+        const todos = repuestos.concat(leidos);
+        return todos.length ? todos : null;
+    };
+
+    // Reponer lo que iba en un mensaje que Alfa esta editando. No se vuelve a
+    // abrir el archivo: el contenido ya viajo una vez y lo tenemos.
+    window.reponerAdjuntos = function (lista) {
+        repuestos = (lista || []).filter(function (a) { return a && a.nombre; });
+        pintar();
     };
 
     // Se vacían DESPUÉS de mandarlos, no antes: si la petición falla, los
     // archivos siguen puestos y no hay que volver a elegirlos.
     window.limpiarAdjuntos = function () {
         puestos.length = 0;
+        repuestos = [];
         pintar();
     };
 
