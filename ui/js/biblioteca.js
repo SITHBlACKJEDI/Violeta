@@ -163,6 +163,72 @@ function biblioPintarTipos(recursos) {
     }
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   LAS PESTAÑAS DEL VISOR
+
+   Alfa, 11 de septiembre: «el visor tambien deberia permitirme no solo ver un
+   archivo sino, si yo selecciono otro archivo, deberia abrir una segunda
+   pestaña en el editor que me permita cambiar de un archivo a otro y cerrarlos
+   con una x cuando no necesite los archivos».
+
+   Es la diferencia entre mirar un archivo y trabajar con varios: comparar dos
+   ficheros era abrir uno, perderlo, abrir el otro y acordarse.
+
+   Se guardan en memoria, no en disco: son de esta sesion de mirar cosas, no
+   una lista que haya que mantener.
+   ══════════════════════════════════════════════════════════════════════════ */
+const bibAbiertos = [];       // los recursos abiertos, en orden
+let bibActivo = null;         // el id del que se ve
+
+function bibClave(r) {
+    return String((r && (r.id ?? r.ruta ?? r.titulo)) || '');
+}
+
+function bibPintarPestanas() {
+    const caja = document.getElementById('bib-pestanas');
+    if (!caja) return;
+    // Con uno solo no hay nada que elegir: la barra sobra y roba alto.
+    caja.hidden = bibAbiertos.length < 2;
+    caja.innerHTML = '';
+    bibAbiertos.forEach(function (r) {
+        const k = bibClave(r);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'bib-pestana';
+        b.setAttribute('aria-selected', k === bibActivo ? 'true' : 'false');
+        b.title = r.titulo || '';
+        b.innerHTML = '<span>' + esc(corto(r.titulo || 'sin nombre')) + '</span>'
+                    + '<i title="Cerrar">×</i>';
+        b.onclick = function (e) {
+            if (e.target.tagName === 'I') { bibCerrar(k); return; }
+            biblioVerPrevia(r);
+        };
+        caja.appendChild(b);
+    });
+}
+
+// Un nombre de archivo largo se corta por el MEDIO: el final —la extension y
+// las ultimas letras— es lo que distingue dos archivos de la misma carpeta.
+function corto(t) {
+    t = String(t);
+    if (t.length <= 26) return t;
+    return t.slice(0, 14) + '…' + t.slice(-10);
+}
+
+function bibCerrar(k) {
+    const i = bibAbiertos.findIndex(function (x) { return bibClave(x) === k; });
+    if (i === -1) return;
+    bibAbiertos.splice(i, 1);
+    if (bibActivo === k) {
+        // Al cerrar el que se ve, se pasa al vecino: el de la derecha si lo
+        // hay, si no el de la izquierda. Es lo que hace cualquier editor.
+        const sig = bibAbiertos[i] || bibAbiertos[i - 1] || null;
+        biblioVerPrevia(sig);
+    } else {
+        bibPintarPestanas();
+    }
+}
+
 /* La vista previa: el contenido entero del recurso, a la derecha. La lista
    enseña un resumen; esto enseña la cosa. */
 function biblioVerPrevia(r) {
@@ -170,10 +236,19 @@ function biblioVerPrevia(r) {
     const caja = document.getElementById('biblio-previa');
     if (!caja) return;
     if (!r) {
-        caja.innerHTML = '<div class="bib-previa-vacia">Elige algo de la lista '
+        bibAbiertos.length = 0;
+        bibActivo = null;
+        caja.innerHTML = '<div class="bib-pestanas" id="bib-pestanas" hidden></div>'
+            + '<div class="bib-previa-vacia">Elige algo de la lista '
             + 'para verlo aquí entero.</div>';
         return;
     }
+    // Se apunta en la lista de abiertos si es nuevo.
+    const k = bibClave(r);
+    if (!bibAbiertos.some(function (x) { return bibClave(x) === k; })) {
+        bibAbiertos.push(r);
+    }
+    bibActivo = k;
     const esCodigo = r.tipo === 'codigo';
     const cuerpo = esUrl(r.contenido)
         ? '<a href="' + esc(r.contenido) + '" target="_blank" rel="noopener">'
@@ -182,16 +257,22 @@ function biblioVerPrevia(r) {
             ? '<pre class="md-codigo"><code>' + esc(r.contenido) + '</code></pre>'
             : '<div class="bib-previa-texto">' + esc(r.contenido) + '</div>');
     caja.innerHTML =
-        '<header class="bib-previa-cab">'
+        '<div class="bib-pestanas" id="bib-pestanas" hidden></div>'
+        + '<header class="bib-previa-cab">'
         + '<span class="recurso-tipo tipo-' + esc(r.tipo) + '">' + esc(r.tipo) + '</span>'
         + '<b>' + esc(r.titulo) + '</b>'
         + '<button class="bib-previa-cerrar" title="Cerrar la vista previa">✕</button>'
         + '</header>'
+        // El cuerpo en su propia caja con scroll en los DOS ejes: el de
+        // arriba y abajo ya estaba; el de izquierda a derecha faltaba, y sin
+        // el una linea de codigo larga simplemente no se podia leer.
+        + '<div class="bib-previa-cuerpo">'
         + cuerpo
         + (r.notas ? '<div class="recurso-notas">' + esc(r.notas) + '</div>' : '')
         + '<div class="recurso-etiq">'
         + (r.etiquetas || []).map(function (e) { return '<span>' + esc(e) + '</span>'; }).join('')
-        + '</div>';
+        + '</div></div>';
+    bibPintarPestanas();
     // El código se colorea con el mismo resaltador del chat: un fragmento
     // guardado se lee igual de mal en gris aquí que allí.
     if (esCodigo && window.Codigo) window.Codigo.pintarTodo(caja);
@@ -405,3 +486,79 @@ if (typeof COMANDOS !== 'undefined') {
 }
 
 biblioContador();
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   EL SEPARADOR DE LA BIBLIOTECA
+
+   Alfa: «ahi deberia haber un separador que yo pueda expandir para dejarle el
+   espacio minimo al explorador... eso hara que la aplicacion iguale un poco a
+   la versatilidad que se tiene al abrir Visual Studio Code, Antigravity,
+   OpenCode».
+
+   El reparto se recuerda: repartir el espacio es una decision, y una decision
+   que hay que repetir en cada arranque acaba siendo una molestia.
+   ══════════════════════════════════════════════════════════════════════════ */
+(function separadorBiblioteca() {
+    const LLAVE = 'violeta.biblioteca.reparto';
+    const split = document.getElementById('bib-split');
+    const sep = document.getElementById('bib-sep');
+    if (!split || !sep) return;
+
+    function poner(pct) {
+        const v = Math.max(14, Math.min(78, pct));
+        split.style.setProperty('--bib-lista', v.toFixed(1) + '%');
+        return v;
+    }
+
+    let guardado = 46;
+    try { guardado = parseFloat(localStorage.getItem(LLAVE)) || 46; } catch (e) {}
+    poner(guardado);
+
+    let arrastrando = false;
+    function mover(x) {
+        const r = split.getBoundingClientRect();
+        if (!r.width) return;
+        const v = poner(((x - r.left) / r.width) * 100);
+        try { localStorage.setItem(LLAVE, String(v)); } catch (e) {}
+    }
+
+    sep.addEventListener('mousedown', function (e) {
+        arrastrando = true;
+        sep.classList.add('arrastrando');
+        split.classList.add('arrastrando');
+        document.body.style.cursor = 'col-resize';
+        e.preventDefault();
+    });
+    document.addEventListener('mousemove', function (e) {
+        if (arrastrando) mover(e.clientX);
+    });
+    document.addEventListener('mouseup', function () {
+        if (!arrastrando) return;
+        arrastrando = false;
+        sep.classList.remove('arrastrando');
+        split.classList.remove('arrastrando');
+        document.body.style.cursor = '';
+    });
+
+    // Con el teclado tambien: las flechas mueven de 4 en 4. Un separador que
+    // solo obedece al raton deja fuera a quien no puede usarlo.
+    sep.addEventListener('keydown', function (e) {
+        const ahora = parseFloat(
+            getComputedStyle(split).getPropertyValue('--bib-lista')) || 46;
+        let v = null;
+        if (e.key === 'ArrowLeft') v = ahora - 4;
+        if (e.key === 'ArrowRight') v = ahora + 4;
+        if (v === null) return;
+        e.preventDefault();
+        const puesto = poner(v);
+        try { localStorage.setItem(LLAVE, String(puesto)); } catch (e2) {}
+    });
+
+    // Doble clic: vuelve al reparto de fabrica. Es el gesto que todo el mundo
+    // prueba cuando ha estirado algo demasiado.
+    sep.addEventListener('dblclick', function () {
+        poner(46);
+        try { localStorage.setItem(LLAVE, '46'); } catch (e) {}
+    });
+})();

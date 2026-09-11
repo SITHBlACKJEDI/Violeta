@@ -418,9 +418,21 @@
                 <!-- Lista a la izquierda, la cosa entera a la derecha. Es como
                      estaba la Celestia anterior de Alfa y es lo que pidio
                      recuperar: la lista dice que hay, la previa dice que es. -->
-                <div class="bib-split">
+                <div class="bib-split" id="bib-split">
                     <div class="biblio-lista" id="biblio-lista"></div>
+                    <!-- EL SEPARADOR. Alfa: «ahi deberia haber un separador que
+                         yo pueda expandir para dejarle el espacio minimo al
+                         explorador y darle mas espacio al contenido... eso hara
+                         que la aplicacion iguale un poco a la versatilidad de
+                         Visual Studio Code». -->
+                    <div class="bib-sep" id="bib-sep" role="separator"
+                         aria-orientation="vertical" tabindex="0"
+                         title="Arrastra para repartir el espacio"></div>
                     <aside class="bib-previa" id="biblio-previa">
+                        <!-- Las pestañas: «si yo selecciono otro archivo deberia
+                             abrir una segunda pestaña que me permita cambiar de
+                             un archivo a otro y cerrarlos con una x». -->
+                        <div class="bib-pestanas" id="bib-pestanas" hidden></div>
                         <div class="bib-previa-vacia">Elige algo de la lista para verlo aquí entero.</div>
                     </aside>
                 </div>

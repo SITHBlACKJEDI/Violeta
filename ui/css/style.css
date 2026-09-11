@@ -3894,22 +3894,103 @@ body::after {
     min-height: 0;
     padding: 0 16px 16px;
 }
+/* El reparto lo manda una variable, y esa variable la mueve el separador.
+   Antes eran dos porcentajes fijos —55/45— y no habia forma de cambiarlos. */
 .bib-split > .biblio-lista {
-    flex: 1 1 55%;
-    min-width: 0;
+    flex: 0 0 var(--bib-lista, 46%);
+    min-width: 130px;
     padding: 12px 0 0;
 }
 .bib-previa {
-    flex: 1 1 45%;
-    min-width: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
+    flex: 1 1 auto;
+    min-width: 180px;
+    overflow: auto;
     margin-top: 12px;
-    padding: 12px 14px;
+    padding: 0;
     background: var(--bg-tertiary);
     border: 1px solid var(--border);
     border-radius: 10px;
+    display: flex;
+    flex-direction: column;
 }
+/* EL SCROLL HORIZONTAL, que era `overflow-x: hidden`.
+   Alfa: «no puedo ver bien todo el archivo o todo el codigo». Y no podia:
+   estaba escondido a proposito por una linea que decia justo eso. El codigo
+   NO se parte en lineas —partirlo cambia lo que dice— asi que se desliza. */
+.bib-previa-cuerpo {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 14px;
+}
+.bib-previa-cuerpo pre, .bib-previa pre.md-codigo {
+    white-space: pre;
+    overflow-x: auto;
+}
+.bib-previa::-webkit-scrollbar, .bib-previa-cuerpo::-webkit-scrollbar {
+    width: 8px; height: 8px;
+}
+.bib-previa::-webkit-scrollbar-thumb, .bib-previa-cuerpo::-webkit-scrollbar-thumb {
+    background: var(--border); border-radius: 4px;
+}
+.bib-previa-cuerpo::-webkit-scrollbar-thumb:hover { background: #7C5CFF }
+
+/* EL SEPARADOR. Fino a la vista, ancho para el raton: un separador se busca
+   con el puntero en movimiento y cuatro pixeles se pasan de largo. */
+.bib-sep {
+    flex: 0 0 6px;
+    margin-top: 12px;
+    cursor: col-resize;
+    position: relative;
+    border-radius: 3px;
+    transition: background .14s ease;
+}
+.bib-sep::after { content: ''; position: absolute; inset: 0 -5px }
+.bib-sep::before {
+    content: '';
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 2px; height: 34px; border-radius: 2px;
+    background: var(--border);
+    transition: background .14s ease;
+}
+.bib-sep:hover::before, .bib-sep.arrastrando::before { background: var(--accent-secondary) }
+.bib-sep:focus-visible { outline: 2px solid var(--accent-secondary); outline-offset: 1px }
+.bib-split.arrastrando { user-select: none }
+
+/* LAS PESTAÑAS DEL VISOR */
+.bib-pestanas {
+    display: flex; gap: 2px; flex: 0 0 auto;
+    padding: 5px 6px 0;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto; overflow-y: hidden;
+    scrollbar-width: none;
+}
+.bib-pestanas::-webkit-scrollbar { height: 0 }
+.bib-pestanas[hidden] { display: none }
+.bib-pestana {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 8px 6px 10px;
+    background: transparent; border: 1px solid transparent; border-bottom: 0;
+    border-radius: 7px 7px 0 0;
+    color: var(--text-dim);
+    font-family: var(--font-mono); font-size: 11px;
+    cursor: pointer; white-space: nowrap; max-width: 200px;
+}
+.bib-pestana span {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bib-pestana:hover { color: var(--text-primary); background: var(--bg-hover) }
+.bib-pestana[aria-selected="true"] {
+    color: var(--accent-secondary);
+    background: var(--bg-deep);
+    border-color: var(--border);
+}
+.bib-pestana i {
+    font-style: normal; opacity: .45; font-size: 13px; line-height: 1;
+    padding: 0 1px; border-radius: 3px;
+}
+.bib-pestana i:hover { opacity: 1; color: #F43F5E; background: rgba(244,63,94,.14) }
 @media (max-width: 900px) {
     .bib-split { flex-direction: column; }
     .bib-previa { flex: 0 0 auto; max-height: 40%; }
