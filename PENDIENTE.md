@@ -355,6 +355,33 @@ Ni malas ni descartadas. **Hoy no tocan.**
 
 ---
 
+## URGENTE · SE COME EL PRESUPUESTO RAZONANDO Y NO CONTESTA ⚠️
+
+**Medido el 11 de septiembre**, y es la causa de lo que Alfa escribió en el
+chat: *«estás demorada en respuesta hoy»*.
+
+Con omnicoder-9b y el cuerpo de petición de producción:
+
+    mensaje: «explícame cómo funciona el n-cpu-moe, paso a paso»
+    tarda          387 s
+    respuesta        0 caracteres
+    razonamiento 16.436 caracteres
+    eval_count    4096   <- el presupuesto ENTERO
+    done_reason  length  <- se cortó por límite
+
+No es lentitud: **el razonamiento se come `num_predict` entero y no queda ni un
+token para responder**. Salió en 3 de 5 mensajes de la tanda del LED de ánimo,
+con 392, 399 y 410 segundos y respuesta vacía las tres veces.
+
+Y encima **se reintenta**: `core/agent.py` vuelve a generar cuando el texto
+sale vacío, así que la espera real de Alfa es el doble.
+
+Lo que hay que decidir —y es decisión suya, porque tiene contrapartida— está
+entre subir el techo, apagar `think` en el chat, o ponerle un límite propio al
+razonamiento. Se está midiendo cada opción antes de proponer ninguna.
+
+---
+
 ## LO QUE ALFA ENCONTRÓ USANDO LA APLICACIÓN · 11 de septiembre, tarde
 
 Todo esto salió de que la estaba usando y fue apuntando. Ninguno se ve leyendo
@@ -380,6 +407,19 @@ el código, y los tres peores parecían funcionar.
   pasa a quien lo haya arrastrado alguna vez estando abajo, que es por lo que
   medir el CSS no lo encontraba
 - **La barra de indicadores** ([IDEAS.md](IDEAS.md) 3.46), con datos del motor
+- **El historial se quedaba con todo el sitio.** `flex: 1 1 auto` en
+  conversaciones y `flex: none` en herramientas: el historial heredaba lo que
+  sobraba. Ahora al revés, con diez filas y scroll
+- **El segundo LED no era un LED**: era el carácter `●` escrito como texto
+  plano al lado del de verdad. Por eso «no brillaba ni nada»
+- **Los avisos no se corrían: se aplastaban.** De 60px de alto a CUATRO cuando
+  el hilo crecía, por el `flex-shrink: 1` sin suelo
+- **El «tabla» suelto** que Alfa vio al copiar una respuesta era la etiqueta
+  del botón de copiar, invisible en pantalla pero dentro de la selección
+- **El LED de ánimo no estaba roto: mi instrucción le impedía declararlo.**
+  Medido 0 de 3 con el bloque viejo —y eso que en el texto escribía «¡qué
+  alegría escuchar eso!»—. No decía DÓNDE poner la línea ni traía ejemplo.
+  Con las dos cosas: 2 de 2 cuando responde
 
 ---
 
