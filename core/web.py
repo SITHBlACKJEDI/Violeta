@@ -691,6 +691,19 @@ def _proveedores() -> list:
     El orden no es un gusto: es lo que cuesta cada uno. Primero lo que Alfa
     tiene contratado o montado, y de ultima red Wikipedia, que no falla nunca y
     no cuesta nada.
+
+    GITHUB ENTRO EN LA CADENA EL 2026-09-10, y por un fallo medido. Alfa
+    pregunto por «Qwen3.8» y la cadena devolvio el articulo generico de
+    Wikipedia sobre Qwen: marginalia no encontro nada, y Wikipedia —que casi
+    siempre encuentra ALGO para un nombre propio— corto la busqueda con una
+    respuesta inutil. Mientras tanto, GitHub tenia el repositorio oficial
+    `QwenLM/Qwen3.8` con 4.095 estrellas, y solo se llegaba a el nombrando la
+    fuente a mano.
+
+    En un proyecto sobre modelos locales, media web util esta en GitHub. Va
+    DESPUES de marginalia —que es buscador general— y ANTES de Wikipedia,
+    porque un repositorio con estrellas dice mas de algo nuevo que una
+    enciclopedia que todavia no lo ha escrito.
     """
     cfg = _config()
     lista = []
@@ -703,6 +716,7 @@ def _proveedores() -> list:
     # Marginalia no pide nada: ni clave, ni cuenta, ni tarjeta. Asi que va
     # SIEMPRE, y antes de Wikipedia porque es buscador web de verdad.
     lista.append(("marginalia", _buscar_marginalia))
+    lista.append(("repos", _buscar_repos))
     lista.append(("wikipedia", _buscar_wikipedia_dos_idiomas))
     return lista
 

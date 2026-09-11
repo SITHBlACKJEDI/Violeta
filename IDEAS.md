@@ -874,3 +874,58 @@ antes de subir al roadmap, y eso está bien: lo que no puede es perderse.
 
 Cuando algo pasa a 🔨 o ✅, se anota también en el roadmap. Cuando algo lleva
 mucho en 🧊, se revisa si sigue teniendo sentido.
+
+---
+
+### 3.62 · La autoprogramación, solo con los modelos buenos | Alfa | ✅ acordado
+
+Alfa, 10 de septiembre: «la autoprogramación solo la manejaríamos con modelos
+buenos como el ornith y el qwen3.6, a futuro con el qwen3.8... con reglas, con
+programación, con protocolos, pero sin limitar su avance».
+
+**Acordado, y lo escribo porque es una regla de diseño, no una preferencia.**
+Un modelo de 9B escribiendo en su propio código es el caso que no queremos
+probar. `DimensionV` pide explícitamente un modelo de la lista buena, y si el
+puesto no lo está, lo dice en vez de intentarlo.
+
+Hoy la lista es **ornith-1.5-35b** y **qwen3.6-35b-a3b**, los dos por
+llama.cpp con sus banderas del preset. Y la puerta queda abierta: lo que
+califica a un modelo para esto es medible, no una lista a mano. Ver el punto
+de la báscula de elección de herramienta.
+
+---
+
+### 3.63 · Qwen3.8 en esta máquina | Alfa · buscado el 10 de septiembre | 🧊 no cabe, y el motivo importa
+
+Alfa: «parece que salió un qwen3.8 flash next, no sé si para mi pc aplique
+alguna de sus versiones, toca investigar». Buscado con la propia Violeta:
+
+| Lo que hay | Dato |
+|---|---|
+| `QwenLM/Qwen3.8` | el repositorio oficial, 4.095 estrellas |
+| Qwen3.8-27B | **denso**, 27B, visión-lenguaje, 954K descargas |
+| `syv-ai/qwen38-27b-rtx3090` | receta para una RTX 3090, o sea **24 GB** de tarjeta |
+| `julianmb/haloq38flash` | Flash-Next en Strix Halo: **cuantización de 91 GB**, 56 tok/s, 262k de contexto |
+| `sxuff/qwen38-flash-next-dgx-spark` | receta GGUF verificada para DGX Spark |
+
+**Flash-Next queda descartado sin discusión:** 91 GB de cuantización contra 8
+de tarjeta y 32 de sistema.
+
+**Y el 27B denso tampoco, pero por un motivo que conviene entender porque vale
+para el futuro.** No es el tamaño: es que es **denso**. Los dos modelos que
+funcionan hoy en esta máquina son **MoE con 3B activos** (`35B-A3B`), y por eso
+`n-cpu-moe` hace el milagro: los expertos que no se usan viven en la RAM y no
+cuestan nada. Un 27B denso no tiene expertos que apartar — cada token pasa por
+todos los parámetros —, así que la mitad que no cabe en la tarjeta hay que
+leerla de la RAM en **cada token**. A 51,2 GB/s eso son unos 6 tok/s siendo
+optimista, contra los 33 de ornith.
+
+**La regla que saco, y sirve para todo lo que venga:** en esta máquina no hay
+que buscar modelos *pequeños*, hay que buscar modelos **MoE con pocos
+parámetros activos**. Un 35B-A3B corre mejor que un 27B denso, y eso es
+contraintuitivo hasta que se mide.
+
+Lo que sí habría que mirar cuando aparezca: un **MoE visión-lenguaje con GGUF
+y su mmproj**. Sería el único camino real para que el botón de «ver» sirva con
+llama.cpp, que hoy no puede porque falta ese archivo.
+

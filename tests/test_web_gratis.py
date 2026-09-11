@@ -90,13 +90,36 @@ class TestBuscaSinPagarNada(BaseGratis):
         self.assertIn("wikipedia", activos)
 
     def test_si_marginalia_no_tiene_nada_cae_a_wikipedia(self):
+        # UNA RESPUESTA FALSA POR ESLABON, Y EN ORDEN. El 2026-09-10 entro
+        # GitHub en la cadena (marginalia -> repos -> wikipedia) y esta prueba
+        # se rompio: la respuesta que iba para Wikipedia se la comio GitHub.
+        # No estaba mal escrita, estaba codificando el largo de la cadena, que
+        # es exactamente lo que cambio. Si se añade otra fuente, aqui hay que
+        # añadir otra linea.
         wiki = {"query": {"search": [{"title": "CNN", "snippet": "x"}]}}
         with patch("core.web.requests.get",
-                   side_effect=[RespuestaFalsa(json_data={"results": []}),
-                                RespuestaFalsa(json_data=wiki)]):
+                   side_effect=[RespuestaFalsa(json_data={"results": []}),   # marginalia
+                                RespuestaFalsa(json_data={"items": []}),     # repos
+                                RespuestaFalsa(json_data=wiki)]):            # wikipedia
             r = web.buscar("algo")
 
         self.assertEqual(r["fuente"], "wikipedia")
+
+    def test_la_cadena_pasa_por_github_antes_de_wikipedia(self):
+        # El motivo de haberlo metido: Alfa pregunto por «Qwen3.8» y la cadena
+        # devolvio el articulo generico de Wikipedia, mientras GitHub tenia el
+        # repositorio oficial con 4.095 estrellas.
+        repos = {"items": [{"full_name": "QwenLM/Qwen3.8",
+                            "description": "el de verdad",
+                            "html_url": "https://github.com/QwenLM/Qwen3.8",
+                            "stargazers_count": 4095, "language": None}]}
+        with patch("core.web.requests.get",
+                   side_effect=[RespuestaFalsa(json_data={"results": []}),   # marginalia
+                                RespuestaFalsa(json_data=repos)]):           # repos
+            r = web.buscar("Qwen3.8")
+
+        self.assertEqual(r["fuente"], "repos",
+                         "la cadena se salto GitHub y se fue a Wikipedia")
 
     def test_ningun_proveedor_gratis_pide_clave(self):
         """La regla de este mes: si pide tarjeta, no cuenta como disponible."""
@@ -147,6 +170,7 @@ class TestWikipediaProbaDosIdiomas(BaseGratis):
         con = {"query": {"search": [{"title": "Vision transformer", "snippet": "x"}]}}
         with patch("core.web.requests.get",
                    side_effect=[RespuestaFalsa(json_data={"results": []}),  # marginalia
+                                RespuestaFalsa(json_data={"items": []}),    # repos
                                 RespuestaFalsa(json_data=vacio),            # wiki es
                                 RespuestaFalsa(json_data=con)]):            # wiki en
             r = web.buscar("vision transformer")
