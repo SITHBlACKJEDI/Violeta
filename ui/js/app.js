@@ -2617,6 +2617,11 @@ async function chatStream(cuerpo) {
                 });
             } else if (ev.tipo === 'fin') {
                 final = ev;
+                // EL ANIMO QUE ELLA DECLARO. Se enciende al terminar de leer
+                // la respuesta, que es cuando Alfa la esta mirando. Y si no
+                // declaro nada, el LED se queda como estaba: aqui NO se
+                // inventa un animo, que es la mitad honesta de la idea.
+                if (ev.animo && window.VioletaAnimo) VioletaAnimo.poner(ev.animo);
             } else if (ev.tipo === 'error') {
                 final = { error: ev.error };
             }

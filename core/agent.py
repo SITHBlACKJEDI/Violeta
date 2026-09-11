@@ -136,6 +136,30 @@ class VioletaAgent:
         clean = pattern.sub(_extract, content)
         return clean.strip(), actions
 
+    # === EL ÁNIMO QUE ELLA MISMA DECLARA ===
+    #
+    # Alfa, 11 de septiembre: «que sea ella la que lo genere, no que sea un
+    # libreto». Va por el mismo canal que los bloques de memoria: lo emite
+    # dentro de la respuesta que ya estaba escribiendo, así que no cuesta ni
+    # una llamada más al modelo.
+    #
+    # Se quita del texto ANTES de que Alfa lo vea, igual que [MEMORY:*].
+    _RE_ANIMO = re.compile(r"\[ANIMO:\s*([^\]\n]{1,40})\]", re.I)
+
+    def _parse_animo(self, texto: str):
+        """Saca el ánimo del texto y devuelve (texto limpio, ánimo o None).
+
+        Si emite varios —pasa— vale el ÚLTIMO: es el que escribió al terminar
+        de pensar la respuesta, no al empezarla.
+        """
+        if not texto:
+            return texto, None
+        hallados = self._RE_ANIMO.findall(texto)
+        limpio = self._RE_ANIMO.sub("", texto)
+        # Dos saltos seguidos donde estaba el bloque quedan feos.
+        limpio = re.sub(r"\n{3,}", "\n\n", limpio).strip()
+        return limpio, (hallados[-1].strip().lower() if hallados else None)
+
     # === PARSER DE BLOQUES [AGENTE] ===
     def _parse_agent_blocks(self, content: str) -> tuple[str, str | None]:
         """Extrae bloques [AGENTE]...[/AGENTE] del output del modelo.
@@ -521,6 +545,7 @@ class VioletaAgent:
             raw_content = limpiar_pensamiento(result["content"])
             # Parsear bloques [MEMORY:*] ejecutándolos en backend
             clean_content, actions = self._parse_memory_blocks(raw_content)
+            clean_content, animo = self._parse_animo(clean_content)
             memory_notes = []
             for action in actions:
                 note = self._execute_memory_action(action, user=user)
@@ -644,6 +669,10 @@ class VioletaAgent:
             # este trabajo venia a arreglar.
             if avisos_adj:
                 result["avisos_adjuntos"] = avisos_adj
+            # El ánimo sale CON la respuesta: la interfaz lo enciende al
+            # terminar de leerla, que es cuando Alfa la está mirando.
+            if animo:
+                result["animo"] = animo
 
             # UN TURNO VACÍO NO SE GUARDA. Es la raíz de un bucle que se
             # alimenta solo: el historial se le inyecta al modelo como

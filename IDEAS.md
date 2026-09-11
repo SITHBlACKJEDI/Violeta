@@ -929,3 +929,34 @@ Lo que sí habría que mirar cuando aparezca: un **MoE visión-lenguaje con GGUF
 y su mmproj**. Sería el único camino real para que el botón de «ver» sirva con
 llama.cpp, que hoy no puede porque falta ese archivo.
 
+
+---
+
+### 3.64 · Que el avatar se mueva por gusto, no solo por estado | Alfa | 📋 después del ánimo
+
+Alfa, 11 de septiembre: «quizás después podamos hacer que la IA de vez en
+cuando tome el avatar y haga piruetas o movimientos que representen felicidad,
+alegría, aburrimiento cuando está esperando; y cuando esté haciendo búsquedas o
+trabajando debería empezar a pasar el plano de abajo, el piso del avatar, a
+pasar rápido, como a girar o pasar como una carretera: eso le da velocidad a la
+aplicación».
+
+**Las dos cosas son buenas y una es mucho más barata que la otra.**
+
+**El suelo como carretera: barato y muy efectivo.** La rejilla del fondo ya
+existe y ya se desplaza; solo hay que atarle la velocidad a lo que esté
+pasando. Y tiene una ventaja que no es estética: **la velocidad del suelo
+puede ser los tokens por segundo de verdad**. Entonces no es un adorno que
+sugiere velocidad, es el velocímetro. Va en cuanto estén los tokens del motor,
+que es el punto 6 de la cola.
+
+**Las piruetas: sí, y con una condición.** Que las pida ELLA, por el mismo
+canal del ánimo, no un temporizador que las lance cada tantos minutos. Un
+`[GESTO: giro]` junto al `[ANIMO: contenta]` y el avatar hace una vuelta.
+Porque una pirueta automática cada cinco minutos es un salvapantallas; una
+pirueta que ella decide es un gesto.
+
+**El aburrimiento esperando** es el único que yo NO ataría a su declaración,
+sino al reloj: llevar diez minutos sin que Alfa escriba es un dato objetivo, no
+una opinión. Ahí sí vale un temporizador, porque lo que mide es real.
+

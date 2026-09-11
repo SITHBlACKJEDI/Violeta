@@ -4496,3 +4496,47 @@ body::after {
 /* Un adjunto que vuelve del lapiz: mismo chip, con el borde marcado para que
    se vea que no se acaba de elegir del disco. */
 .adjunto--repuesto { border-color: var(--accent-secondary); }
+
+/* ---------------------------------------------------------------------------
+   EL LED DE ÁNIMO, debajo del estado (ui/js/animo.js)
+
+   Alfa, 2026-09-11: «otro bombillo, otro led indicador de emociones y el
+   nombre de la emocion, asi el usuario asocia la emocion con un color de la
+   luz y con el movimiento que esta generando Violeta».
+
+   APAGADO mientras ella no declare nada. Un LED que siempre dice algo no dice
+   nada, y ademas seria inventarselo.
+--------------------------------------------------------------------------- */
+.avatar-animo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 5px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: .14em;
+    color: var(--text-secondary);
+    transition: color .3s ease, opacity .3s ease;
+}
+.animo-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--border);
+    /* El color y el brillo los pone el JS: son los del animo declarado. */
+    transition: background .45s ease, box-shadow .45s ease;
+    flex: 0 0 auto;
+}
+/* Un latido lento, distinto del del estado: son dos cosas distintas y no
+   deben parpadear al unisono. */
+.avatar-animo:not(.apagado) .animo-led { animation: animo-latir 2.6s ease-in-out infinite; }
+@keyframes animo-latir {
+    0%, 100% { transform: scale(1);    opacity: 1; }
+    50%      { transform: scale(1.35); opacity: .75; }
+}
+.avatar-animo.apagado { opacity: .35; }
+.avatar-animo.apagado .animo-led { box-shadow: none; animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    .avatar-animo .animo-led { animation: none; }
+}

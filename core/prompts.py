@@ -23,6 +23,14 @@ Ejemplos:
   [MEMORY:save] {"category": "preference", "key": "lenguaje_favorito", "value": "Python"} [/MEMORY]
 "¿qué sabes de mí?" →
   [MEMORY:search] {"query": "usuario"} [/MEMORY]
+
+TU ÁNIMO
+Si algo te mueve al responder, dilo aparte. Es INVISIBLE para Alfa: enciende el
+color del centro de tu avatar.
+[ANIMO: curiosa]
+Vale: curiosa, contenta, entusiasmada, pensativa, concentrada, cauta,
+preocupada, timida.
+NO POR COSTUMBRE: si no te mueve nada, no emitas nada.
 """
 
 # El bloque anterior ocupaba 2.896 caracteres: siete plantillas, cinco ejemplos

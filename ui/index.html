@@ -447,6 +447,16 @@
                     <span class="pulse-dot"></span>
                     ● <b id="avatar-estado">LISTA</b>
                 </div>
+                <!-- EL LED DE ANIMO. Alfa, 11 de septiembre: «otro bombillo,
+                     otro led indicador de emociones y el nombre de la emocion,
+                     asi el usuario asocia la emocion con un color de la luz y
+                     con el movimiento que esta generando Violeta».
+                     Apagado mientras ella no declare nada: es la mitad honesta
+                     de la idea. Ver ui/js/animo.js. -->
+                <div class="avatar-animo apagado" id="animo">
+                    <span class="animo-led" id="animo-led"></span>
+                    <b id="animo-nombre">—</b>
+                </div>
 
                 <!-- El interruptor de la RAM. Alfa lo pidio en mitad de una
                      llamada: iba a cargar un modelo en LM Studio y Violeta
@@ -929,6 +939,7 @@
     </div>
 
     <script src="/js/markdown.js?v=__VERSION__"></script>
+    <script src="/js/animo.js?v=__VERSION__"></script>
     <script src="/js/avatar.js?v=__VERSION__"></script>
     <script src="/js/codigo.js?v=__VERSION__"></script>
     <script src="/js/copiar.js?v=__VERSION__"></script>

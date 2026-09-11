@@ -333,14 +333,18 @@
       g.addColorStop(1, color);
       cx.globalAlpha = 0.25 + 0.55 * prof;
       cx.strokeStyle = g;
-      cx.lineWidth = 1.2 + 1.4 * prof;
-      cx.shadowBlur = 10; cx.shadowColor = color;
+      cx.lineWidth = 0.8 + 0.9 * prof;
+      cx.shadowBlur = 8; cx.shadowColor = color;
       cx.beginPath(); cx.moveTo(px, py); cx.lineTo(x, y); cx.stroke();
 
-      // Y la cabeza, en blanco: el brillo que pidió Alfa.
-      cx.globalAlpha = 0.55 + 0.45 * prof;
+      // La cabeza. MAS PEQUEÑA QUE UN VERTICE, a proposito: Alfa dijo que los
+      // pulsos «tienen el tamaño practicamente de los nodos, entonces se me
+      // pierde el centro». Si tres cosas brillan del mismo tamaño, el ojo no
+      // sabe cual mirar. Jerarquia: el alma manda, los vertices marcan la
+      // forma, los pulsos son el trafico.
+      cx.globalAlpha = 0.5 + 0.4 * prof;
       cx.fillStyle = '#ffffff';
-      cx.beginPath(); cx.arc(x, y, 1.0 + 1.5 * prof, 0, Math.PI * 2); cx.fill();
+      cx.beginPath(); cx.arc(x, y, 0.6 + 0.8 * prof, 0, Math.PI * 2); cx.fill();
     }
     cx.restore();
   }
@@ -350,14 +354,28 @@
   // y esto no es un aviso, es que está viva.
   function mezclar(a, b, k) {
     const h = function (c) {
-      c = c.replace('#', '');
+      c = String(c || '').trim().replace('#', '');
       if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
-      return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16),
-              parseInt(c.slice(4, 6), 16)];
+      const p = [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16),
+                 parseInt(c.slice(4, 6), 16)];
+      // Un color que no se entiende sale BLANCO, no NaN. Un NaN aqui se
+      // convierte en un color invalido cuatro lineas mas abajo, y eso lanza.
+      return p.map(function (v) { return Number.isFinite(v) ? v : 255; });
     };
     const A = h(a), B = h(b);
-    const m = A.map(function (v, i) { return Math.round(v + (B[i] - v) * k); });
-    return 'rgb(' + m[0] + ',' + m[1] + ',' + m[2] + ')';
+    // DEVUELVE HEXADECIMAL, no `rgb(...)`, y esto no es estilo: es lo que
+    // permite ENCADENARLA. Devolviendo `rgb()` y pasandole ese resultado como
+    // entrada, el parser leia `parseInt('rg', 16)` -> NaN y salia
+    // `rgb(NaN,NaN,NaN)`. `addColorStop` con eso lanza, y al lanzar dentro de
+    // `frame()` se perdia el `requestAnimationFrame`: el avatar se quedaba
+    // congelado. Solo pasaba con animo puesto, que es cuando se encadena.
+    const dos = function (n) {
+      const v = Math.max(0, Math.min(255, Math.round(n) || 0));
+      return (v < 16 ? '0' : '') + v.toString(16);
+    };
+    return '#' + dos(A[0] + (B[0] - A[0]) * k)
+               + dos(A[1] + (B[1] - A[1]) * k)
+               + dos(A[2] + (B[2] - A[2]) * k);
   }
 
   function nucleo() {
@@ -390,34 +408,66 @@
     else if (Math.random() < 0.004 * (1 + act.pulso)) nucleo.chispa = 1;
     const chispa = Math.max(0, nucleo.chispa);
 
-    const r = 34 * respira * act.escala * (1 + chispa * 0.18);
+    // AL DOBLE, y el punto blanco al triple. Alfa: «se me pierde a veces el
+    // centro, el alma». Tenia razon y el motivo era de jerarquia visual: el
+    // punto medía 2,2px y los vertices 2,7, asi que el centro no era el
+    // centro, era una luz mas entre veinte.
+    const r = 62 * respira * act.escala * (1 + chispa * 0.18);
 
-    // La deriva de color. `act.color` manda; el compañero de al lado en la
-    // rueda solo tiñe, y como mucho un tercio.
+    // EL ALMA TIENE SU PROPIO COLOR, distinto del cuerpo.
+    //
+    // Alfa: «darle colores RGB al alma, al centro, distintos a los que
+    // muestra el resto del avatar cuando cambia de emocion». Y tiene sentido
+    // mas alla del gusto: el cuerpo dice QUE ESTA HACIENDO —pensando,
+    // ejecutando— y el alma dice COMO LO LLEVA. Son dos informaciones, y con
+    // un solo color solo cabe una.
+    //
+    // Sin animo declarado, el alma tiñe el color del cuerpo hacia su vecino,
+    // que es lo que ya hacia. Con animo, manda el animo.
+    const deAnimo = window.VioletaAnimo && window.VioletaAnimo.color();
     const vecinos = { '#22D3EE': '#7C5CFF', '#7C5CFF': '#F0ABFC',
                       '#F0ABFC': '#22D3EE', '#34D399': '#22D3EE',
                       '#F43F5E': '#F0ABFC', '#F59E0B': '#F43F5E',
                       '#64748B': '#22D3EE' };
-    const hacia = vecinos[act.color] || act.color;
-    const k = 0.18 + 0.15 * (0.5 + 0.5 * Math.sin(t * 0.009));
-    const tono = mezclar(act.color, hacia, k);
+    const base = deAnimo || act.color;
+    const hacia = deAnimo ? mezclar(deAnimo, '#ffffff', 0.35)
+                          : (vecinos[act.color] || act.color);
+    const k = deAnimo
+      // Con animo, el RGB gira de verdad: el alma respira color, no solo luz.
+      ? 0.15 + 0.35 * (0.5 + 0.5 * Math.sin(t * 0.013))
+      : 0.18 + 0.15 * (0.5 + 0.5 * Math.sin(t * 0.009));
+    const tono = mezclar(base, hacia, k);
 
+    cx.save();
+
+    // El halo grande, difuso: es lo que se ve de lejos.
     const g = cx.createRadialGradient(CX, CY, 0, CX, CY, r);
     g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.25, tono);
+    g.addColorStop(0.18, tono);
     g.addColorStop(1, 'transparent');
-    cx.save();
-    cx.globalAlpha = (0.5 * parpadeo) + chispa * 0.22;
+    cx.globalAlpha = (0.42 * parpadeo) + chispa * 0.2;
     cx.shadowBlur = 0; cx.fillStyle = g;
     cx.beginPath(); cx.arc(CX, CY, r, 0, Math.PI * 2); cx.fill();
 
-    // Un punto blanco durísimo en el centro exacto. Es lo que convierte una
-    // mancha de luz en un núcleo: el ojo necesita un centro donde mirar.
-    cx.globalAlpha = 0.55 + 0.35 * parpadeo + chispa * 0.3;
-    cx.shadowBlur = 18; cx.shadowColor = tono;
+    // Un segundo halo mas pequeño y mas saturado. Dos capas hacen que el
+    // centro tenga PROFUNDIDAD: sin esto es una mancha plana que se difumina.
+    const r2 = r * 0.42;
+    const g2 = cx.createRadialGradient(CX, CY, 0, CX, CY, r2);
+    g2.addColorStop(0, '#ffffff');
+    g2.addColorStop(0.5, tono);
+    g2.addColorStop(1, 'transparent');
+    cx.globalAlpha = 0.55 * parpadeo + chispa * 0.25;
+    cx.fillStyle = g2;
+    cx.beginPath(); cx.arc(CX, CY, r2, 0, Math.PI * 2); cx.fill();
+
+    // Y el punto durisimo, AL TRIPLE. Es lo que convierte una mancha de luz
+    // en un nucleo: el ojo necesita un centro donde mirar, y tiene que ser
+    // inequivocamente el objeto mas brillante del cuadro.
+    cx.globalAlpha = Math.min(1, 0.7 + 0.3 * parpadeo + chispa * 0.3);
+    cx.shadowBlur = 26; cx.shadowColor = tono;
     cx.fillStyle = '#ffffff';
     cx.beginPath();
-    cx.arc(CX, CY, 2.2 + chispa * 1.6, 0, Math.PI * 2);
+    cx.arc(CX, CY, 6.5 + chispa * 3.2, 0, Math.PI * 2);
     cx.fill();
     cx.restore();
   }
@@ -447,7 +497,42 @@
     act.hacia = destino.hacia;   // la dirección tampoco se interpola
   }
 
+  // CUANTOS FOTOGRAMAS SEGUIDOS PUEDEN FALLAR antes de rendirse. Uno suelto es
+  // un parpadeo y no se ve; doscientos seguidos es un fallo de verdad y hay
+  // que dejar de quemar CPU, pero se anota en consola para que no desaparezca.
+  let fallos = 0;
+  const FALLOS_TOPE = 200;
+
   function frame() {
+    // UN FOTOGRAMA MALO NO PUEDE MATAR LA ANIMACION.
+    //
+    // Antes `requestAnimationFrame` era la ultima linea del dibujo, asi que
+    // cualquier excepcion a mitad se llevaba por delante la peticion del
+    // fotograma siguiente y el avatar se quedaba quieto PARA SIEMPRE. Le pasó
+    // a Alfa el 11 de septiembre con un color invalido: la figura cambiaba y
+    // se congelaba.
+    //
+    // Pedir el siguiente en un `finally` convierte «Violeta se quedo quieta»
+    // en «se salto un fotograma», que nadie nota. Y no tapa el fallo: la
+    // consola lo dice y al doscientos se para de verdad.
+    try {
+      dibujar();
+      fallos = 0;
+    } catch (e) {
+      if (fallos === 0) console.error('[avatar] fotograma perdido:', e);
+      fallos++;
+    } finally {
+      if (fallos < FALLOS_TOPE) {
+        if (!document.hidden) requestAnimationFrame(frame);
+        else setTimeout(frame, 300);
+      } else {
+        console.error('[avatar] ' + FALLOS_TOPE + ' fotogramas seguidos han '
+                      + 'fallado: paro para no quemar CPU.');
+      }
+    }
+  }
+
+  function dibujar() {
     // Medir y encajar ANTES de dibujar. `cv.width = ...` resetea la
     // transformacion, y el dibujo hace save/restore por su cuenta: aplicarla
     // aqui cada fotograma es lo que la vuelve inmune a las dos cosas.
@@ -486,8 +571,6 @@
     barrido();
 
     cx.globalAlpha = 1; cx.shadowBlur = 0;
-    if (!document.hidden) requestAnimationFrame(frame);
-    else setTimeout(frame, 300);     // no quemar CPU con la pestaña oculta
   }
 
   window.violetaAvatar = {
