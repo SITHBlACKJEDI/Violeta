@@ -837,25 +837,30 @@ body {
    Despierta es discreto: no hay que invitar a pulsarlo. Dormida es imposible
    de no ver, porque una Violeta dormida que parece despierta es peor que no
    tener boton: Alfa escribe, no pasa nada, y no sabe por que. */
+/* Mas pequeno, que lo pidio Alfa: «disminuye un poco el tamano del boton
+   LIBERAR RAM, ese puede ser un boton mas pequeno». Tiene razon en que no
+   compite: se pulsa una vez cada varias sesiones, y estaba del ancho del panel
+   como si fuera la accion principal. */
 .btn-reposo {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    width: calc(100% - 32px);
-    margin: 10px 16px 0;
-    padding: 7px 10px;
+    gap: 5px;
+    width: auto;
+    margin: 7px auto 0;
+    padding: 4px 12px;
     background: transparent;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 999px;
     color: var(--text-dim);
     font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 1px;
+    font-size: 9px;
+    letter-spacing: .8px;
     text-transform: uppercase;
     cursor: pointer;
     transition: all 0.18s ease;
 }
+.btn-reposo svg { width: 11px; height: 11px; }
 
 .btn-reposo:hover {
     border-color: var(--accent-secondary);
@@ -2490,17 +2495,50 @@ body::after {
     padding: 10px 14px 8px; flex: none;
     border-bottom: 1px solid var(--border);
 }
-/* Las conversaciones se quedan con el espacio que sobre, y hacen scroll */
-.nav-conversaciones { flex: 1 1 auto; min-height: 90px }
-.sessions-list { overflow-y: auto; flex: 1; min-height: 0; padding: 6px }
+/* LAS CONVERSACIONES NO SE QUEDAN CON TODO EL SITIO.
+   Alfa, 11 de septiembre: «podrias subir mas el espacio de historial de chats,
+   ponerle un slide bar con que se puedan visualizar los ultimos ocho o diez
+   chats es mas que suficiente para un humano; asi uno con la rueda del mouse,
+   si quiere ir mas chats atras, podria hacerlo facilmente. Ese espacio de
+   conversaciones no necesita tener todo el espacio que esta abarcando, eso
+   permitiria subir mas el espacio de HERRAMIENTAS y nos quedaria espacio para
+   incluir nuevas funciones».
+
+   Y el porque, que es lo que fija la regla para lo que venga: «el espacio sera
+   cada vez mas importante porque la aplicacion ira tomando mayor complejidad».
+   Aqui NO se recorta por estetica: se recorta lo que se consulta de vez en
+   cuando para dar sitio a lo que se usa.
+
+   Diez filas. La rueda del raton hace el resto, que es exactamente lo que
+   pidio. `flex: 0 1 auto` y no `1 1`: puede encogerse si la ventana es baja,
+   pero no crece para tragarse lo que sobra. */
+:root { --filas-chat: 10; --alto-fila-chat: 31px; }
+.nav-conversaciones {
+    flex: 0 1 auto;
+    min-height: 84px;
+    max-height: calc(var(--filas-chat) * var(--alto-fila-chat) + 52px);
+}
+.sessions-list { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding: 6px }
 .sessions-list::-webkit-scrollbar { width: 6px }
 .sessions-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px }
 .sessions-list::-webkit-scrollbar-thumb:hover { background: #7C5CFF }
 
-/* Las herramientas no hacen scroll: son pocas y tienen que verse siempre.
-   Cuando sean muchas, este bloque tambien se hace scrollable. */
-.nav-herramientas { flex: none; border-top: 1px solid var(--border) }
-.herramientas-lista { display: flex; flex-direction: column; gap: 4px; padding: 8px }
+/* LAS HERRAMIENTAS SE QUEDAN CON LO QUE SOBRA, que era justo al reves.
+   Alfa: «nos quedaria espacio para incluir nuevas funciones, nuevas opciones».
+   Este es el bloque que va a crecer —la aplicacion es agentica y va a tener
+   tambien herramientas de oficina— asi que es el que tiene que heredar el
+   sitio libre, no el historial. Con su scroll para cuando sean muchas. */
+.nav-herramientas {
+    flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column;
+    border-top: 1px solid var(--border);
+}
+.herramientas-lista {
+    display: flex; flex-direction: column; gap: 4px; padding: 8px;
+    overflow-y: auto; min-height: 0; flex: 1 1 auto;
+}
+.herramientas-lista::-webkit-scrollbar { width: 6px }
+.herramientas-lista::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px }
 
 .btn-herramienta {
     display: flex; align-items: center; gap: 9px; width: 100%;
@@ -3187,9 +3225,29 @@ body::after {
     flex-direction: column;
     gap: 6px;
     margin: 0 4px 8px;
-    max-height: 190px;
+    max-height: 40vh;
     overflow-y: auto;
+    /* NO SE APLASTA. Alfa, 11 de septiembre: «parece que cuando tengo
+       interaccion el aviso se corre hacia abajo; deberia permanecer en esa
+       misma posicion donde esta destinado, encima del promptiador; los avisos
+       no deben correrse... deberia poder visualizarlos y hasta no cerrarlos
+       manualmente no quitarse».
+
+       No se corria: se APLASTABA. Medido con el chat lleno, el aviso pasaba de
+       60px de alto a CUATRO. La causa es el `1` de `flex: 0 1 auto`, o sea
+       `flex-shrink: 1`: cuando el hilo crecia y no cabia todo, el navegador
+       encogia lo que podia encoger, y este bloque no tenia suelo. Por eso se
+       veia medio metido debajo del promptiador.
+
+       Con `flex: none` el que cede es el hilo de mensajes, que es el que tiene
+       scroll propio y para eso lo tiene. Los avisos se quedan donde estan y no
+       se van hasta que Alfa los cierre. */
+    flex: none;
 }
+/* Se apilan de abajo arriba: el mas nuevo, pegado al promptiador, que es donde
+   esta mirando cuando le llega. */
+.avisos::-webkit-scrollbar { width: 5px }
+.avisos::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px }
 .avisos[hidden] { display: none; }
 
 .aviso {
@@ -3345,6 +3403,16 @@ body::after {
     opacity: 0;
     transition: opacity .15s ease, color .15s ease, border-color .15s ease;
     z-index: 3;
+    /* FUERA DE LA SELECCION. Alfa pego en el chat una respuesta de Violeta y
+       en el texto salia la palabra «tabla» suelta debajo de cada tabla. No era
+       el markdown ni era ella: era la etiqueta de ESTE boton, que esta
+       invisible en pantalla (`opacity: 0` hasta el hover) pero entra en la
+       seleccion como cualquier otro texto. O sea que se ve solo cuando
+       copias, que es el peor momento para que aparezca: acabas pegando
+       «tabla», «codigo» y «copiar» entre medias de lo que querias.
+       La ironia es que es el boton de copiar el que ensuciaba lo copiado. */
+    user-select: none;
+    -webkit-user-select: none;
 }
 .copiar-btn svg { width: 12px; height: 12px; flex: 0 0 auto; }
 .copiar-btn:hover { color: var(--accent-secondary); border-color: var(--accent-secondary); }
