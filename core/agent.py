@@ -457,6 +457,20 @@ class VioletaAgent:
                 if seguro > visible_hasta:
                     yield {"tipo": "texto", "fragmento": completo[visible_hasta:seguro]}
                     visible_hasta = seguro
+            # Y AL SALIR, no solo entre trozos. Este es el caso para el que
+            # Alfa pidio el boton: para nada mas enviar, cuando se acuerda de
+            # que se le olvido algo. Ahi el vigilante le corta el socket al
+            # backend ANTES del primer token, `iter_lines` lanza, el backend
+            # ve que `parar()` es cierto y hace `return` sin ceder un solo
+            # trozo. El bucle de arriba termina limpio, su `break` no llega a
+            # correr, y sin esta linea nadie se enteraba de que Alfa habia
+            # parado: se reintentaba la generacion (el modelo llamado DOS
+            # veces despues de pedir que se detuviera) y salia «me quede
+            # dandole vueltas y no llegue a responder», que le echa al modelo
+            # la culpa de algo que hizo el. Medido con un backend falso que
+            # imita el corte: `veces = 2`.
+            if _parado("chat"):
+                parado_por_alfa[0] = True
             return completo, visible_hasta
 
         completo, visible_hasta = yield from generar()
@@ -470,15 +484,33 @@ class VioletaAgent:
             cola = completo[visible_hasta:]
             if cola:
                 yield {"tipo": "texto", "fragmento": cola}
-            aviso = "\n\n_[parado por ti]_"
+            # Dos avisos distintos porque son dos cosas distintas, y decir
+            # «parado por ti» debajo de una burbuja vacia deja a Alfa sin
+            # saber si es que no llego a arrancar o es que no se ve.
+            # SIN guiones bajos. Los puse pensando que eran cursiva, y al
+            # probarlo en el navegador resulto que nuestro markdown no hace
+            # cursiva con `_`: `MD.render` devolvia «_[parado por ti]_» tal
+            # cual, guiones incluidos. Fingir un formato que el renderizador
+            # no entiende solo añade basura a la pantalla; los corchetes solos
+            # se leen bien en cualquier sitio, y la UI los convierte en una
+            # marca de verdad.
+            if completo.strip():
+                aviso = "\n\n[parado por ti]"
+            else:
+                aviso = "[parado antes de que llegara a escribir nada]"
             yield {"tipo": "texto", "fragmento": aviso}
             # Se guarda lo que alcanzo a decir: media respuesta util es mejor
             # que una conversacion con un hueco.
+            #
+            # Y SE GUARDA TAMBIEN SI NO DIJO NADA. Antes no: el mensaje de
+            # Alfa quedaba en el historial sin respuesta debajo, asi que al
+            # recargar la conversacion parecia que Violeta le habia ignorado.
+            # Una linea que dice «lo paraste tu» explica el hueco; ninguna
+            # linea lo convierte en un fallo aparente.
             try:
                 self.sessions.add_message(self.current_session["id"], "user", user_message)
-                if completo.strip():
-                    self.sessions.add_message(self.current_session["id"],
-                                              "assistant", completo + aviso)
+                self.sessions.add_message(self.current_session["id"],
+                                          "assistant", completo + aviso)
             except Exception:
                 pass
             yield {"tipo": "fin", "success": True, "parado": True,

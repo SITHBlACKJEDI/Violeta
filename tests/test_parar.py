@@ -16,6 +16,13 @@ leyendo el código:
     segundos. Hay que hacer `shutdown`, y eso es bajar cuatro capas que
     cualquier versión puede cambiar.
   - Que un backend que no acepte `parar` no deje a Violeta muda.
+  - Que parar ANTES DEL PRIMER TOKEN cuente como parar. Es el caso para el
+    que Alfa pidio el boton, y era el unico que no funcionaba: el backend,
+    con el socket cortado, termina sin ceder un solo trozo, asi que el
+    `break` de dentro del bucle no llegaba a correr. Se reintentaba la
+    generacion --el modelo llamado DOS veces despues de pedir que parase-- y
+    salia «me quede dandole vueltas y no llegue a responder», que le echa al
+    modelo la culpa de algo que hizo Alfa.
 """
 import sys
 import threading
@@ -26,6 +33,7 @@ from pathlib import Path
 RAIZ = Path(__file__).parent.parent
 sys.path.insert(0, str(RAIZ))
 
+from tests.base import VioletaTestCase  # noqa: E402
 from core import cortar as mod_cortar, parar  # noqa: E402
 
 
@@ -170,6 +178,105 @@ class LosBackendsLoAceptan(unittest.TestCase):
         self.assertFalse(acepta)
         kw = {"parar": lambda: False} if acepta else {}
         self.assertEqual(list(v.generate_stream("x", **kw)), ["hola"])
+
+
+class PararAntesDelPrimerToken(VioletaTestCase):
+    """El caso para el que Alfa pidio el boton, y el unico que fallaba.
+
+    «Un boton de STOP para cuando ya le he dicho que hacer y esta procesando,
+    y quizas hay veces que como humanos se nos olvido escribir algo.»
+
+    Con omnicoder-9b el primer token tarda unos cincuenta segundos: la parada
+    que mas se va a usar es la que ocurre cuando todavia no hay ni una letra.
+    Ahi el vigilante corta el socket, `iter_lines()` lanza, el backend ve que
+    `parar()` es cierto y hace `return` SIN CEDER NADA. El bucle de
+    `core/agent.py` termina limpio y su `break` no corre nunca.
+    """
+
+    class CortadoAlEmpezar:
+        """Imita el corte real: cero trozos cedidos, generador terminado."""
+
+        def __init__(self, antes=""):
+            self.antes = antes
+            self.active_model = "modelo-falso"
+            self.active_backend = self
+            self.veces = 0
+
+        def generate_stream(self, prompt, system="", temperature=0.7, parar=None):
+            self.veces += 1
+            for t in self.antes:
+                yield t
+            # Alfa pulsa STOP mientras espera.
+            from core.parar import pedir
+            pedir("chat")
+            if parar is not None and parar():
+                return
+            yield "esto no deberia salir"
+
+        def generate(self, prompt, system="", temperature=0.7, **kw):
+            return {"success": True, "content": "el camino lento",
+                    "model_used": self.active_model, "backend_used": "falso"}
+
+    def correr(self, antes=""):
+        from core.agent import VioletaAgent
+        r = self.CortadoAlEmpezar(antes)
+        a = VioletaAgent()
+        a.router = r
+        trozos, fin = [], None
+        for ev in a.chat_stream("hola"):
+            if ev.get("tipo") == "texto":
+                trozos.append(ev["fragmento"])
+            elif ev.get("tipo") == "fin":
+                fin = ev
+        return r, "".join(trozos), (fin or {})
+
+    def tearDown(self):
+        parar.olvidar()
+        super().tearDown()
+
+    def test_NO_se_vuelve_a_llamar_al_modelo(self):
+        # Reintentar es justo lo que Alfa pidio que no pasara. Antes: 2.
+        r, _, _ = self.correr()
+        self.assertEqual(r.veces, 1,
+                         "se reintento la generacion despues de pedir parar")
+
+    def test_el_resultado_dice_que_se_paro(self):
+        _, _, fin = self.correr()
+        self.assertTrue(fin.get("parado"),
+                        "la UI no puede saber que se paro")
+
+    def test_NO_se_le_echa_la_culpa_al_modelo(self):
+        # «Me quede dandole vueltas y no llegue a responder» es lo que sale
+        # cuando el modelo se va a razonar y vuelve vacio. Aqui no paso eso:
+        # paso que Alfa pulso un boton.
+        _, texto, fin = self.correr()
+        for mentira in ("dandole vueltas", "Dimelo otra vez"):
+            self.assertNotIn(mentira, texto)
+            self.assertNotIn(mentira, fin.get("content") or "")
+
+    def test_lo_dice_y_dice_que_fue_ANTES_de_escribir_nada(self):
+        _, texto, _ = self.correr()
+        self.assertIn("parado", texto.lower())
+        self.assertIn("nada", texto.lower())
+
+    def test_si_alcanzo_a_escribir_algo_el_aviso_es_el_otro(self):
+        _, texto, fin = self.correr(antes="Estaba diciendo que ")
+        self.assertIn("Estaba diciendo que", texto)
+        self.assertIn("parado por ti", texto)
+        self.assertTrue(fin.get("parado"))
+
+    def test_la_parada_QUEDA_en_la_conversacion(self):
+        # Sin esto, al recargar se ve el mensaje de Alfa sin respuesta
+        # debajo, que parece que Violeta le ignoro.
+        from core.agent import VioletaAgent
+        r = self.CortadoAlEmpezar()
+        a = VioletaAgent()
+        a.router = r
+        list(a.chat_stream("hola"))
+        msgs = a.sessions.get(a.current_session["id"])["messages"]
+        suyas = [m for m in msgs if m["role"] == "assistant"]
+        self.assertTrue(suyas, "no quedo ni rastro de la parada")
+        self.assertIn("parado", suyas[-1]["content"].lower())
 
 
 if __name__ == "__main__":

@@ -439,6 +439,9 @@ function addMessage(role, content, animate = true) {
         // Los botones de copiar. Se le pasa el markdown ORIGINAL: copiar lo
         // que se ve pierde las barras de las tablas. Ver ui/js/copiar.js.
         if (window.Copiar) Copiar.marcar(contentDiv, content);
+        // Este es el camino del historial: al recargar la conversacion, la
+        // parada se ve igual que cuando ocurrio.
+        if (typeof marcarParada === 'function') marcarParada(contentDiv);
     } else {
         contentDiv.textContent = content;
     }
@@ -2554,6 +2557,50 @@ function botonVolverAbajo(mostrar) {
     }
 }
 
+// LA MARCA DE PARADA.
+//
+// El texto `_[parado por ti]_` viaja dentro de la respuesta —y se GUARDA en
+// la conversacion— porque es lo unico que explica el hueco cuando Alfa
+// recarga y ve su mensaje sin respuesta debajo. Pero en cursiva, al final de
+// un parrafo, se pierde: parecia parte de lo que estaba diciendo Violeta.
+//
+// Asi que se convierte aqui, despues de componer el markdown, en una marca de
+// verdad. Se hace en UN sitio y sobre el HTML ya pintado, que es lo que hace
+// que en vivo y al recargar se vea exactamente igual: los dos caminos pasan
+// por aqui.
+// Se busca el CORCHETE, no una cursiva. Lo escribi buscando un `<em>` dando
+// por hecho que `_esto_` era cursiva, y al probarlo en el navegador resulto
+// que nuestro markdown no hace cursiva con guiones bajos: `MD.render` devolvia
+// «_[parado por ti]_» tal cual, con los guiones a la vista. O sea que la marca
+// no se pintaba nunca Y ademas Alfa llevaba viendo los guiones desde ayer.
+// Por eso el aviso ya no lleva guiones: no vale la pena fingir un formato que
+// el renderizador no entiende.
+const RE_PARADA = /^\s*\[\s*(parado\b[^\]]*)\]\s*$/i;
+
+function marcarParada(el) {
+    if (!el) return el;
+    el.querySelectorAll('p, div, span, em, i').forEach(function (n) {
+        // Solo nodos de texto puro: si tiene hijos con contenido, el corchete
+        // es parte de algo mas y no se toca.
+        if (n.children.length) return;
+        const m = RE_PARADA.exec(n.textContent || '');
+        if (!m) return;
+        const marca = document.createElement('div');
+        marca.className = 'parada-marca';
+        marca.innerHTML =
+            '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+            + '<rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
+            + '<span></span>';
+        // El texto tal cual lo mando el servidor: es el que distingue «parado
+        // por ti» de «parado antes de que llegara a escribir nada», y esa
+        // diferencia es justo la que Alfa necesita para saber si le falta
+        // media respuesta o si no llego a haber ninguna.
+        marca.querySelector('span').textContent = m[1].trim();
+        n.replaceWith(marca);
+    });
+    return el;
+}
+
 function abrirBurbuja() {
     if (burbujaViva) return;
     const div = document.createElement('div');
@@ -2593,6 +2640,7 @@ function cerrarBurbuja(extra, limpio) {
     if (typeof MD !== 'undefined') {
         burbujaViva.innerHTML = MD.render(completo);
         if (window.Copiar) Copiar.marcar(burbujaViva, completo);
+        marcarParada(burbujaViva);
     } else {
         burbujaViva.textContent = completo;
     }
