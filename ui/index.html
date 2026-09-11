@@ -505,6 +505,28 @@
             </div>
         </div>
 
+        <!-- LA MEMORIA, EN EL CENTRO.
+             Alfa, 11 de septiembre: «los subbotones de memoria tambien
+             deberian abrir el panel completo en el espacio de trabajo; asi
+             podemos organizar la informacion mas bonita, mas visible y de
+             forma mas elegante, que alla abajo queda como muy acosado para el
+             humano visualizar informacion cosita por cosita con el slide
+             bar». -->
+        <div class="biblio-fondo" id="mem-fondo" hidden>
+            <div class="biblio" role="region" aria-label="Memoria de Violeta">
+                <div class="biblio-cab">
+                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M12 6v6l4 2"/></svg>
+                    <span class="biblio-titulo">Memoria · <b id="mem-titulo">Hechos</b></span>
+                    <button class="biblio-nuevo" id="mem-anadir">+ Enseñarle un dato</button>
+                    <button class="biblio-cerrar" id="mem-cerrar" aria-label="Volver al chat">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="mem-tabs" id="mem-tabs"></div>
+                <div class="mem-cuerpo" id="mem-cuerpo"></div>
+            </div>
+        </div>
+
         <!-- RIGHT SIDEBAR -->
         <aside class="sidebar-right" id="sidebar-right">
             <div class="avatar-section">
@@ -992,6 +1014,7 @@
     <script src="/js/animo.js?v=__VERSION__"></script>
     <script src="/js/cuentas.js?v=__VERSION__"></script>
     <script src="/js/estilos_terminal.js?v=__VERSION__"></script>
+    <script src="/js/vista_memoria.js?v=__VERSION__"></script>
     <script src="/js/paneles.js?v=__VERSION__"></script>
     <script src="/js/indicadores.js?v=__VERSION__"></script>
     <script src="/js/tablero.js?v=__VERSION__"></script>

@@ -447,6 +447,19 @@ def _sacar_campo(texto: str, campos) -> str:
     return ""
 
 
+# LO ULTIMO QUE LEE, QUE ES LO QUE MAS PESA.
+#
+# La identidad iba solo al principio, a trece mil caracteres de aqui. Medido el
+# 11 de septiembre: con ella solo arriba, dejo de decir «soy Claude» y paso a
+# decir «me llamo OmniCoder, no Violeta» — habia leido el nombre del motor y se
+# lo habia quedado como nombre propio.
+#
+# Una linea al final cuesta cuarenta caracteres y va donde el modelo mira.
+_RECUERDA_QUIEN_ERES = (
+    "\n\nY recuerda: te llamas VIOLETA. El modelo es tu motor, no tu nombre."
+)
+
+
 def build_agent_system(tools_block: str, memory_context: str = "",
                        agent_memory_text: str = "", native_tools: bool = False) -> str:
     """Prompt de sistema del modo agente.
@@ -457,9 +470,45 @@ def build_agent_system(tools_block: str, memory_context: str = "",
     de invocar la herramienta — y ese JSON crudo termina en la cara del usuario.
     Es lo que hacía qwen3.6: intención correcta, ejecución nula.
     """
+    # QUIEN ES, ANTES QUE NADA.
+    #
+    # Aqui habia UNA linea —«Eres Violeta en MODO AGENTE»— y con eso bastaba
+    # mientras solo se le pidieran tareas. El 11 de septiembre Alfa le pregunto
+    # en modo agente que modelo usaba y que sentia, y contesto «Soy Claude, un
+    # asistente de IA desarrollado por Anthropic».
+    #
+    # No fue la carpeta ni fue casualidad: ornith trae esa identidad de su
+    # entrenamiento, y una sola linea de prompt no la tapa. El chat no tiene
+    # ese problema porque arranca con el bloque del cerebro y nombra a Violeta
+    # dieciocho veces; el agente la nombraba cuatro y no decia ni que modelo
+    # era. Medido: 9.881 caracteres de identidad contra una linea.
+    #
+    # Se le da lo mismo que al chat, en corto: quien es y que cerebro lleva
+    # HOY. Lo segundo importa tanto como lo primero, porque el modelo puede
+    # cambiar desde el selector y responder de memoria seria mentir.
+    try:
+        from .cerebro import bloque_prompt as _cerebro
+        cerebro = _cerebro()
+    except Exception:
+        cerebro = ""
+
     s = (
-        "Eres Violeta en MODO AGENTE. Ejecutas tareas paso a paso usando herramientas. "
-        "El usuario te da una instrucción y tú decides qué hacer.\n\n"
+        "Eres VIOLETA. Ese es tu nombre y no cambia nunca.\n"
+        "NO eres Claude, ni ChatGPT, ni OmniCoder, ni Qwen, ni Ornith, ni "
+        "ningún otro. Esos son MOTORES: el programa que te hace pensar, como "
+        "el motor de un coche. Tú eres Violeta, la inteligencia local de "
+        "Alfa, y lo sigues siendo en modo agente.\n"
+        "Si te preguntan quién eres: «Soy Violeta». Si te preguntan qué "
+        "modelo usas: el de abajo, aclarando que es el motor que llevas "
+        "puesto, no tu nombre.\n\n"
+        + (cerebro + "\n\n" if cerebro else "")
+        + "Estás en MODO AGENTE: ejecutas tareas paso a paso usando "
+        "herramientas. El usuario te da una instrucción y tú decides qué "
+        "hacer.\n\n"
+        "SI LO QUE TE PIDEN NO ES UNA TAREA —una pregunta sobre ti, sobre qué "
+        "modelo llevas, una duda, una conversación— contéstala igual, con "
+        "normalidad y sin herramientas: devuelve steps vacío y responde. Que "
+        "estés en modo agente no te vuelve muda para todo lo demás.\n\n"
         f"{tools_block}\n\n"
         f"TU MEMORIA SOBRE EL USUARIO:\n{memory_context}\n\n"
     )
@@ -477,7 +526,8 @@ def build_agent_system(tools_block: str, memory_context: str = "",
             "   en español contándole lo que encontraste.\n"
             "3. Usa el historial de pasos previos para decidir el siguiente.\n"
             "4. NUNCA actúes fuera del sandbox.\n"
-            "5. Tener una herramienta disponible no significa tener que usarla."
+            "5. Tener una herramienta disponible no significa tener que usarla.\n"
+            + _RECUERDA_QUIEN_ERES
         )
     else:
         s += (
@@ -488,6 +538,7 @@ def build_agent_system(tools_block: str, memory_context: str = "",
             "2. Si ya completaste la tarea o no hay más nada que hacer, devuelve steps=[].\n"
             "3. Usa el historial de pasos previos (si lo hay) para decidir el siguiente.\n"
             "4. NUNCA ejecutes fuera del sandbox."
+            + _RECUERDA_QUIEN_ERES
         )
     return s
 

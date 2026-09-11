@@ -824,8 +824,15 @@ async function loadMemory() {
     try {
         const resp = await fetch('/api/memory');
         memoryData = await resp.json();
+        window.memoryData = memoryData;
         await loadAgentMemory();
+        window.agentMemoryData = agentMemoryData;
         renderMemory();
+        // Si la vista del centro esta abierta, se repinta: editar un dato y
+        // no verlo cambiar es lo que hace dudar de si se guardo.
+        if (window.Vistas && Vistas.actual() === 'memoria' && window.VistaMemoria) {
+            VistaMemoria.pintar();
+        }
     } catch (e) { console.error(e); }
 }
 
@@ -861,6 +868,16 @@ function renderMemory() {
         { key: 'daily_log', icon: '🗓️', label: 'Bitácora', editable: true },
         { key: 'personality_evolution', icon: '✨', label: 'Personalidad', editable: true },
     ];
+
+    // El orden, visible para la vista del centro: sus pestañas tienen que
+    // salir en el mismo orden que las pildoras, o son dos listas distintas de
+    // lo mismo.
+    window.MEMORY_ORDEN = categories.map(function (c) { return c.key; });
+    // Y los nombres bonitos con ellos: sin esto la vista del centro pintaba
+    // las pestañas con la clave interna —«facts», «personality_evolution»— que
+    // es el nombre del campo, no el que Alfa reconoce.
+    window.MEMORY_NOMBRES = {};
+    categories.forEach(function (c) { window.MEMORY_NOMBRES[c.key] = c.label; });
 
     // Track which pill is open (accordion)
     let openPill = null;

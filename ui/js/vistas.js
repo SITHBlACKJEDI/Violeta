@@ -19,6 +19,9 @@
     biblioteca: { el: () => document.getElementById('biblio-fondo') },
     tablero:    { el: () => document.getElementById('tab-fondo') },
     laboratorio:{ el: () => document.getElementById('lab-fondo') },
+    // La memoria tambien ocupa el centro: los subbotones del panel izquierdo
+    // la abren aqui en vez de desplegarse en una rendija de 180px.
+    memoria:    { el: () => document.getElementById('mem-fondo') },
   };
 
   const RECUERDO = 'violeta.vista';
@@ -52,6 +55,7 @@
     // tabAbrir(true) para que no abran la ventana emergente... y esos dos
     // eran justo los que llamaban a biblioCargar() y tabCargar(). Quite la
     // ventana y me lleve los datos con ella. Se cargan aqui, al entrar.
+    if (nombre === 'memoria' && window.VistaMemoria) VistaMemoria.pintar();
     if (nombre === 'biblioteca' && typeof biblioCargar === 'function') biblioCargar();
     if (nombre === 'tablero' && typeof tabCargar === 'function') tabCargar();
     try { localStorage.setItem(RECUERDO, nombre); } catch (e) {}
@@ -67,7 +71,7 @@
   });
 
   // Las X de las cabeceras ya no cierran una ventana: vuelven al chat.
-  ['biblio-cerrar', 'tab-cerrar', 'lab-cerrar'].forEach(function (id) {
+  ['biblio-cerrar', 'tab-cerrar', 'lab-cerrar', 'mem-cerrar'].forEach(function (id) {
     const b = document.getElementById(id);
     if (!b) return;
     b.title = 'Volver al chat';
