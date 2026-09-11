@@ -144,7 +144,18 @@ class VioletaAgent:
     # una llamada más al modelo.
     #
     # Se quita del texto ANTES de que Alfa lo vea, igual que [MEMORY:*].
-    _RE_ANIMO = re.compile(r"\[ANIMO:\s*([^\]\n]{1,40})\]", re.I)
+    # El bloque, CON el markdown que lo pueda estar envolviendo.
+    #
+    # Alfa lo vio en su conversacion del 11 de septiembre: Violeta escribio
+    # «El estado **[ANIMO: curiosa]** esta activo» y a el le llego «El estado
+    # **** esta activo». Yo quitaba el bloque y dejaba la negrita vacia.
+    #
+    # No es culpa suya por escribirlo asi: el prompt le dice que lo ponga en
+    # linea aparte y ella lo mete en medio de una frase con formato, porque es
+    # lo que hace un modelo cuando redacta. Asi que el parser tiene que
+    # tragarse tambien los asteriscos y guiones bajos de alrededor.
+    _RE_ANIMO = re.compile(
+        r"[*_]{0,3}\s*\[ANIMO:\s*([^\]\n]{1,40})\]\s*[*_]{0,3}", re.I)
 
     def _parse_animo(self, texto: str):
         """Saca el ánimo del texto y devuelve (texto limpio, ánimo o None).
@@ -155,9 +166,21 @@ class VioletaAgent:
         if not texto:
             return texto, None
         hallados = self._RE_ANIMO.findall(texto)
-        limpio = self._RE_ANIMO.sub("", texto)
-        # Dos saltos seguidos donde estaba el bloque quedan feos.
+
+        # SE SUSTITUYE POR UN ESPACIO, no por nada. El patron se come los
+        # espacios de los dos lados para poder llevarse la negrita vacia, asi
+        # que borrandolo a secas «Normal [ANIMO: cauta] normal» quedaba
+        # «Normalnormal». Un espacio, y luego se colapsan los sobrantes.
+        limpio = self._RE_ANIMO.sub(" ", texto)
+        limpio = re.sub(r"[ \t]{2,}", " ", limpio)
+        limpio = re.sub(r" +([.,;:!?])", r"\1", limpio)
+        limpio = re.sub(r"\n[ \t]+", "\n", limpio)
         limpio = re.sub(r"\n{3,}", "\n\n", limpio).strip()
+
+        # NO SE BORRAN LINEAS. Lo intente —quitar una que quedara en «Estado:»
+        # y nada mas— y es pasarse: Violeta escribe «Estado:» y «Resumen:» como
+        # titulos de verdad, y borrarlos seria comerme lo que queria decir por
+        # arreglar mi propio estropicio.
         return limpio, (hallados[-1].strip().lower() if hallados else None)
 
     # === PARSER DE BLOQUES [AGENTE] ===

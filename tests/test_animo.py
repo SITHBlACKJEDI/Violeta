@@ -97,6 +97,41 @@ class SacarElAnimo(unittest.TestCase):
         self.assertIsNone(animo)
         self.assertEqual(limpio, texto)
 
+    def test_NO_DEJA_ASTERISCOS_HUERFANOS(self):
+        # Alfa lo vio en su conversacion del 11 de septiembre: Violeta escribio
+        # «El estado **[ANIMO: curiosa]** esta activo» y a el le llego
+        # «El estado **** esta activo». Yo quitaba el bloque y dejaba la
+        # negrita vacia.
+        #
+        # No es culpa suya por escribirlo asi: el prompt le dice «en linea
+        # aparte» y ella lo mete en medio de una frase con formato, porque es
+        # lo que hace un modelo cuando redacta.
+        for texto in ("El estado **[ANIMO: curiosa]** esta activo.",
+                      "Me siento *[ANIMO: contenta]* hoy.",
+                      "___[ANIMO: cauta]___"):
+            with self.subTest(texto=texto):
+                limpio, _ = self.v._parse_animo(texto)
+                self.assertNotIn("**", limpio)
+                self.assertNotRegex(limpio, r"(^|\s)[*_]+(\s|$)")
+
+    def test_NO_PEGA_LAS_PALABRAS_de_los_lados(self):
+        # El arreglo de los asteriscos se comio los espacios de los dos lados y
+        # «Normal [ANIMO: cauta] normal» quedo «Normalnormal». Arreglar un
+        # estropicio creando otro.
+        limpio, _ = self.v._parse_animo("Normal [ANIMO: cauta] normal")
+        self.assertEqual(limpio, "Normal normal")
+
+    def test_no_se_come_los_titulos_de_ella(self):
+        # Llegue a borrar las lineas que quedaban en «Estado:» y es pasarse:
+        # Violeta escribe «Resumen:» como titulo de verdad, y borrarlo seria
+        # comerme lo que queria decir por limpiar lo mio.
+        limpio, _ = self.v._parse_animo("Resumen:
+una cosa
+
+[ANIMO: cauta]")
+        self.assertIn("Resumen:", limpio)
+        self.assertIn("una cosa", limpio)
+
     def test_un_bloque_absurdamente_largo_no_se_traga_la_respuesta(self):
         # El tope de 40 caracteres existe para que un corchete sin cerrar no
         # se lleve por delante media respuesta.
