@@ -2551,8 +2551,22 @@ body::after {
    pero no crece para tragarse lo que sobra. */
 :root { --filas-chat: 10; --alto-fila-chat: 39px; }  /* 39 medido, no a ojo */
 .nav-conversaciones {
-    flex: 0 1 auto;
-    min-height: 84px;
+    /* `flex-shrink: 0.15`, no 1. Cuando las tres secciones no caben, el
+       navegador reparte el encogimiento en proporcion al tamaño de cada una,
+       y con eso conversaciones se quedaba en CINCO filas incluso en una
+       pantalla de 990px —medido—. Alfa pidio ocho o diez.
+
+       Quien tiene que ceder es la memoria: tiene scroll y sus diez categorias
+       estan plegadas, asi que encogerla no esconde nada. Encoger el historial
+       si: cada 39px son una conversacion que deja de verse. */
+    flex: 0 0.15 auto;
+    /* UN SUELO DE CINCO FILAS. Al mudarse la memoria a este panel el 11 de
+       septiembre, memoria se llevaba el hueco libre (`flex: 1 1 auto`) y
+       conversaciones, que puede encogerse, se quedaba en CUATRO filas —medido,
+       166px—. Alfa habia pedido ocho o diez. Con el suelo puesto, quien cede
+       cuando la ventana es baja es la memoria, que ya tiene scroll y diez
+       categorias plegadas: ahi encogerse no cuesta nada. */
+    min-height: 214px;
     /* Diez filas COMO MUCHO, y nunca mas de un tercio largo de la ventana.
        Sin el `min()`, en una ventana de 620px el historial se quedaba con 334
        y las herramientas con 157: las diez filas cabian, pero a costa de lo
@@ -2570,7 +2584,11 @@ body::after {
    tambien herramientas de oficina— asi que es el que tiene que heredar el
    sitio libre, no el historial. Con su scroll para cuando sean muchas. */
 .nav-herramientas {
-    flex: 1 1 auto; min-height: 0;
+    /* Heredaba el hueco libre cuando era la ultima seccion del panel. Desde
+       que la memoria se mudo aqui, ese trabajo lo hace ella —es la unica cuyo
+       contenido no tiene tope— y esta vuelve a su tamaño natural. La regla
+       que lo fija esta mas abajo, con el resto del reparto. */
+    min-height: 0;
     display: flex; flex-direction: column;
     border-top: 1px solid var(--border);
 }
@@ -5256,3 +5274,66 @@ body::after {
 .sk-nota.trabajando { color: var(--accent-secondary) }
 .sk-nota.bien { color: #34D399 }
 .sk-nota.mal { color: #F43F5E }
+
+/* ==========================================================================
+   MEMORIA PERSISTENTE, YA EN EL PANEL IZQUIERDO
+   Alfa, 11 de septiembre: «pasa ahora el Memoria PERSISTENTE al otro lado con
+   sus respectivas opciones en desplegable con slide bar, asi organizamos bien
+   bonito todo y queda todo visible para el Usuario».
+
+   EL REPARTO DE LAS TRES SECCIONES, que es lo que decide si esto queda bien:
+
+     CONVERSACIONES  acotado    diez filas como mucho, y nunca mas de 42vh
+     HERRAMIENTAS    su tamaño  son cuatro botones; crecera con los que vengan
+     MEMORIA         lo que sobre, con scroll
+
+   Memoria es la que hereda el hueco libre a proposito: es la unica de las tres
+   cuyo contenido no tiene tope —diez categorias que se despliegan— asi que es
+   la que sabe que hacer con el sitio. Las otras dos tienen un tamaño natural y
+   estirarlas solo dejaria aire.
+   ========================================================================== */
+.nav-memoria {
+    flex: 1 1 auto;
+    /* Su suelo: la cabecera mas DOS categorias. Con 120px no entraba ninguna
+       entera —medido en una ventana de 700px— y una lista donde no cabe ni
+       una fila completa no es una lista, es una barra de scroll. */
+    min-height: 152px;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border);
+}
+.nav-memoria .memory-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 4px 10px;
+}
+.nav-memoria .memory-list::-webkit-scrollbar { width: 6px }
+.nav-memoria .memory-list::-webkit-scrollbar-thumb {
+    background: var(--border); border-radius: 3px;
+}
+.nav-memoria .memory-list::-webkit-scrollbar-thumb:hover { background: #7C5CFF }
+
+/* Plegada: deja de estirarse y las otras suben. Mismo gesto que el historial,
+   porque es el mismo boton. */
+.nav-memoria.plegada { flex: 0 0 auto }
+.nav-memoria.plegada .memory-list { display: none }
+
+/* HERRAMIENTAS vuelve a su tamaño natural: antes heredaba el hueco libre
+   —cuando era la ultima seccion y hacia falta— y ahora ese trabajo lo hace
+   memoria. Con su propio tope para cuando Alfa le añada las que ha dicho que
+   vendran. */
+.nav-herramientas {
+    flex: 0 0 auto;
+    max-height: 46vh;
+}
+
+/* En el panel izquierdo las pildoras de categoria son mas anchas que en el
+   derecho, asi que el contenido respira sin tocar nada mas. */
+.nav-memoria .memory-pill { padding: 8px 10px }
+.nav-memoria .memory-entries { padding: 6px 8px 10px }
+
+/* El rotulo de la memoria en UNA linea. Con el espaciado de las otras
+   cabeceras se partia en dos y se comia una fila de la lista, que es
+   justo lo que este panel no tiene de sobra. */
+#plegar-memoria span:not(.section-cuenta) { letter-spacing: .04em; font-size: 10.5px }

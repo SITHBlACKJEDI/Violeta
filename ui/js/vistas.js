@@ -91,42 +91,60 @@
 
 
   /* ------------------------------------------------------------------ */
-  /* El historial plegable.                                             */
+  /* Las secciones del panel izquierdo se pliegan.                      */
   /*                                                                    */
   /* Alfa: "haz que el historial de chats se pueda ocultar y desplegar,  */
-  /* así ganamos espacio para incluir nuevos botones en el panel         */
-  /* izquierdo". Plegado, la sección deja de estirarse y lo de debajo    */
+  /* asi ganamos espacio para incluir nuevos botones en el panel         */
+  /* izquierdo". Plegada, la seccion deja de estirarse y lo de debajo    */
   /* sube a ocupar el sitio.                                            */
+  /*                                                                    */
+  /* SIRVE PARA CUALQUIERA, y no por gusto de generalizar: el 11 de      */
+  /* septiembre la memoria se mudo aqui desde el panel derecho, y dos    */
+  /* secciones una encima de otra donde solo una se pliega se lee como   */
+  /* que a la otra le falta algo. Copiar las treinta lineas habria       */
+  /* dejado dos versiones que se separan en cuanto se toque una.        */
   /* ------------------------------------------------------------------ */
-  const seccion = document.getElementById('nav-conversaciones');
-  const boton = document.getElementById('plegar-historial');
-  const CERRADO = 'violeta.historialPlegado';
+  const PLEGABLES = [
+    { seccion: 'nav-conversaciones', boton: 'plegar-historial',
+      llave: 'violeta.historialPlegado',
+      lista: 'sessions-list', cuenta: 'sesiones-cuenta',
+      que: '.session-item, .sesion, [data-session-id]' },
+    { seccion: 'nav-memoria', boton: 'plegar-memoria',
+      llave: 'violeta.memoriaPlegada',
+      lista: 'memory-list', cuenta: 'memoria-cuenta',
+      que: '.memory-pill:not(.memory-pill--disabled)' },
+  ];
 
-  function plegar(si) {
+  PLEGABLES.forEach(function (cfg) {
+    const seccion = document.getElementById(cfg.seccion);
+    const boton = document.getElementById(cfg.boton);
     if (!seccion || !boton) return;
-    seccion.classList.toggle('plegada', si);
-    boton.setAttribute('aria-expanded', si ? 'false' : 'true');
-    try { localStorage.setItem(CERRADO, si ? '1' : '0'); } catch (e) {}
-  }
 
-  boton?.addEventListener('click', function () {
-    plegar(!seccion.classList.contains('plegada'));
+    function plegar(si) {
+      seccion.classList.toggle('plegada', si);
+      boton.setAttribute('aria-expanded', si ? 'false' : 'true');
+      try { localStorage.setItem(cfg.llave, si ? '1' : '0'); } catch (e) {}
+    }
+
+    boton.addEventListener('click', function () {
+      plegar(!seccion.classList.contains('plegada'));
+    });
+
+    let plegado = false;
+    try { plegado = localStorage.getItem(cfg.llave) === '1'; } catch (e) {}
+    plegar(plegado);
+
+    // La cuenta al lado del rotulo: plegada, es lo unico que te dice cuanto
+    // hay ahi dentro.
+    const lista = document.getElementById(cfg.lista);
+    const cuenta = document.getElementById(cfg.cuenta);
+    if (lista && cuenta) {
+      const contar = function () {
+        const n = lista.querySelectorAll(cfg.que).length;
+        cuenta.textContent = n ? String(n) : '';
+      };
+      new MutationObserver(contar).observe(lista, { childList: true, subtree: true });
+      contar();
+    }
   });
-
-  let plegado = false;
-  try { plegado = localStorage.getItem(CERRADO) === '1'; } catch (e) {}
-  plegar(plegado);
-
-  // La cuenta al lado del rótulo: plegado, es lo único que te dice cuántas
-  // conversaciones hay ahí dentro.
-  const lista = document.getElementById('sessions-list');
-  const cuenta = document.getElementById('sesiones-cuenta');
-  if (lista && cuenta) {
-    const contar = function () {
-      const n = lista.querySelectorAll('.session-item, .sesion, [data-session-id]').length;
-      cuenta.textContent = n ? String(n) : '';
-    };
-    new MutationObserver(contar).observe(lista, { childList: true, subtree: true });
-    contar();
-  }
 })();
