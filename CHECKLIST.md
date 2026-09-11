@@ -14,9 +14,63 @@ aquí está el recuento completo, sin que haya que abrir tres sitios.
 
 ---
 
+## LA TANDA DEL AGENTE · lo siguiente, y lo más grande
+
+Alfa, 11 de septiembre: *«vamos a detectar todo el funcionamiento del agente,
+cómo está funcionando, y le daremos una calificación de agente, y haremos
+mejoras para potenciarlo más; quiero afilar muchísimo al agente que quede casi
+perfecto para empezar a hacer trabajo en SKILLS Y MCP»*.
+
+### A1. La auditoría del agente ⬜ · **lo primero**
+Leer su comportamiento real —la tanda de 9 pasos que Alfa mandó ya está
+analizada— y ponerle **una calificación por dimensión**, no una nota global: no
+se mejora lo que no se mide por partes.
+
+Las dimensiones que propongo medir, contra OpenCode / Claude Code:
+planificación · memoria entre pasos · rectificación · verificación · coste ·
+transparencia · recuperación de fallos.
+
+### A2. Plan explícito antes de actuar ⬜
+Hoy decide paso a paso sin enseñar el plan entero. Encadenó 9 pasos sin
+perderse, que ya es mucho — pero Alfa no puede ver a dónde va hasta que llega.
+
+### A3. Memoria entre pasos ⬜
+Cada paso recibe el historial como texto. No hay estructura: lo que aprendió en
+el paso 3 no está disponible como *dato* en el paso 7, sólo como transcripción.
+
+### A4. Rectificar ⬜
+Si un paso sale mal, sigue. No hay «esto no era, vuelvo atrás», que es la
+diferencia entre encadenar y razonar.
+
+### A5. Verificación que EJECUTA ⬜
+Dice «tarea completada» sin comprobarlo. Escribir un archivo y no volver a
+leerlo es declarar victoria sin mirar.
+
+### A6. Ver los archivos editándose en vivo ⬜ · **la grande**
+Alfa: *«que se vea cuando está editando el código, que encienda o ilumine el
+archivo que está trabajando y las franjas que está escribiendo»*.
+
+**Y aquí hay un problema de fondo, no de pintura:** hoy el agente escribe el
+archivo de golpe con `fs_write`, así que **no hay un «mientras escribe» que
+mostrar**. Para verlo en vivo hay que cambiar *cómo escribe* —por trozos, con
+eventos— no sólo cómo se pinta. Es una tanda entera, y va después de A2–A5
+porque esas son las que lo hacen buen agente; ésta lo hace *mirable*.
+
+### A7. Un roadmap nuevo si hace falta 🔶
+Alfa lo dejó abierto: *«traza un nuevo plano o un roadmap si es necesario»*.
+Se decide al terminar A1: con las calificaciones delante se sabrá si lo que
+queda cabe en el ROADMAP_20 o pide uno propio.
+
+---
+
 ## AHORA MISMO · lo que Alfa tiene delante y no está
 
-### 1. El suelo del avatar no se mueve ⬜ · **a comprobar**
+### 1. El suelo del avatar ✅ · **11 de septiembre**
+Se mueve, se ve, y ahora lleva **su cifra en el borde del marco** con barrita de
+escala. Alfa tenía razón en dudar: la rejilla marcaba los tok/s reales, pero un
+velocímetro sin escala es una animación — no hay contra qué comparar.
+
+~~*Lo que decía antes:*~~
 Alfa, hoy: *«el efecto del suelo en movimiento a tokens por velocidad no se ve
 aún, creo, lo voy a comprobar»*.
 
@@ -26,10 +80,20 @@ oculto, y ahí `requestAnimationFrame` está congelado —1 fotograma en 500 ms�
 que ninguna animación avanza. O sea que no tengo prueba de que funcione.
 Lo primero es que Alfa mire; si no se mueve, se mide con la ventana delante.
 
-### 2. Los sub-botones de Memoria, ¿a la mitad de ancho? ⬜
+### 2. Los sub-botones de Memoria, ¿a la mitad de ancho? ⬜ · **sigue pendiente**
 Alfa pidió *«de la mitad de amplitud horizontal de los otros»*. Están a 228 de
 263 px, no a la mitad literal (~130), porque a esa anchura «Preferencias» y
 «Personalidad» se cortan. **Pendiente de que él decida** si lo quiere literal.
+
+### 2b. Los sub-botones al centro ✅ · **11 de septiembre**
+Idea de Alfa: que los sub-botones de memoria abran el panel completo, como
+Chat, Biblioteca y Tablero. Hecho — y es mejor que lo que había, no sólo más
+grande: pone **el centro como espacio de trabajo y el panel izquierdo como
+índice**, que es cómo funcionan VS Code y Antigravity.
+
+### 2c. Lo mismo para lo demás ⬜
+Si funciona para la memoria, funciona para la bitácora, las habilidades y los
+avisos. Cada botón del panel izquierdo, su panel en el centro.
 
 ### 3. Los tres botones del pie, sueltos ⬜
 *«El cambio en los botones inferiores te quedó muy bien pero ahí debemos
@@ -229,6 +293,18 @@ Para que se vea contra qué se compara lo de arriba.
 - Personalidad a 0, por lo mismo
 - El «tabla» suelto al copiar era mi botón de copiar
 
+**La segunda tanda de la tarde**
+- **El modo agente no sabía quién era**: decía «Soy Claude, desarrollado por
+  Anthropic». Su prompt tenía «Violeta» 4 veces y no le decía qué modelo
+  llevaba; el del chat, 18 veces y arranca diciéndoselo. Hicieron falta **dos
+  pasadas**: con la identidad sólo al principio pasó a decir «Me llamo
+  OmniCoder, no Violeta»
+- **Cinco estilos de terminal** elegibles: Neón, Glifos, Bitácora, Ámbar, Papel
+- **El visor de la Biblioteca**: separador arrastrable, scroll horizontal
+  (era `overflow-x: hidden`, escondía a propósito) y pestañas con su ×
+- **El velocímetro de la rejilla** y los anillos que se explican al pasar
+- **El separador del banco**, que rompí yo por olvidar `rzbanco` en el grid
+
 **Lo que se construyó**
 - Las comprobaciones del arranque · Los tokens de verdad · La barra de
   indicadores · El suelo-carretera · Los paneles con perfiles · El tablero con
@@ -247,3 +323,5 @@ Para que se vea contra qué se compara lo de arriba.
 ---
 
 *Las 802 pruebas en verde. Todo subido a GitHub, commit a commit.*
+
+*Actualizado el 11 de septiembre de 2026, por la tarde.*
