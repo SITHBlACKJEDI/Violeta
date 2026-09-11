@@ -211,9 +211,14 @@ de la interfaz enseñe también la del agente, que no es la misma.
 Es cargar el modelo en VRAM. Se puede precalentar al arrancar, en segundo
 plano, como ya se hace con MCP. El usuario no debería pagar eso.
 
-### 4. Que lo adjuntado llegue al modelo 🔶
-El botón, el arrastre y la lista funcionan. **El contenido no llega.** Texto
-al prompt; imágenes solo si el modelo ve.
+### 4. Que lo adjuntado llegue al modelo ✅ · **10 de septiembre**
+`core/adjuntos.py`. El texto entra en el prompt con un presupuesto del 35% de
+la ventana, y lo que se recorta **se dice**, al modelo y a Alfa. Las imágenes
+solo si el motor declara que ve, y el indicador del botón lo enseña.
+
+Lo que casi se cuela: un archivo de 40.000 caracteres en una sola línea se
+recortaba a 3.820 y el aviso decía «entero, 1 de 1 líneas». Un recorte
+silencioso disfrazado de éxito.
 
 ### 5. Contar tokens de verdad 🔶
 Ahora son ~4 caracteres estimados. Por eso el rótulo lleva `~`.
@@ -337,6 +342,80 @@ Ni malas ni descartadas. **Hoy no tocan.**
   vault es una carpeta de `.md` con `[[enlaces]]`, y eso ya lo sabe leer)*
 - Que se reprograme a sí misma sin supervisión — **no antes de que 8 y 9
   estén**, o vende reembolsos
+
+---
+
+## HECHO EL 10 Y EL 11 · la tanda de los botones
+
+Casi todo salió de que Alfa **la estaba usando** y fue apuntando lo que
+fallaba. Vale la pena decirlo porque ninguno de estos se ve leyendo el código:
+los peores parecían funcionar.
+
+### Los que pidió · 10 de septiembre
+
+- **Los adjuntos llegan al modelo.** Ver el punto 4
+- **Botón de STOP.** El de enviar se convierte en el de parar mientras algo
+  corre. La bandera vive en el servidor, no en el navegador: dejar de escuchar
+  no es parar, el modelo sigue generando
+- **El lápiz para editar y reenviar** un prompt ya mandado, con sus adjuntos
+- **«Sigue escribiendo»** dejó de montarse encima del promptiador
+- **Arrastrar y soltar** carga los archivos de verdad
+- **Indicador de si el modelo lee documentos**, con el motivo cuando no
+
+### El avatar · lo que Alfa pidió el 10
+
+- **Pulsos de energía** recorriendo las aristas, con modos distintos según lo
+  que esté haciendo: hacia dentro al pensar, hacia fuera al hablar, en ronda
+  al ejecutar, y apagándose al fallar
+- **El alma al doble**, y el halo con ella
+- **LED de ánimo** debajo, con el nombre de la emoción
+- Y lo que Alfa dijo que quería de verdad: **«que sea ella la que lo genere, no
+  que sea un libreto»**. El ánimo sale de un bloque `[ANIMO: x]` que escribe
+  Violeta y que se le quita al texto antes de enseñarlo. Si no declara nada, el
+  LED se queda como estaba: aquí no se inventa un ánimo
+
+### El tablero y el arranque · 11 de septiembre
+
+- **La ficha de una tarea.** El campo `nota` existía y no se veía en ningún
+  sitio. Se abre al lado del tablero, se edita, y el panel izquierdo se pliega
+  entero para dejarle sitio
+- **Las comprobaciones del arranque.** Seis, en 200 ms, y cada una devuelve lo
+  que midió. Sale una vez al día y **solo si hay algo que mirar**: un panel que
+  sale siempre se aprende a cerrar sin leerlo. Lo abre a mano el rótulo de
+  estado de debajo del avatar
+
+### Los que salían de mirar, no de leer
+
+- **`resp.close()` no despierta a un hilo bloqueado en `recv()`.** Medido: la
+  lectura seguía viva a los 90 segundos. Hay que cortarle el socket
+  (`core/cortar.py`). Con eso, parar tarda 999 ms
+- **Un botón deshabilitado no emite clics**, así que la guarda «si está
+  procesando, para» no podía ejecutarse nunca. Media hora buscándolo en el
+  servidor cuando estaba en una línea de la interfaz
+- **Parar antes del primer token contaba como no parar.** Es *el* caso para el
+  que Alfa pidió el botón. Se reintentaba la generación —el modelo llamado
+  dos veces después de pedir que parase— y salía «me quedé dándole vueltas y
+  no llegué a responder», que le echa al modelo la culpa de algo que hizo Alfa
+- **Nuestro markdown no hace cursiva con guiones bajos.** El aviso de parada
+  iba como `_[parado por ti]_` y salía con los guiones a la vista. Solo se vio
+  abriendo el navegador
+- **Un fotograma malo congelaba el avatar para siempre.** `addColorStop` lanza
+  con un color inválido, y una excepción dentro del bucle de animación mata el
+  bucle si no se vuelve a pedir fotograma en un `finally`
+- **`addMessage` seguía arrastrando el scroll.** La protección de «no te muevo
+  mientras lees» se había puesto solo en el tecleo en vivo. Medido: 2.982px de
+  salto al llegar un mensaje mientras Alfa leía arriba
+- **El terminal del agente** tenía los dos mismos problemas que tuvo el chat, y
+  es donde más texto corre
+
+### Y uno mío, que también cuenta
+
+Medí que `scrollTo({behavior:'smooth'})` no movía nada, di por roto el botón de
+«sigue escribiendo», escribí un reemplazo y lo justifiqué en un comentario como
+hecho medido. Era falso: el panel del navegador donde lo probaba estaba en
+segundo plano —**1 fotograma en 500 ms**— y con `requestAnimationFrame`
+congelado no se mueve ningún scroll animado. Fuera el reemplazo. Código nuevo
+justificado por una medición inválida es peor que no tener el código.
 
 ---
 

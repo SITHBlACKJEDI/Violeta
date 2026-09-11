@@ -960,3 +960,65 @@ pirueta que ella decide es un gesto.
 sino al reloj: llevar diez minutos sin que Alfa escriba es un dato objetivo, no
 una opinión. Ahí sí vale un temporizador, porque lo que mide es real.
 
+
+### 3.65 · Configuración por pestañas | Alfa | 📋 con una lista, porque él la pidió
+
+Alfa, 11 de septiembre: «apunta que tenemos que reorganizar el botón de
+configuración; debería haber pestañas de diferentes opciones de configuración;
+dime qué ideas se te ocurren que debería tener configuración».
+
+Hoy Config es **una columna larga** donde conviven el modelo, el tema, las
+carpetas y los permisos. Eso funciona con seis ajustes y deja de funcionar con
+treinta: no es que estén mal puestos, es que no hay dónde ponerlos, así que
+cada ajuste nuevo va al final y el archivo se convierte en un cajón.
+
+**Las pestañas que propongo, y por qué esas:**
+
+| Pestaña | Qué vive ahí | Por qué separada |
+|---|---|---|
+| **General** | Nombre de usuario, idioma, arranque, qué se abre al empezar | Lo que se toca una vez y no se vuelve a mirar |
+| **Personalidad** | Tono, cómo se dirige a ti, instrucciones permanentes | Es de Violeta, no de la aplicación |
+| **Modelos** | Los dos cerebros, ventana de contexto, temperatura | Es lo que más se toca, merece su sitio |
+| **Agente** | Pasos máximos, qué pide permiso, reintentos | Decisiones de riesgo, no de gusto |
+| **Interfaz** | Tema, avatar, densidad, qué paneles se ven | Lo estético, junto |
+| **Memoria** | Qué recuerda, qué olvida, borrar, exportar | Toca datos suyos: separado a propósito |
+| **Carpetas y permisos** | Dónde puede leer y escribir, qué queda en la bitácora | **Lo único que puede hacer daño.** Nunca mezclado con el tema de colores |
+| **Avanzado** | Puertos, rutas de motores, diagnóstico | Para que lo de arriba no dé miedo |
+
+**Sonido y Voz los dejo fuera a propósito**, aunque Alfa los nombró: hoy no hay
+nada que configurar en ellos. Una pestaña vacía enseña que las pestañas mienten.
+Entran el día que haya voz.
+
+**Lo que yo añadiría y no está en ninguna lista:** un botón de
+**«cómo estaba esto antes»** por pestaña. Config es donde más fácil es romper
+algo sin saber qué tocaste, y hoy no hay vuelta atrás.
+
+---
+
+### 3.66 · Los protocolos de cada mañana | Alfa | ✅ hecho el 11 de septiembre
+
+Alfa: «he estado preguntándome qué protocolos debería ejecutar Violeta todos
+los días al empezar, qué debería revisar; ella debería ser de alguna forma
+capaz de verificar sus funciones: el avatar, el modelo, el modo agente,
+historial de conversaciones, aprendizaje, tablero de tareas».
+
+Hecho en `core/arranque.py`. Seis comprobaciones en 200 ms, y lo que hace que
+no acabe siendo una pantalla de «cargando»:
+
+1. **Cada punto devuelve lo que midió**, no un visto bueno. Un arranque que
+   siempre sale verde es una animación, y se aprende a ignorar en tres días
+2. **Lo que está mal dice qué hacer.** Un diagnóstico sin salida es una
+   preocupación. Y lo que está bien NO da consejos: el ruido enseña a no leer
+3. **Ninguna comprobación puede tumbar a las demás.** El día que de verdad haya
+   un problema es el día que no arrancaría
+
+**Lo que queda por añadirle**, en orden de lo que más valdría:
+
+- **Aprendizaje**: cuántas cosas nuevas guardó ayer. Lo pidió y es el único de
+  su lista que falta
+- **Las herramientas**: que las 28 respondan, no solo que estén registradas
+- **Comparar con ayer**: «tienes 4 GB menos libres que ayer» vale más que
+  «4 GB libres», porque una tendencia es una noticia y un número no
+- **Que ella lo cuente**, en vez de la tabla: pasarle los seis puntos y que
+  escriba el parte del día con su voz. Con los modelos buenos, y sin que
+  sustituya a la tabla — la tabla es la que no se puede inventar nada
