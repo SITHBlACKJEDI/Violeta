@@ -4540,3 +4540,163 @@ body::after {
 @media (prefers-reduced-motion: reduce) {
     .avatar-animo .animo-led { animation: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   LA FICHA DE UNA TAREA (ui/js/ficha_tarea.js)
+
+   Alfa, 2026-09-11: «al clicar acceder a la nota y que se abra un
+   visualizador». Al lado y no encima: lo que mas se hace con una ficha es
+   compararla con la tarjeta de al lado.
+--------------------------------------------------------------------------- */
+/* EN FILA, no en columna. `.biblio-fondo, .tab-fondo` traen
+   `flex-direction: column` de su regla de arriba, asi que poner `display:flex`
+   no bastaba: la ficha salia ENCIMA del tablero en vez de al lado, y el
+   tablero quedaba empujado fuera de la pantalla. Visto en la captura. */
+.tab-fondo { display: flex; flex-direction: row; }
+.tab-fondo > .tablero { flex: 1 1 auto; min-width: 0; }
+
+.tarea-ficha {
+    flex: 0 0 clamp(300px, 32%, 460px);
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px 16px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border);
+}
+.tarea-ficha[hidden] { display: none; }
+
+.fic-cab { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+.fic-estado, .fic-prio {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+}
+.fic-estado.est-pila        { border-color: #7a7a9a; color: #7a7a9a; }
+.fic-estado.est-por_hacer   { border-color: #05d9e8; color: #05d9e8; }
+.fic-estado.est-en_curso    { border-color: #f5f532; color: #f5f532; }
+.fic-estado.est-en_revision { border-color: #d300c5; color: #d300c5; }
+.fic-estado.est-hecha       { border-color: #01ff70; color: #01ff70; }
+.fic-prio.prio-alta { border-color: var(--accent-primary); color: var(--accent-primary); }
+.fic-cerrar {
+    margin-left: auto;
+    background: none; border: 0; cursor: pointer;
+    color: var(--text-dim); font-size: 14px; line-height: 1;
+}
+.fic-cerrar:hover { color: var(--accent-primary); }
+
+.fic-et {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-top: 6px;
+}
+.fic-texto, .fic-nota, .fic-input {
+    width: 100%;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 1.55;
+    resize: vertical;
+}
+.fic-texto { font-size: 13px; font-weight: 500; }
+/* La nota se lleva el sitio que sobra: es lo que se viene a leer. */
+.fic-nota { flex: 1 1 auto; min-height: 160px; }
+.fic-texto:focus, .fic-nota:focus, .fic-input:focus {
+    outline: none; border-color: var(--accent-secondary);
+}
+
+.fic-etiqs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.fic-etiq {
+    font-size: 9.5px; padding: 2px 7px; border-radius: 10px;
+    background: var(--bg-tertiary); color: var(--text-secondary);
+}
+
+.fic-mover { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.fic-col {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 3px 9px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    cursor: pointer;
+}
+.fic-col:hover { color: var(--accent-secondary); border-color: var(--accent-secondary); }
+.fic-col.aqui {
+    background: var(--accent-secondary);
+    border-color: var(--accent-secondary);
+    color: var(--bg-primary);
+    cursor: default;
+}
+
+.fic-pie {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 12px; padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 9.5px; color: var(--text-dim);
+}
+.fic-guardar {
+    margin-left: auto;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--accent-secondary);
+    border-radius: 6px;
+    padding: 5px 14px;
+    color: var(--accent-secondary);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+.fic-guardar:hover { background: var(--accent-secondary); color: var(--bg-primary); }
+
+/* La tarjeta que se esta mirando, marcada: sin esto no se sabe de cual es la
+   ficha que hay abierta al lado. */
+.tarea.mirando {
+    border-color: var(--accent-secondary);
+    box-shadow: inset 3px 0 0 var(--accent-secondary);
+}
+.tarea { cursor: pointer; }
+
+/* ---------------------------------------------------------------------------
+   EL PANEL IZQUIERDO, PLEGADO ENTERO
+--------------------------------------------------------------------------- */
+.sidebar-left.plegado {
+    width: 0 !important;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    border-right: 0;
+}
+.abrir-izq {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 40;
+    width: 16px;
+    height: 58px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-left: 0;
+    border-radius: 0 7px 7px 0;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 0;
+}
+.abrir-izq svg { width: 11px; height: 11px; }
+.abrir-izq:hover { color: var(--accent-secondary); border-color: var(--accent-secondary); }
+.abrir-izq[hidden] { display: none; }

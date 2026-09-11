@@ -249,7 +249,22 @@ function tabTarjeta(t) {
     div.querySelector('.fijar').onclick = function () { tabGuardar(t.id, { fijada: !t.fijada }); };
     div.querySelector('.borrar').onclick = function () { tabBorrar(t, div); };
     div.querySelector('.tarea-prio').onclick = function () { tabCiclarPrioridad(t); };
-    div.querySelector('.tarea-texto').onclick = function (e) { tabEditar(t, e.currentTarget); };
+    // EL TEXTO sigue abriendo el editor rapido en linea: para corregir una
+    // palabra, abrir la ficha entera es pasarse.
+    div.querySelector('.tarea-texto').onclick = function (e) {
+        e.stopPropagation();
+        tabEditar(t, e.currentTarget);
+    };
+
+    // Y EL RESTO DE LA TARJETA abre la ficha, que es donde esta la nota.
+    // Hasta hoy la nota no se veia en ningun sitio: las tareas que apunte
+    // llevan el razonamiento entero ahi dentro y Alfa tenia veintiocho
+    // tarjetas con un titulo cada una y todo el contenido invisible.
+    div.dataset.id = t.id;
+    div.addEventListener('click', function (e) {
+        if (e.target.closest('button, input, textarea, a, .tarea-texto')) return;
+        if (window.FichaTarea) FichaTarea.abrir(t);
+    });
     return div;
 }
 

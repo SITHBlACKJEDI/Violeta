@@ -15,6 +15,17 @@
 <body>
     <div class="app">
         <!-- LEFT SIDEBAR -->
+        <!-- Plegar el panel izquierdo ENTERO. Alfa, 11 de septiembre: «todo
+             ese panel deberia replegarse hacia la izquierda, ocultarse, y
+             darle espacio a un visualizador de las notas; ya si necesito algo
+             del panel deberia poderle dar a un pequeño boton de despliegue».
+             La pestaña vive FUERA del panel: si viviera dentro, se plegaria
+             con el y no habria por donde volver. -->
+        <button class="abrir-izq" id="abrir-izq" hidden
+                title="Desplegar el panel" aria-label="Desplegar el panel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
         <aside class="sidebar-left" id="sidebar-left">
             <div class="sidebar-header">
                 <div class="logo-area">
@@ -379,6 +390,13 @@
 
         <!-- TABLERO DE TAREAS: lo que Alfa tiene pendiente. Estilo Google Keep -->
         <div class="tab-fondo" id="tab-fondo" hidden>
+            <!-- LA FICHA DE LA TAREA, al lado y no encima. Alfa, 11 de
+                 septiembre: «al clicar acceder a la nota y que se abra un
+                 visualizador». Va al lado porque la regla que ya nos pusimos
+                 es que nada importante tape lo demas, y lo que mas se hace
+                 con una ficha es compararla con la tarjeta de al lado.
+                 Ver ui/js/ficha_tarea.js. -->
+            <aside class="tarea-ficha" id="tarea-ficha" hidden></aside>
             <div class="tablero" role="dialog" aria-modal="true" aria-label="Tablero de tareas">
                 <div class="biblio-cab">
                     <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
@@ -952,6 +970,7 @@
     <script src="/js/carpetas.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
     <script src="/js/tareas.js?v=__VERSION__"></script>
+    <script src="/js/ficha_tarea.js?v=__VERSION__"></script>
     <script src="/js/vistas.js?v=__VERSION__"></script>
     <script src="/js/laboratorio.js?v=__VERSION__"></script>
     <script src="/js/contexto.js?v=__VERSION__"></script>

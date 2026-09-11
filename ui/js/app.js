@@ -1475,6 +1475,46 @@ document.getElementById('rename-input')?.addEventListener('keydown', (e) => {
 });
 
 // --- RESIZERS ---
+// PLEGAR EL PANEL IZQUIERDO ENTERO.
+//
+// Alfa, 11 de septiembre: «si el panel izquierdo de conversaciones se repliega
+// todo completo junto con herramientas y config, todo ese panel deberia
+// replegarse hacia la izquierda y darle espacio a un visualizador de las
+// notas; ya si necesito algo del panel deberia poderle dar a un pequeño boton
+// de despliegue».
+//
+// Se distingue quien lo plego. Si lo plego la ficha de una tarea, al cerrarla
+// se devuelve; si lo plego Alfa a mano, se queda plegado. Quitarle un plegado
+// que hizo el seria decidir por el.
+(function panelIzquierdo() {
+    const panel = document.getElementById('sidebar-left');
+    const pestana = document.getElementById('abrir-izq');
+    const resizer = document.getElementById('resizer-left');
+    if (!panel || !pestana) return;
+
+    let porFicha = false;
+
+    function pintar(plegado) {
+        panel.classList.toggle('plegado', plegado);
+        pestana.hidden = !plegado;
+        if (resizer) resizer.hidden = plegado;
+    }
+
+    window.PanelIzq = {
+        plegar: function () { porFicha = false; pintar(true); },
+        desplegar: function () { porFicha = false; pintar(false); },
+        plegarPorFicha: function () {
+            if (panel.classList.contains('plegado')) return;   // ya estaba
+            porFicha = true;
+            pintar(true);
+        },
+        plegadoPorFicha: function () { return porFicha; },
+        plegado: function () { return panel.classList.contains('plegado'); },
+    };
+
+    pestana.addEventListener('click', function () { window.PanelIzq.desplegar(); });
+})();
+
 function setupResizers() {
     const resizerLeft = document.getElementById('resizer-left');
     const resizerRight = document.getElementById('resizer-right');
