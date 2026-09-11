@@ -220,8 +220,18 @@ Lo que casi se cuela: un archivo de 40.000 caracteres en una sola línea se
 recortaba a 3.820 y el aviso decía «entero, 1 de 1 líneas». Un recorte
 silencioso disfrazado de éxito.
 
-### 5. Contar tokens de verdad 🔶
-Ahora son ~4 caracteres estimados. Por eso el rótulo lleva `~`.
+### 5. Contar tokens de verdad ✅ · **11 de septiembre**
+`core/cuentas.py`. Los dos motores los dan; llama.cpp solo si se le piden con
+`stream_options.include_usage`.
+
+Y destapó algo peor que la estimación: el contador contaba el texto **visible**
+del chat, que no incluye el prompt de sistema. Medido con omnicoder-9b, mensaje
+de cuatro palabras — el contador decía `~51 gastados`, el motor contó **3.619**.
+Alfa empieza cada conversación al 22% de su ventana, no al 0%.
+
+De la misma medida sale el punto 3: de los 52,8 s de esa respuesta, **20,3
+fueron solo leerse el prompt**. Acortar el prompt de sistema acorta la espera,
+y ahora hay con qué medirlo.
 
 ---
 
@@ -342,6 +352,34 @@ Ni malas ni descartadas. **Hoy no tocan.**
   vault es una carpeta de `.md` con `[[enlaces]]`, y eso ya lo sabe leer)*
 - Que se reprograme a sí misma sin supervisión — **no antes de que 8 y 9
   estén**, o vende reembolsos
+
+---
+
+## LO QUE ALFA ENCONTRÓ USANDO LA APLICACIÓN · 11 de septiembre, tarde
+
+Todo esto salió de que la estaba usando y fue apuntando. Ninguno se ve leyendo
+el código, y los tres peores parecían funcionar.
+
+- **«Enseñarle un dato» tenía un gemelo peor.** Había DOS formularios para lo
+  mismo: uno dentro de la lista, con modal, categorías y su X; y otro colgando
+  fuera, con dos cajas sueltas, sin cerrar, sin confirmación y con el botón de
+  guardar cortado. Alfa encontró el malo porque estaba más a la vista. Fuera el
+  malo; el bueno se queda con el nombre que él reconoce
+- **Cuatro modales duplicados** en el HTML, idénticos: ocho `id` repetidos, que
+  es HTML inválido. Y una TERCERA capa de CSS del mismo formulario
+- **La cinta del pie** de 62px a 28px. La causa era la forma, no el relleno:
+  los botones eran una columna y en fila ocupan una sola línea
+- **Los paneles: la etiqueta no mentía, mentía el modelo.** Un solo ajuste
+  —«dónde va el chat»— para ordenar TRES columnas, y por debajo un
+  `direction: rtl` que las invertía todas. Y «A la derecha» no tenía regla CSS,
+  o sea que no hacía nada. Ahora cada columna se mueve sola
+- **Perfiles de interfaz** con nombre, guardables. Ver [IDEAS.md](IDEAS.md) 3.68
+- **El banco no llenaba el alto** en las cuatro posiciones verticales. Las dos
+  medidas —ancho y alto— se aplicaban juntas sin mirar dónde estaba, así que el
+  alto arrastrado con el banco ABAJO se le quedaba pegado en vertical. Solo le
+  pasa a quien lo haya arrastrado alguna vez estando abajo, que es por lo que
+  medir el CSS no lo encontraba
+- **La barra de indicadores** ([IDEAS.md](IDEAS.md) 3.46), con datos del motor
 
 ---
 

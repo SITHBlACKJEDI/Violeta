@@ -1023,3 +1023,66 @@ no acabe siendo una pantalla de «cargando»:
 - **Que ella lo cuente**, en vez de la tabla: pasarle los seis puntos y que
   escriba el parte del día con su voz. Con los modelos buenos, y sin que
   sustituya a la tabla — la tabla es la que no se puede inventar nada
+
+
+### 3.67 · La cinta de opciones vertical | Alfa | 📋 sí, y le veo el sentido
+
+Alfa, 11 de septiembre, describiendo la pestaña del Banco de Trabajo cuando se
+repliega:
+
+> «me gusta esa pestaña acostada en forma vertical, es bonita, le da estilo a
+> la aplicación, y como es la única pestaña en ese estilo ahí podemos ubicar
+> más opciones que sean coherentes con esa cinta de opciones».
+
+**Por qué es más que estética, que es lo que la hace buena.** Esa pestaña
+existe hoy por un motivo concreto: el banco replegado tenía que dejar una
+manija para volver a abrirlo, y una manija vertical en el borde no roba ancho
+al contenido. Esa propiedad —*cuesta casi nada de sitio*— es exactamente la que
+necesita cualquier cosa que quiera estar siempre a mano sin estorbar.
+
+**Qué pondría ahí, y por qué esas.** El criterio: cosas que se abren y se
+cierran, no cosas que se miran. Lo que se mira necesita superficie; lo que se
+abre necesita una manija.
+
+| Pestaña | Qué hace | Por qué encaja |
+|---|---|---|
+| **Banco de trabajo** | La que ya está | Es la que define el estilo |
+| **Terminal** | Abre y cierra el modo agente | Hoy se abre desde un botón del promptiador que no dice que sea un panel |
+| **Arranque** | Las comprobaciones del día | Se mira una vez y se cierra: el caso exacto |
+| **Avisos** | Lo que se recortó, lo que falló | Hoy aparecen y se van solos; poder volver a ellos es lo que falta |
+| **Tablero** | Las tareas, en cajón | Es una vista entera hoy; como cajón sirve para consultar sin salir del chat |
+
+**Lo que NO metería.** Config y Skills: se abren una vez cada muchas sesiones y
+su sitio es el pie del panel. Una cinta con ocho pestañas deja de ser una cinta
+y pasa a ser un menú vertical, que es otra cosa y peor.
+
+**Y la parte que Alfa ya pidió y encaja aquí.** Dijo que los «visualizadores de
+pestañas de herramientas» deberían poder colocarse como todo lo demás. La cinta
+es su respuesta natural: la fila de Chat / Biblioteca / Laboratorio / Tablero
+puede vivir en el lateral (como hoy) o en la cinta del borde, y eso es una
+opción más en Paneles.
+
+**Cuándo.** Después de las pestañas de Config (3.65). Las dos tocan el mismo
+sitio —dónde vive cada cosa— y hacerlas seguidas evita moverlas dos veces.
+
+---
+
+### 3.68 · Los perfiles de interfaz | Alfa | ✅ hechos el 11 de septiembre
+
+> «Podríamos hacer que el usuario reubique los paneles y las cintas de opciones
+> y pueda personalizar un perfil y guardarlo como OrganizacionTrabajo,
+> Organizacion2, darle un nombre personalizado y añadir otro perfil con otra
+> organización de pestañas, así el usuario puede ir haciendo perfiles de su
+> interfaz a su gusto para diferentes usos, o en caso de que en el mismo
+> computador varios usuarios usen la aplicación.»
+
+Hecho en `ui/js/paneles.js`. Se coloca todo, se guarda con nombre, y se vuelve
+de un clic. Sobreviven a «volver a como venía», porque restaurar no debería
+borrar lo que guardaste.
+
+**Lo que le falta, para cuando toque.** Hoy viven en `localStorage`, o sea que
+son de ese navegador y no salen de él. El día que dos personas usen la misma
+Violeta —que es medio caso de uso que Alfa nombró— tendrían que ir a
+`data/`, junto al resto de lo que es del usuario. No se hizo ya porque hoy
+Violeta no tiene noción de «quién está delante», y un perfil por usuario sin
+usuarios es una carpeta vacía con nombre bonito.
