@@ -109,25 +109,34 @@
       llave: 'violeta.historialPlegado',
       lista: 'sessions-list', cuenta: 'sesiones-cuenta',
       que: '.session-item, .sesion, [data-session-id]' },
-    { seccion: 'nav-memoria', boton: 'plegar-memoria',
-      llave: 'violeta.memoriaPlegada',
+    // La memoria ya no es una seccion: es un boton mas de HERRAMIENTAS, con
+    // su lista colgando. Alfa: «debe ir en el mismo diseño del boton
+    // LABORATORIO, TABLERO Y TODO LO DEMAS». Asi que no hay `seccion` que
+    // plegar —lo que se esconde es la lista, y de eso se encarga la CSS por
+    // el `aria-expanded` del boton— pero el resto del mecanismo es el mismo:
+    // se recuerda, y la cuenta sale al lado del rotulo.
+    { boton: 'plegar-memoria', llave: 'violeta.memoriaPlegada',
       lista: 'memory-list', cuenta: 'memoria-cuenta',
       que: '.memory-pill:not(.memory-pill--disabled)' },
   ];
 
   PLEGABLES.forEach(function (cfg) {
-    const seccion = document.getElementById(cfg.seccion);
     const boton = document.getElementById(cfg.boton);
-    if (!seccion || !boton) return;
+    if (!boton) return;
+    // `seccion` es opcional: el historial ES una seccion y se pliega entera;
+    // la memoria es un boton y lo que se pliega es su lista. El estado vive
+    // en el `aria-expanded` del boton, que es el que lo dice de verdad.
+    const seccion = cfg.seccion ? document.getElementById(cfg.seccion) : null;
+    if (cfg.seccion && !seccion) return;
 
     function plegar(si) {
-      seccion.classList.toggle('plegada', si);
+      if (seccion) seccion.classList.toggle('plegada', si);
       boton.setAttribute('aria-expanded', si ? 'false' : 'true');
       try { localStorage.setItem(cfg.llave, si ? '1' : '0'); } catch (e) {}
     }
 
     boton.addEventListener('click', function () {
-      plegar(!seccion.classList.contains('plegada'));
+      plegar(boton.getAttribute('aria-expanded') === 'true');
     });
 
     let plegado = false;

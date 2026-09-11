@@ -83,18 +83,27 @@
                         Tablero
                         <span class="btn-herramienta__n" id="tab-cuenta">0</span>
                     </button>
-                </div>
-            </div>
 
-            <div class="nav-seccion memory-section nav-memoria" id="nav-memoria">
-                <button class="section-header section-plegable" id="plegar-memoria"
-                        aria-expanded="true" aria-controls="memory-list"
-                        title="Plegar o desplegar la memoria">
-                    <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/><path d="M12 6v6l4 2"/></svg>
-                    <span>MEMORIA PERSISTENTE</span>
-                    <span class="section-cuenta" id="memoria-cuenta"></span>
-                </button>
+                    <!-- MEMORIA CON EL MISMO BOTON QUE LAS DEMAS.
+                         Alfa, 11 de septiembre: «rompe el diseño de los botones
+                         de chat, biblioteca, laboratorio y tablero; deberia ser
+                         un boton parecido, y cuando lo clickeas ahi si desplegar
+                         las opciones que tiene adentro».
+
+                         Se habia traido su cabecera de seccion del panel
+                         derecho, donde tenia sentido porque alli era una seccion
+                         entre iguales. Aqui es un HERMANO de las otras cuatro y
+                         tiene que parecerlo. Lo unico que la distingue es el
+                         chevron, que anuncia lo que hace: desplegarse en vez de
+                         cambiar de vista. -->
+                    <button class="btn-herramienta btn-memoria" id="plegar-memoria"
+                            aria-expanded="true" aria-controls="memory-list">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M12 6v6l4 2"/></svg>
+                        Memoria
+                        <span class="btn-herramienta__n" id="memoria-cuenta">0</span>
+                        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+            
                 <div class="memory-list" id="memory-list">
                     <div class="memory-empty">Sin memoria registrada aun.</div>
                 </div>
@@ -113,6 +122,7 @@
                      va, y la buena se queda con el nombre que el ya reconoce.
                      Vive dentro de `.memory-list`, o sea dentro de lo que hace
                      scroll: el boton cortado no puede volver a pasar. -->
+                </div>
             </div>
 
             <div class="sidebar-footer">

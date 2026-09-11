@@ -2559,6 +2559,9 @@ body::after {
        Quien tiene que ceder es la memoria: tiene scroll y sus diez categorias
        estan plegadas, asi que encogerla no esconde nada. Encoger el historial
        si: cada 39px son una conversacion que deja de verse. */
+    /* `flex-shrink` bajo: cuando las dos secciones no caben, quien cede es
+       herramientas —que tiene scroll— y no el historial, donde cada 39px son
+       una conversacion que deja de verse. */
     flex: 0 0.15 auto;
     /* UN SUELO DE CINCO FILAS. Al mudarse la memoria a este panel el 11 de
        septiembre, memoria se llevaba el hueco libre (`flex: 1 1 auto`) y
@@ -2583,15 +2586,7 @@ body::after {
    Este es el bloque que va a crecer —la aplicacion es agentica y va a tener
    tambien herramientas de oficina— asi que es el que tiene que heredar el
    sitio libre, no el historial. Con su scroll para cuando sean muchas. */
-.nav-herramientas {
-    /* Heredaba el hueco libre cuando era la ultima seccion del panel. Desde
-       que la memoria se mudo aqui, ese trabajo lo hace ella —es la unica cuyo
-       contenido no tiene tope— y esta vuelve a su tamaño natural. La regla
-       que lo fija esta mas abajo, con el resto del reparto. */
-    min-height: 0;
-    display: flex; flex-direction: column;
-    border-top: 1px solid var(--border);
-}
+
 .herramientas-lista {
     display: flex; flex-direction: column; gap: 4px; padding: 8px;
     overflow-y: auto; min-height: 0; flex: 1 1 auto;
@@ -5276,64 +5271,95 @@ body::after {
 .sk-nota.mal { color: #F43F5E }
 
 /* ==========================================================================
-   MEMORIA PERSISTENTE, YA EN EL PANEL IZQUIERDO
-   Alfa, 11 de septiembre: «pasa ahora el Memoria PERSISTENTE al otro lado con
-   sus respectivas opciones en desplegable con slide bar, asi organizamos bien
-   bonito todo y queda todo visible para el Usuario».
+   EL REPARTO DEL PANEL IZQUIERDO
+   Alfa, 11 de septiembre: «asi organizamos bien bonito todo y queda todo
+   visible para el Usuario».
 
-   EL REPARTO DE LAS TRES SECCIONES, que es lo que decide si esto queda bien:
+     CONVERSACIONES  diez filas como mucho, y nunca mas de 42vh
+     HERRAMIENTAS    lo que sobre — dentro va la memoria, que se despliega
 
-     CONVERSACIONES  acotado    diez filas como mucho, y nunca mas de 42vh
-     HERRAMIENTAS    su tamaño  son cuatro botones; crecera con los que vengan
-     MEMORIA         lo que sobre, con scroll
-
-   Memoria es la que hereda el hueco libre a proposito: es la unica de las tres
-   cuyo contenido no tiene tope —diez categorias que se despliegan— asi que es
-   la que sabe que hacer con el sitio. Las otras dos tienen un tamaño natural y
-   estirarlas solo dejaria aire.
+   Herramientas hereda el hueco libre porque es la unica cuyo contenido no
+   tiene tope: cuatro botones hoy, los que Alfa añada mañana, y la memoria
+   desplegada con sus diez categorias.
    ========================================================================== */
-.nav-memoria {
-    flex: 1 1 auto;
-    /* Su suelo: la cabecera mas DOS categorias. Con 120px no entraba ninguna
-       entera —medido en una ventana de 700px— y una lista donde no cabe ni
-       una fila completa no es una lista, es una barra de scroll. */
-    min-height: 152px;
-    display: flex;
-    flex-direction: column;
-    border-top: 1px solid var(--border);
-}
-.nav-memoria .memory-list {
+.nav-herramientas {
     flex: 1 1 auto;
     min-height: 0;
-    overflow-y: auto;
-    padding: 6px 4px 10px;
+    display: flex; flex-direction: column;
+    border-top: 1px solid var(--border);
 }
-.nav-memoria .memory-list::-webkit-scrollbar { width: 6px }
-.nav-memoria .memory-list::-webkit-scrollbar-thumb {
+.herramientas-lista {
+    display: flex; flex-direction: column; gap: 4px;
+    overflow-y: auto; min-height: 0; flex: 1 1 auto;
+}
+.herramientas-lista::-webkit-scrollbar { width: 6px }
+.herramientas-lista::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px }
+
+
+/* ==========================================================================
+   MEMORIA, UNA HERRAMIENTA MÁS
+   Alfa, 11 de septiembre: «deberia ser un boton parecido el MEMORIA
+   PERSISTENTE, y cuando lo clickeas ahi si desplegar las opciones que tiene
+   adentro... debe ir en el mismo diseño del boton LABORATORIO, TABLERO Y TODO
+   LO DEMAS, asi se vera mas elegante».
+
+   Hereda `.btn-herramienta` entero: sólo se le añade el chevron, que es lo
+   que anuncia que este botón hace algo distinto —desplegarse en vez de
+   cambiar de vista—. Las reglas de abajo son las MÍNIMAS para eso; si crecen,
+   es que el botón está dejando de ser el mismo botón.
+   ========================================================================== */
+.btn-memoria .chevron {
+    width: 12px; height: 12px; flex: none; opacity: .55;
+    transition: transform .16s ease;
+}
+.btn-memoria[aria-expanded="false"] .chevron { transform: rotate(-90deg) }
+.btn-memoria[aria-expanded="true"] {
+    border-color: var(--border);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+/* La cuenta pierde el `margin-left: auto` porque ahora hay chevron detrás. */
+.btn-memoria .btn-herramienta__n { margin-left: auto }
+@media (prefers-reduced-motion: reduce) { .btn-memoria .chevron { transition: none } }
+
+/* --- Lo que se despliega -------------------------------------------------
+   Colgando del botón: mismo ancho menos un escalón a la izquierda, que es lo
+   que dice «esto pertenece a eso de arriba». */
+.herramientas-lista > .memory-list {
+    margin: -1px 0 2px 10px;
+    padding: 4px 0 6px 6px;
+    border-left: 1px solid var(--border);
+    max-height: 34vh;
+    overflow-y: auto;
+}
+.herramientas-lista > .memory-list::-webkit-scrollbar { width: 5px }
+.herramientas-lista > .memory-list::-webkit-scrollbar-thumb {
     background: var(--border); border-radius: 3px;
 }
-.nav-memoria .memory-list::-webkit-scrollbar-thumb:hover { background: #7C5CFF }
+.herramientas-lista > .memory-list::-webkit-scrollbar-thumb:hover { background: #7C5CFF }
+.btn-memoria[aria-expanded="false"] + .memory-list { display: none }
 
-/* Plegada: deja de estirarse y las otras suben. Mismo gesto que el historial,
-   porque es el mismo boton. */
-.nav-memoria.plegada { flex: 0 0 auto }
-.nav-memoria.plegada .memory-list { display: none }
-
-/* HERRAMIENTAS vuelve a su tamaño natural: antes heredaba el hueco libre
-   —cuando era la ultima seccion y hacia falta— y ahora ese trabajo lo hace
-   memoria. Con su propio tope para cuando Alfa le añada las que ha dicho que
-   vendran. */
-.nav-herramientas {
-    flex: 0 0 auto;
-    max-height: 46vh;
+/* --- Los sub-botones, más delgados ---------------------------------------
+   Alfa: «pon esos subbotones mas pequeños que los generales, osea mas
+   delgados». Son de otro rango y tienen que leerse como tal: menos alto,
+   menos peso, tipografía menor. La jerarquía se lee antes que el texto. */
+.herramientas-lista .memory-pill {
+    padding: 4px 9px;
+    font-size: 12px;
+    border-radius: 7px;
+    gap: 7px;
 }
+.herramientas-lista .memory-pill__icon svg { width: 12px; height: 12px }
+.herramientas-lista .memory-pill__label { font-weight: 500 }
+.herramientas-lista .memory-pill__count { font-size: 9.5px; padding: 0 5px }
+.herramientas-lista .memory-pill__chevron { font-size: 9px }
+.herramientas-lista .memory-entries { padding: 4px 4px 6px 8px }
+.herramientas-lista .memory-add-pill { font-size: 11.5px; padding: 5px 10px }
 
-/* En el panel izquierdo las pildoras de categoria son mas anchas que en el
-   derecho, asi que el contenido respira sin tocar nada mas. */
-.nav-memoria .memory-pill { padding: 8px 10px }
-.nav-memoria .memory-entries { padding: 6px 8px 10px }
-
-/* El rotulo de la memoria en UNA linea. Con el espaciado de las otras
-   cabeceras se partia en dos y se comia una fila de la lista, que es
-   justo lo que este panel no tiene de sobra. */
-#plegar-memoria span:not(.section-cuenta) { letter-spacing: .04em; font-size: 10.5px }
+/* --- El aire de arriba ---------------------------------------------------
+   Alfa: «sube un poco los botones de encima, estan bastante separados de la
+   linea inferior separadora de HERRAMIENTAS... con que se vea solo un poquito
+   de espacio ya se ve bien organizado y da mas espacio para los botones de
+   abajo». Del rótulo a la lista había 8+8=16px; quedan 5. */
+.nav-herramientas .section-header { padding: 8px 14px 4px }
+.herramientas-lista { padding: 1px 8px 8px }
