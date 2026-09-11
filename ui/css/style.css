@@ -1029,9 +1029,24 @@ body {
     width: 500px;
     max-width: 90vw;
     max-height: 85vh;
-    overflow-y: auto;
     box-shadow: 0 0 40px rgba(5, 217, 232, 0.1);
+    /* LA CABECERA NO SE VA CON EL SCROLL.
+       Antes el scroll era del modal entero, asi que en uno largo —Config, con
+       el apartado de estilos— la cabecera con la X se salia por arriba y Alfa
+       concluyo, con razon, que no habia boton de cerrar. Un boton de cerrar
+       que se puede perder de vista no es un boton de cerrar. */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
+.modal > .modal-header { flex: 0 0 auto }
+.modal > .modal-body, .modal > .config-tabs + div, .modal > .tab-panel {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+}
+/* Config mete sus pestañas entre la cabecera y el cuerpo: tampoco se van. */
+.modal > .config-tabs { flex: 0 0 auto }
+.modal::-webkit-scrollbar, .modal-body::-webkit-scrollbar { width: 8px }
+.modal-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px }
 
 .modal-small {
     width: 380px;
@@ -2182,6 +2197,43 @@ body::after {
 }
 .biblio-fondo[hidden], .tab-fondo[hidden] { display: none }
 
+/* ==========================================================================
+   EL ESPACIO DE TRABAJO · la pantalla que cambia de canal
+   Alfa: «ese es el panel central de trabajo... debe funcionar como una pantalla
+   de televisor para yo ir de chat y modo agente a Biblioteca, Laboratorio,
+   Tablero o Memoria».
+
+   PRIMERO lo intente dandole `grid-area: centro` a cada vista, y se seguia
+   rompiendo: eran CINCO hermanos pidiendo sitio en una rejilla que se calcula
+   desde JavaScript y cambia de forma segun donde este el banco. Bastaba que a
+   uno le faltara su area para irse a una fila implicita y descolocar el resto.
+
+   Ahora solo hay UNA caja que colocar, y dentro las vistas se turnan. Un
+   contenedor no es un envoltorio de mas: es la diferencia entre colocar una
+   cosa y ponerse de acuerdo entre cinco.
+   ========================================================================== */
+.espacio-trabajo {
+    grid-area: centro;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+/* Dentro, cada vista ocupa la caja entera. `absolute` y no `flex` a proposito:
+   asi el chat NO se desmonta al cambiar de vista —conserva su conversacion y
+   su scroll— y volver no cuesta nada, que es la condicion que me puse. */
+.espacio-trabajo > .chat-main,
+.espacio-trabajo > .biblio-fondo,
+.espacio-trabajo > .tab-fondo {
+    position: absolute;
+    inset: 0;
+    min-width: 0;
+    min-height: 0;
+}
+.espacio-trabajo > [hidden] { display: none !important }
+
 .biblio {
     width: 100%; flex: 1 1 auto; min-height: 0;
     background: var(--bg-secondary); border: 1px solid var(--border);
@@ -2851,7 +2903,15 @@ body::after {
 }
 .app[data-banco="derecha"]   .banco-flotante { grid-area: bancoder; }
 .app[data-banco="izquierda"] .banco-flotante { grid-area: bancoizq; }
-.app[data-banco="abajo"]     .banco-flotante { grid-area: bancoabajo; width: auto; max-height: 240px; }
+/* SIN `max-height`. Alfa: «dale la libertad de expandirlo incluso hasta la
+   linea superior por completo si es mi deseo... esta limitado a la hora de
+   poderse ampliar». Habia DOS topes y yo solo habia quitado el del JavaScript
+   (el 60% de la ventana); el que mandaba de verdad era este `max-height: 240px`
+   escrito aqui, que es el que Alfa estaba chocando. Medido: subia a 240px de
+   900 y ahi se quedaba.
+   El alto lo pone el arrastre, y su suelo y su techo los decide
+   promptiador.js, que es quien sabe cuanto queda libre. */
+.app[data-banco="abajo"]     .banco-flotante { grid-area: bancoabajo; width: auto; }
 
 .banco-cab { display: flex; align-items: center; gap: 6px; }
 .banco-cab span { flex: 1; }
@@ -2898,7 +2958,8 @@ body::after {
    vio como que la aplicacion se bugueaba.
    Con 0, el que crece es el hilo, y el hilo tiene su scroll. */
 .chat-main {
-    grid-area: centro;
+    /* Ya no se coloca en la rejilla: vive dentro de `.espacio-trabajo`, que es
+       quien ocupa la celda `centro`. */
     min-width: 0;
     min-height: 0;
     overflow: hidden;
@@ -5679,3 +5740,18 @@ body::after {
     color: var(--text-dim); font-size: 12.5px;
 }
 .biblio-titulo b { color: var(--accent-secondary); font-weight: 600 }
+
+
+/* ==========================================================================
+   SOLO EL AGENTE · el chat se va del todo
+   Alfa: «al modo agente le falta un modo que diga pantalla completa y suba
+   hasta donde empieza la linea superior del espacio del chat, esto para cuando
+   no necesito ya manejar chat sino solo modo agente».
+   ========================================================================== */
+.app.solo-agente .chat-main > *:not(#cli-panel) { display: none }
+.app.solo-agente #cli-panel {
+    height: auto !important;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+.app.solo-agente .cli-separador { display: none }

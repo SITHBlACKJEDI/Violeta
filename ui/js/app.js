@@ -1536,6 +1536,29 @@ document.getElementById('btn-close-settings')?.addEventListener('click', () => {
     document.getElementById('settings-modal').classList.remove('active');
 });
 
+// ESC Y CLIC FUERA CIERRAN CUALQUIER MODAL.
+//
+// La X existia en todos, pero es lo ULTIMO que se busca: primero se pulsa Esc,
+// luego se hace clic fuera, y solo si nada de eso funciona se va uno a buscar
+// el aspa. Se hace aqui una vez para todos en vez de modal por modal, que es
+// como se acaba teniendo uno que se cierra distinto que los demas.
+(function cerrarModales() {
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        const abierto = document.querySelector('.modal-overlay.active');
+        if (!abierto) return;
+        abierto.classList.remove('active');
+        e.stopPropagation();
+    });
+    document.addEventListener('mousedown', function (e) {
+        // Solo el fondo. Un clic que EMPIEZA dentro y arrastra fuera —lo que
+        // pasa al seleccionar el texto de un campo— no debe cerrar nada.
+        if (!e.target.classList || !e.target.classList.contains('modal-overlay')) return;
+        if (!e.target.classList.contains('active')) return;
+        e.target.classList.remove('active');
+    });
+})();
+
 document.getElementById('btn-save-config')?.addEventListener('click', async () => {
     const updates = {
         name: document.getElementById('cfg-name').value,
@@ -2930,9 +2953,40 @@ async function chatStream(cuerpo) {
         return Math.max(140, Math.round(total));
     };
 
+    // SOLO EL AGENTE: el chat se va del todo.
+    //
+    // Alfa: «al modo agente le falta un modo que diga pantalla completa y suba
+    // hasta donde empieza la linea superior del espacio del chat, esto para
+    // cuando no necesito ya manejar chat sino solo modo agente».
+    //
+    // Va como un modo MAS, no sustituyendo a «pantalla completa»: ese deja
+    // 140px de chat a proposito —un terminal que tapa la conversacion entera
+    // no deja ver de que se hablaba— y sigue siendo lo correcto casi siempre.
+    // Lo que pide Alfa es poder pasarse ese tope cuando ya no quiere el chat,
+    // y eso es decision suya, no del tope.
+    function soloAgente(si) {
+        const app = document.querySelector('.app');
+        if (app) app.classList.toggle('solo-agente', si);
+        document.getElementById('cli-solo')?.classList.toggle('activa', si);
+        try { localStorage.setItem('violeta.cli.solo', si ? '1' : '0'); } catch (e) {}
+        if (si) {
+            panel.style.height = '';   // lo llena la CSS
+        } else {
+            poner(panel.getBoundingClientRect().height || disponible() / 2);
+        }
+    }
+    function estaSolo() {
+        try { return localStorage.getItem('violeta.cli.solo') === '1'; }
+        catch (e) { return false; }
+    }
+
     function poner(px, recordar = true) {
+        // Tocar el alto saca del modo «solo el agente»: si Alfa arrastra el
+        // separador es que quiere volver a repartir.
+        if (document.querySelector('.app.solo-agente')) soloAgente(false);
         // Al chat siempre le quedan 140px: un terminal a pantalla completa que
         // tapa la conversacion entera no deja ver de que se estaba hablando.
+        // Para pasarse de ahi esta el modo de arriba, que es explicito.
         const alto = Math.max(MINIMO, Math.min(disponible() - reservado(), px));
         panel.style.height = alto + 'px';
         if (recordar) guardar(alto);
@@ -2982,6 +3036,10 @@ async function chatStream(cuerpo) {
     document.getElementById('cli-tercio')?.addEventListener('click', () => poner(disponible() / 3));
     document.getElementById('cli-mitad')?.addEventListener('click', () => poner(disponible() / 2));
     document.getElementById('cli-todo')?.addEventListener('click', () => poner(disponible() - reservado()));
+    document.getElementById('cli-solo')?.addEventListener('click', function () {
+        soloAgente(!document.querySelector('.app.solo-agente'));
+    });
+    if (estaSolo()) soloAgente(true);
 
     // Lo que dejo puesto la ultima vez.
     try {

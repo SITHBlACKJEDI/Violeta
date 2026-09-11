@@ -137,6 +137,20 @@
         <div class="resizer resizer-left" id="resizer-left"></div>
 
         <!-- MAIN CHAT AREA -->
+        <!-- EL ESPACIO DE TRABAJO · la pantalla de television de Alfa.
+             «Ese es el panel central de trabajo... eso debe funcionar como una
+             pantalla de televisor para yo ir de chat y modo agente a
+             Biblioteca, Laboratorio, Tablero o Memoria.»
+
+             Aqui dentro van el chat y TODAS las vistas, y solo esta caja se
+             coloca en la rejilla. Antes eran cinco hermanos sueltos pidiendo
+             sitio en un grid que se calcula desde JavaScript y cambia de forma
+             segun donde este el banco: bastaba que a uno le faltara su area
+             para que se fuera a una fila implicita y descolocara el resto.
+
+             Un contenedor no es un envoltorio de mas: es la diferencia entre
+             colocar UNA cosa y ponerse de acuerdo entre cinco. -->
+        <div class="espacio-trabajo" id="espacio-trabajo">
         <main class="chat-main">
             <header class="chat-header">
                 <div class="chat-header-left">
@@ -310,8 +324,14 @@
                         <button id="cli-mitad" title="Mitad y mitad">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg>
                         </button>
-                        <button id="cli-todo" title="Pantalla completa">
+                        <button id="cli-todo" title="Pantalla completa (deja ver el chat)">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/></svg>
+                        </button>
+                        <!-- El cuarto: el chat se va del todo. Alfa: «para
+                             cuando no necesito ya manejar chat sino solo modo
+                             agente». -->
+                        <button id="cli-solo" title="Solo el agente · el chat se oculta">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
                         </button>
                     </div>
                     <button class="cli-clear" id="btn-cli-copiar" title="Copiar todo lo del terminal">
@@ -342,8 +362,183 @@
             </div>
         </main>
 
-        <!-- RIGHT RESIZER -->
+            <div class="biblio-fondo" id="biblio-fondo" hidden>
+                <div class="biblio" role="dialog" aria-modal="true" aria-label="Biblioteca">
+                    <div class="biblio-cab">
+                        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
+                        <span class="biblio-titulo">Biblioteca</span>
+                        <input type="search" id="biblio-q" class="biblio-buscar"
+                               placeholder="Buscar por texto o etiqueta…" autocomplete="off">
+                        <button class="biblio-nuevo" id="biblio-nuevo">+ Guardar algo</button>
+                        <button class="biblio-cerrar" id="biblio-cerrar" aria-label="Cerrar">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <div class="bib-tabs" id="biblio-tipos" role="group" aria-label="Filtrar por tipo"></div>
+                    <div class="biblio-etiquetas" id="biblio-etiquetas"></div>
+                    <!-- Formulario integrado. Antes esto eran prompt() del navegador:
+                         tres cajas grises seguidas, sin decir para que servia ninguna. -->
+                    <form class="biblio-form" id="biblio-form" hidden>
+                        <div class="biblio-form-fila">
+                            <label>
+                                <span>Título</span>
+                                <input type="text" id="bf-titulo" required
+                                       placeholder="Ruta del Qwen3.6" autocomplete="off">
+                            </label>
+                            <label class="bf-tipo">
+                                <span>Tipo</span>
+                                <select id="bf-tipo">
+                                    <option value="link">link</option>
+                                    <option value="ruta">ruta</option>
+                                    <option value="codigo">código</option>
+                                    <option value="nota">nota</option>
+                                    <option value="api">api</option>
+                                    <option value="guia">guía</option>
+                                </select>
+                            </label>
+                        </div>
+                        <label>
+                            <span>Contenido <em>la URL, la ruta o el fragmento</em></span>
+                            <textarea id="bf-contenido" rows="3" required
+                                      placeholder="C:/DISCOPLUTON/models/Qwen3.6.gguf"></textarea>
+                        </label>
+                        <div class="biblio-form-fila">
+                            <label>
+                                <span>Etiquetas <em>separadas por comas</em></span>
+                                <input type="text" id="bf-etiquetas" placeholder="modelo, llamacpp"
+                                       autocomplete="off">
+                            </label>
+                            <label>
+                                <span>Nota <em>opcional</em></span>
+                                <input type="text" id="bf-notas" placeholder="para qué lo quieres"
+                                       autocomplete="off">
+                            </label>
+                        </div>
+                        <div class="biblio-form-pie">
+                            <span class="biblio-form-error" id="bf-error"></span>
+                            <button type="button" class="bf-cancelar" id="bf-cancelar">Cancelar</button>
+                            <button type="submit" class="bf-guardar" id="bf-guardar">Guardar</button>
+                        </div>
+                    </form>
+
+                    <!-- Lista a la izquierda, la cosa entera a la derecha. Es como
+                         estaba la Celestia anterior de Alfa y es lo que pidio
+                         recuperar: la lista dice que hay, la previa dice que es. -->
+                    <div class="bib-split" id="bib-split">
+                        <div class="biblio-lista" id="biblio-lista"></div>
+                        <!-- EL SEPARADOR. Alfa: «ahi deberia haber un separador que
+                             yo pueda expandir para dejarle el espacio minimo al
+                             explorador y darle mas espacio al contenido... eso hara
+                             que la aplicacion iguale un poco a la versatilidad de
+                             Visual Studio Code». -->
+                        <div class="bib-sep" id="bib-sep" role="separator"
+                             aria-orientation="vertical" tabindex="0"
+                             title="Arrastra para repartir el espacio"></div>
+                        <aside class="bib-previa" id="biblio-previa">
+                            <!-- Las pestañas: «si yo selecciono otro archivo deberia
+                                 abrir una segunda pestaña que me permita cambiar de
+                                 un archivo a otro y cerrarlos con una x». -->
+                            <div class="bib-pestanas" id="bib-pestanas" hidden></div>
+                            <div class="bib-previa-vacia">Elige algo de la lista para verlo aquí entero.</div>
+                        </aside>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TABLERO DE TAREAS: lo que Alfa tiene pendiente. Estilo Google Keep -->
+            <div class="tab-fondo" id="tab-fondo" hidden>
+                <!-- LA FICHA DE LA TAREA, al lado y no encima. Alfa, 11 de
+                     septiembre: «al clicar acceder a la nota y que se abra un
+                     visualizador». Va al lado porque la regla que ya nos pusimos
+                     es que nada importante tape lo demas, y lo que mas se hace
+                     con una ficha es compararla con la tarjeta de al lado.
+                     Ver ui/js/ficha_tarea.js. -->
+                <aside class="tarea-ficha" id="tarea-ficha" hidden></aside>
+                <div class="tablero" role="dialog" aria-modal="true" aria-label="Tablero de tareas">
+                    <div class="biblio-cab">
+                        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
+                        <span class="biblio-titulo">Tablero</span>
+                        <input type="search" id="tab-q" class="biblio-buscar"
+                               placeholder="Buscar tarea o etiqueta&#8230;" autocomplete="off">
+                        <button class="biblio-cerrar" id="tab-cerrar" aria-label="Cerrar">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Apuntar algo tiene que costar una linea, no abrir un formulario:
+                         esa es la gracia de Keep y la razon de que uno lo use. -->
+                    <form class="tab-nueva" id="tab-nueva">
+                        <input type="text" id="tn-texto" class="tn-texto" autocomplete="off"
+                               placeholder="Apunta algo&#8230;">
+                        <input type="text" id="tn-etiquetas" class="tn-etiq" autocomplete="off"
+                               placeholder="etiquetas">
+                        <select id="tn-prioridad" class="tn-prio" aria-label="Prioridad">
+                            <option value="normal">normal</option>
+                            <option value="alta">alta</option>
+                            <option value="baja">baja</option>
+                        </select>
+                        <button type="submit" class="biblio-nuevo">Anadir</button>
+                    </form>
+
+                    <div class="tab-filtros">
+                        <div class="tab-modos" role="group" aria-label="Filtrar">
+                            <button data-solo="pendientes" aria-pressed="true">Pendientes</button>
+                            <button data-solo="" aria-pressed="false">Todas</button>
+                            <button data-solo="hechas" aria-pressed="false">Hechas</button>
+                        </div>
+                        <div class="tab-etiquetas" id="tab-etiquetas"></div>
+                        <button class="tab-limpiar" id="tab-limpiar" title="Borrar las tareas ya hechas">Limpiar hechas</button>
+                    </div>
+
+                    <div class="tab-lista" id="tab-lista"></div>
+                </div>
+            </div>
+
+            <!-- LABORATORIO: lo que Violeta ha medido de sus propios modelos.
+                 Hace visible el trabajo de core/ficha.py, que hasta ahora vivia
+                 en data/fichas.json y en un script de terminal. -->
+            <div class="biblio-fondo" id="lab-fondo" hidden>
+                <div class="biblio" role="region" aria-label="Laboratorio de modelos">
+                    <div class="biblio-cab">
+                        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6M10 3v6L5 19a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-10V3"/><path d="M7.5 14h9"/></svg>
+                        <span class="biblio-titulo">Laboratorio</span>
+                        <button class="biblio-nuevo" id="lab-refrescar">Volver a leer</button>
+                        <button class="biblio-cerrar" id="lab-cerrar" aria-label="Volver al chat">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <div class="biblio-lista" id="lab-cuerpo"></div>
+                </div>
+            </div>
+
+            <!-- LA MEMORIA, EN EL CENTRO.
+                 Alfa, 11 de septiembre: «los subbotones de memoria tambien
+                 deberian abrir el panel completo en el espacio de trabajo; asi
+                 podemos organizar la informacion mas bonita, mas visible y de
+                 forma mas elegante, que alla abajo queda como muy acosado para el
+                 humano visualizar informacion cosita por cosita con el slide
+                 bar». -->
+            <div class="biblio-fondo" id="mem-fondo" hidden>
+                <div class="biblio" role="region" aria-label="Memoria de Violeta">
+                    <div class="biblio-cab">
+                        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M12 6v6l4 2"/></svg>
+                        <span class="biblio-titulo">Memoria · <b id="mem-titulo">Hechos</b></span>
+                        <button class="biblio-nuevo" id="mem-anadir">+ Enseñarle un dato</button>
+                        <button class="biblio-cerrar" id="mem-cerrar" aria-label="Volver al chat">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+                    <div class="mem-tabs" id="mem-tabs"></div>
+                    <div class="mem-cuerpo" id="mem-cuerpo"></div>
+                </div>
+            </div>
+
+            <!-- RIGHT SIDEBAR -->
+        </div>
+
         <div class="resizer resizer-right" id="resizer-right"></div>
+
+        <!-- RIGHT RESIZER -->
 
         <!-- LAS OTRAS VISTAS DEL CENTRO. Estaban aqui abajo como ventanas
              emergentes a pantalla completa (`position: fixed; inset: 0` con
@@ -356,178 +551,6 @@
 
 
         <!-- BIBLIOTECA: links, rutas, fragmentos y notas de Alfa -->
-        <div class="biblio-fondo" id="biblio-fondo" hidden>
-            <div class="biblio" role="dialog" aria-modal="true" aria-label="Biblioteca">
-                <div class="biblio-cab">
-                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h6v14H4z"/><path d="M11 5h4v14h-4z"/><path d="M16.5 5.7l3.3 13.6"/></svg>
-                    <span class="biblio-titulo">Biblioteca</span>
-                    <input type="search" id="biblio-q" class="biblio-buscar"
-                           placeholder="Buscar por texto o etiqueta…" autocomplete="off">
-                    <button class="biblio-nuevo" id="biblio-nuevo">+ Guardar algo</button>
-                    <button class="biblio-cerrar" id="biblio-cerrar" aria-label="Cerrar">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                    </button>
-                </div>
-                <div class="bib-tabs" id="biblio-tipos" role="group" aria-label="Filtrar por tipo"></div>
-                <div class="biblio-etiquetas" id="biblio-etiquetas"></div>
-                <!-- Formulario integrado. Antes esto eran prompt() del navegador:
-                     tres cajas grises seguidas, sin decir para que servia ninguna. -->
-                <form class="biblio-form" id="biblio-form" hidden>
-                    <div class="biblio-form-fila">
-                        <label>
-                            <span>Título</span>
-                            <input type="text" id="bf-titulo" required
-                                   placeholder="Ruta del Qwen3.6" autocomplete="off">
-                        </label>
-                        <label class="bf-tipo">
-                            <span>Tipo</span>
-                            <select id="bf-tipo">
-                                <option value="link">link</option>
-                                <option value="ruta">ruta</option>
-                                <option value="codigo">código</option>
-                                <option value="nota">nota</option>
-                                <option value="api">api</option>
-                                <option value="guia">guía</option>
-                            </select>
-                        </label>
-                    </div>
-                    <label>
-                        <span>Contenido <em>la URL, la ruta o el fragmento</em></span>
-                        <textarea id="bf-contenido" rows="3" required
-                                  placeholder="C:/DISCOPLUTON/models/Qwen3.6.gguf"></textarea>
-                    </label>
-                    <div class="biblio-form-fila">
-                        <label>
-                            <span>Etiquetas <em>separadas por comas</em></span>
-                            <input type="text" id="bf-etiquetas" placeholder="modelo, llamacpp"
-                                   autocomplete="off">
-                        </label>
-                        <label>
-                            <span>Nota <em>opcional</em></span>
-                            <input type="text" id="bf-notas" placeholder="para qué lo quieres"
-                                   autocomplete="off">
-                        </label>
-                    </div>
-                    <div class="biblio-form-pie">
-                        <span class="biblio-form-error" id="bf-error"></span>
-                        <button type="button" class="bf-cancelar" id="bf-cancelar">Cancelar</button>
-                        <button type="submit" class="bf-guardar" id="bf-guardar">Guardar</button>
-                    </div>
-                </form>
-
-                <!-- Lista a la izquierda, la cosa entera a la derecha. Es como
-                     estaba la Celestia anterior de Alfa y es lo que pidio
-                     recuperar: la lista dice que hay, la previa dice que es. -->
-                <div class="bib-split" id="bib-split">
-                    <div class="biblio-lista" id="biblio-lista"></div>
-                    <!-- EL SEPARADOR. Alfa: «ahi deberia haber un separador que
-                         yo pueda expandir para dejarle el espacio minimo al
-                         explorador y darle mas espacio al contenido... eso hara
-                         que la aplicacion iguale un poco a la versatilidad de
-                         Visual Studio Code». -->
-                    <div class="bib-sep" id="bib-sep" role="separator"
-                         aria-orientation="vertical" tabindex="0"
-                         title="Arrastra para repartir el espacio"></div>
-                    <aside class="bib-previa" id="biblio-previa">
-                        <!-- Las pestañas: «si yo selecciono otro archivo deberia
-                             abrir una segunda pestaña que me permita cambiar de
-                             un archivo a otro y cerrarlos con una x». -->
-                        <div class="bib-pestanas" id="bib-pestanas" hidden></div>
-                        <div class="bib-previa-vacia">Elige algo de la lista para verlo aquí entero.</div>
-                    </aside>
-                </div>
-            </div>
-        </div>
-
-        <!-- TABLERO DE TAREAS: lo que Alfa tiene pendiente. Estilo Google Keep -->
-        <div class="tab-fondo" id="tab-fondo" hidden>
-            <!-- LA FICHA DE LA TAREA, al lado y no encima. Alfa, 11 de
-                 septiembre: «al clicar acceder a la nota y que se abra un
-                 visualizador». Va al lado porque la regla que ya nos pusimos
-                 es que nada importante tape lo demas, y lo que mas se hace
-                 con una ficha es compararla con la tarjeta de al lado.
-                 Ver ui/js/ficha_tarea.js. -->
-            <aside class="tarea-ficha" id="tarea-ficha" hidden></aside>
-            <div class="tablero" role="dialog" aria-modal="true" aria-label="Tablero de tareas">
-                <div class="biblio-cab">
-                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>
-                    <span class="biblio-titulo">Tablero</span>
-                    <input type="search" id="tab-q" class="biblio-buscar"
-                           placeholder="Buscar tarea o etiqueta&#8230;" autocomplete="off">
-                    <button class="biblio-cerrar" id="tab-cerrar" aria-label="Cerrar">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                    </button>
-                </div>
-
-                <!-- Apuntar algo tiene que costar una linea, no abrir un formulario:
-                     esa es la gracia de Keep y la razon de que uno lo use. -->
-                <form class="tab-nueva" id="tab-nueva">
-                    <input type="text" id="tn-texto" class="tn-texto" autocomplete="off"
-                           placeholder="Apunta algo&#8230;">
-                    <input type="text" id="tn-etiquetas" class="tn-etiq" autocomplete="off"
-                           placeholder="etiquetas">
-                    <select id="tn-prioridad" class="tn-prio" aria-label="Prioridad">
-                        <option value="normal">normal</option>
-                        <option value="alta">alta</option>
-                        <option value="baja">baja</option>
-                    </select>
-                    <button type="submit" class="biblio-nuevo">Anadir</button>
-                </form>
-
-                <div class="tab-filtros">
-                    <div class="tab-modos" role="group" aria-label="Filtrar">
-                        <button data-solo="pendientes" aria-pressed="true">Pendientes</button>
-                        <button data-solo="" aria-pressed="false">Todas</button>
-                        <button data-solo="hechas" aria-pressed="false">Hechas</button>
-                    </div>
-                    <div class="tab-etiquetas" id="tab-etiquetas"></div>
-                    <button class="tab-limpiar" id="tab-limpiar" title="Borrar las tareas ya hechas">Limpiar hechas</button>
-                </div>
-
-                <div class="tab-lista" id="tab-lista"></div>
-            </div>
-        </div>
-
-        <!-- LABORATORIO: lo que Violeta ha medido de sus propios modelos.
-             Hace visible el trabajo de core/ficha.py, que hasta ahora vivia
-             en data/fichas.json y en un script de terminal. -->
-        <div class="biblio-fondo" id="lab-fondo" hidden>
-            <div class="biblio" role="region" aria-label="Laboratorio de modelos">
-                <div class="biblio-cab">
-                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6M10 3v6L5 19a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-10V3"/><path d="M7.5 14h9"/></svg>
-                    <span class="biblio-titulo">Laboratorio</span>
-                    <button class="biblio-nuevo" id="lab-refrescar">Volver a leer</button>
-                    <button class="biblio-cerrar" id="lab-cerrar" aria-label="Volver al chat">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                    </button>
-                </div>
-                <div class="biblio-lista" id="lab-cuerpo"></div>
-            </div>
-        </div>
-
-        <!-- LA MEMORIA, EN EL CENTRO.
-             Alfa, 11 de septiembre: «los subbotones de memoria tambien
-             deberian abrir el panel completo en el espacio de trabajo; asi
-             podemos organizar la informacion mas bonita, mas visible y de
-             forma mas elegante, que alla abajo queda como muy acosado para el
-             humano visualizar informacion cosita por cosita con el slide
-             bar». -->
-        <div class="biblio-fondo" id="mem-fondo" hidden>
-            <div class="biblio" role="region" aria-label="Memoria de Violeta">
-                <div class="biblio-cab">
-                    <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M12 6v6l4 2"/></svg>
-                    <span class="biblio-titulo">Memoria · <b id="mem-titulo">Hechos</b></span>
-                    <button class="biblio-nuevo" id="mem-anadir">+ Enseñarle un dato</button>
-                    <button class="biblio-cerrar" id="mem-cerrar" aria-label="Volver al chat">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-                    </button>
-                </div>
-                <div class="mem-tabs" id="mem-tabs"></div>
-                <div class="mem-cuerpo" id="mem-cuerpo"></div>
-            </div>
-        </div>
-
-        <!-- RIGHT SIDEBAR -->
         <aside class="sidebar-right" id="sidebar-right">
             <div class="avatar-section">
                 <div class="avatar-container">

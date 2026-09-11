@@ -127,7 +127,16 @@
                 const px = izq ? e.clientX - r.left : r.right - e.clientX;
                 banco.style.width = Math.max(150, Math.min(700, px)) + 'px';
             } else {
-                banco.style.height = Math.max(90, Math.min(window.innerHeight * 0.6,
+                // SIN EL TOPE DEL 60%. Alfa: «dale la libertad de expandirlo
+                // incluso hasta la linea superior por completo si es mi
+                // deseo». El 0.6 era un numero a ojo que decidia por el.
+                //
+                // Lo que SI se respeta es el suelo de 90px —por debajo no cabe
+                // ni una fila y el panel deja de servir— y dejar 40px arriba,
+                // que es lo que impide que el banco se coma su propia manija y
+                // ya no se pueda volver a bajar.
+                const techo = Math.max(120, window.innerHeight - 40);
+                banco.style.height = Math.max(90, Math.min(techo,
                                                            r.bottom - e.clientY)) + 'px';
             }
         });
