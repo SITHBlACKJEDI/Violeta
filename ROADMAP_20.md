@@ -31,7 +31,7 @@ final por ser nuevo.
 
 | # | Qué | Por qué va aquí |
 |---|-----|-----------------|
-| 1 | **Que lo adjuntado llegue al modelo** (B1) | Es lo único de la lista que hace que Violeta MIENTA. Y desbloquea tres cosas: la visión, arrastrar desde el explorador, y que «ver» deje de ser un interruptor sobre nada |
+| ~~1~~ | ~~**Que lo adjuntado llegue al modelo** (B1)~~ · **hecho el 10 de sept** | Es lo único de la lista que hace que Violeta MIENTA. Y desbloquea tres cosas: la visión, arrastrar desde el explorador, y que «ver» deje de ser un interruptor sobre nada |
 | 2 | **`/parar`, y el botón** (B2) | Sin él, una tanda mal encaminada se mira hasta el final. Doce pasos son varios minutos |
 | 3 | **Tokens de verdad, del motor** (3.46b) | Ollama y llama.cpp devuelven `prompt_eval_count` y `eval_count`. Sustituye la estimación de caracteres partido por cuatro y es la base de los otros indicadores. Sin dependencias nuevas |
 | 4 | **La barra de indicadores** (3.46) | Velocidad en vivo, fase con su reloj, carpeta de trabajo, RAM y VRAM. Se apoya en la 3 |
@@ -112,7 +112,29 @@ se pueda prometer en la caja del producto.
 Esto va antes de todo lo demás. Un botón que no está se busca en otro sitio;
 un botón que está y no hace nada se usa, se cree, y se descubre tarde.
 
-### B1. Lo adjuntado nunca llega al modelo ⬜ · **el peor de la lista**
+### B1. Lo adjuntado ya llega al modelo ✅ · **10 de septiembre**
+Comprobado de punta a punta con una palabra que el modelo no podía saber si no
+leía el archivo:
+
+    sin adjunto:  «No sé el código interno del equipo.»
+    con adjunto:  «WUTTERFLAIE-7734»
+
+Y lo que no cabe **se dice**, que era la otra mitad del problema. Un `.log` de
+3.000 líneas en una ventana de 16K: el modelo contestó solo, sin que nadie se
+lo pidiera, «veo las primeras 390 líneas de 3.000, el resto no cabe en mi
+ventana de contexto actual».
+
+El presupuesto sale de la ventana medida y se reparte entre los archivos. Las
+imágenes van en base64 cuando el modelo ve, y **se dicen** cuando no. Los
+binarios se mencionan y no se mandan.
+
+Un fallo encontrado por el camino, y era el mismo de siempre disfrazado: un
+archivo de **una sola línea** de 40.000 caracteres se recortaba a 3.800 y
+salía «entero, 1 de 1 líneas», porque la línea que quedaba y la que había eran
+la misma. Un JSON o un JS minificado son exactamente eso. Recorte silencioso
+reportado como completo, dentro del módulo que venía a arreglar justo eso.
+
+### B1-viejo. Lo adjuntado nunca llegaba al modelo
 El botón adjunta, se puede arrastrar, se pinta la lista de archivos con su
 tamaño y se pueden quitar. Y ahí muere: `window.violetaAdjuntos` se escribe en
 `ui/js/barra.js:195` y **no lo lee nadie en toda la aplicación**. Comprobado

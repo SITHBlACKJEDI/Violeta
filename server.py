@@ -190,6 +190,12 @@ if os.environ.get("VIOLETA_CALENTAR_MOTOR") == "1":
 
 class ChatRequest(BaseModel):
     message: str
+    # Lo que Alfa arrastra o elige con el boton de la carpeta. Cada uno es
+    # {nombre, tipo, tamano, texto} o, si es imagen, {..., datos} en base64.
+    # El recorte a lo que quepa en la ventana lo hace core/adjuntos.py, no la
+    # interfaz: el presupuesto depende del modelo, y el modelo lo sabe el
+    # servidor.
+    adjuntos: Optional[list] = None
     backend: Optional[str] = None
     model: Optional[str] = None
     agent_backend: Optional[str] = None
@@ -432,7 +438,8 @@ async def chat(req: ChatRequest):
                             history=req.history,
                             approved_step=req.approved_step,
                             agent_backend=req.agent_backend,
-                            agent_model=req.agent_model)
+                            agent_model=req.agent_model,
+                            adjuntos=req.adjuntos)
 
         if result["success"]:
             if backend_name != active_name:
@@ -1726,6 +1733,7 @@ async def chat_stream(req: ChatRequest):
                 auto_confirm=req.auto_confirm, history=req.history,
                 approved_step=req.approved_step,
                 agent_backend=req.agent_backend, agent_model=req.agent_model,
+                adjuntos=req.adjuntos,
             ):
                 cola.put(ev)
         except Exception as e:

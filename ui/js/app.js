@@ -439,6 +439,11 @@ async function sendMessage() {
         // Se pide por streaming: el texto se escribe delante de Alfa en vez de
         // aparecer entero cuando el modelo termina, que con 60-140s de espera
         // era insoportable.
+        // Los archivos puestos en la barra, leídos justo antes de mandar.
+        // El recorte a lo que quepa lo hace el servidor: es el único que sabe
+        // qué modelo hay y cuánta ventana tiene.
+        const adjuntos = window.leerAdjuntos ? await window.leerAdjuntos() : null;
+
         let data = await chatStream({
             message,
             backend: backendSelect.value,
@@ -446,8 +451,14 @@ async function sendMessage() {
             agent_backend: agentBackendSelect.value,
             agent_model: agentModelSelect.value,
             session_id: currentSession.id,
+            adjuntos,
         });
         removeTypingIndicator();
+        // Se vacían al llegar la respuesta, no al mandar: si falla, siguen
+        // puestos y no hay que volver a elegirlos.
+        if (adjuntos && data && !data.error && window.limpiarAdjuntos) {
+            window.limpiarAdjuntos();
+        }
         if (!data || data.error) {
             addMessage('assistant', `Error: ${data?.error || 'No se pudo obtener respuesta'}`);
             avatarSet('error', 3000);
@@ -2456,6 +2467,14 @@ async function chatStream(cuerpo) {
                     primerTexto = false;
                 }
                 colaChat += ev.fragmento;
+            } else if (ev.tipo === 'adjuntos') {
+                // LO QUE SE RECORTO SE DICE ANTES DE LA RESPUESTA, no despues.
+                // Si de un log de 4.000 lineas el modelo solo vio 199, Alfa
+                // tiene que saberlo antes de creerse lo que lea, no al
+                // terminar de leerlo.
+                (ev.avisos || []).forEach(function (a) {
+                    if (window.Avisos) Avisos.poner(a, 'violeta', 'Adjuntos', 'adj');
+                });
             } else if (ev.tipo === 'fin') {
                 final = ev;
             } else if (ev.tipo === 'error') {

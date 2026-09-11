@@ -270,6 +270,59 @@
         pintar();
     }
 
+    // ------------------------------------------------------------------
+    // LEER LOS ARCHIVOS, que es lo que faltaba desde siempre.
+    //
+    // Hasta el 10 de septiembre de 2026 `puestos` se llenaba aquí y no lo leía
+    // NADIE en todo el proyecto: `window.violetaAdjuntos` se escribía y no se
+    // consumía. El botón adjuntaba, arrastraba, pintaba la lista con los
+    // tamaños y dejaba quitar archivos, y el modelo no veía ni uno.
+    //
+    // Qué se manda y por qué:
+    //   texto   → tal cual. El recorte a lo que quepa lo hace el servidor,
+    //             que es el único que sabe qué modelo hay puesto y cuánta
+    //             ventana tiene. Recortar aquí sería adivinar.
+    //   imagen  → base64. Ollama las quiere así, en su propio campo.
+    //   lo demás→ ni se lee: va el nombre y el tamaño, y el servidor decide.
+    //
+    // Y se manda el archivo ENTERO aunque pese 5 MB: son cinco megas por
+    // localhost, o sea nada, y a cambio el servidor puede decir «de 4.000
+    // líneas caben 199» en vez de recibir 199 y creerse que eran todas.
+    const BINARIAS = /\.(exe|dll|bin|so|dylib|obj|class|zip|rar|7z|tar|gz|xz|jar|mp3|wav|flac|ogg|mp4|avi|mov|mkv|webm|ico|ttf|otf|woff2?|psd|ai)$/i;
+    const IMAGENES = /\.(png|jpe?g|webp|gif|bmp)$/i;
+
+    function leerUno(f) {
+        return new Promise(function (listo) {
+            const base = { nombre: f.name, tipo: f.type || '', tamano: f.size };
+            const esImagen = IMAGENES.test(f.name) || (f.type || '').startsWith('image/');
+            if (BINARIAS.test(f.name) && !esImagen) { listo(base); return; }
+
+            const fr = new FileReader();
+            // Un error de lectura no puede tragarse el mensaje entero: se
+            // manda el adjunto sin contenido y el servidor dirá que no se pudo
+            // leer, que es mejor que perder lo que Alfa escribió.
+            fr.onerror = function () { listo(base); };
+            fr.onload = function () {
+                if (esImagen) listo(Object.assign(base, { datos: String(fr.result || '') }));
+                else listo(Object.assign(base, { texto: String(fr.result || '') }));
+            };
+            if (esImagen) fr.readAsDataURL(f);
+            else fr.readAsText(f);
+        });
+    }
+
+    window.leerAdjuntos = async function () {
+        if (!puestos.length) return null;
+        return await Promise.all(puestos.map(leerUno));
+    };
+
+    // Se vacían DESPUÉS de mandarlos, no antes: si la petición falla, los
+    // archivos siguen puestos y no hay que volver a elegirlos.
+    window.limpiarAdjuntos = function () {
+        puestos.length = 0;
+        pintar();
+    };
+
     boton.addEventListener('click', function () { entrada.click(); });
     entrada.addEventListener('change', function () {
         anadir(entrada.files);

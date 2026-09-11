@@ -272,10 +272,46 @@ class VioletaAgent:
     # "[", porque "[1, 2, 3]" es texto legítimo y no se puede comer.
     MARCAS_INVISIBLES = ("[MEMORY:", "[AGENTE]")
 
+    def _con_adjuntos(self, user_message: str, adjuntos: list):
+        """Mete lo adjuntado DENTRO del mensaje, recortado a lo que quepa.
+
+        Hasta el 10 de septiembre de 2026 esto no existia y el boton de
+        adjuntar era decoracion: la interfaz recogia los archivos en
+        `window.violetaAdjuntos` y no los leia nadie. Adjuntabas un CSV,
+        preguntabas por el, y Violeta contestaba con toda la confianza del
+        mundo sobre algo que nunca vio.
+
+        Devuelve (mensaje, imagenes, avisos). El mensaje es lo que ve el
+        modelo; las imagenes van aparte porque Ollama las quiere en su propio
+        campo; los avisos son para Alfa, y dicen que se recorto y por que.
+        """
+        if not adjuntos:
+            return user_message, [], []
+        try:
+            from .adjuntos import preparar, con_adjuntos
+            # La ventana del modelo DE CHAT, medida en esta maquina. No un
+            # numero redondo: un tope fijo seria generoso con un modelo
+            # pequeno y tacano con uno de 32K.
+            ventana = 0
+            ve = False
+            try:
+                from .cerebro import estado as _estado
+                ficha = (_estado() or {}).get("chat") or {}
+                ventana = int(ficha.get("contexto") or 0)
+                ve = "vision" in (ficha.get("capacidades") or [])
+            except Exception:
+                pass
+            p = preparar(adjuntos, ventana=ventana, ve_imagenes=ve)
+            return con_adjuntos(user_message, p), p.get("imagenes") or [], p.get("avisos") or []
+        except Exception as e:
+            # Un adjunto raro no puede tumbar el mensaje. Pero tampoco puede
+            # desaparecer callado: el aviso llega a Alfa.
+            return user_message, [], [f"No se pudieron preparar los adjuntos: {e}"]
+
     def chat_stream(self, user_message: str, temperature: float = 0.7,
                     auto_confirm: bool = False, history: list = None,
                     approved_step: dict = None, agent_backend: str = None,
-                    agent_model: str = None):
+                    agent_model: str = None, adjuntos: list = None):
         """Igual que chat(), pero soltando el texto según el modelo lo genera.
 
         Va emitiendo {"tipo": "texto", "fragmento": ...} y termina con
@@ -285,16 +321,29 @@ class VioletaAgent:
         if not self.current_session:
             self.start_session()
 
+        # Lo adjuntado entra AQUI, antes de nada: lo que se guarda en la sesion
+        # y lo que ve el modelo tienen que ser lo mismo, o el historial de la
+        # proxima vuelta contara una conversacion que no ocurrio.
+        user_message, _imgs, _avisos_adj = self._con_adjuntos(user_message, adjuntos)
+
         backend = getattr(self.router, "active_backend", None)
         if not hasattr(backend, "generate_stream"):
             # Backend que no sabe transmitir: una sola entrega. Mejor eso que
             # media respuesta.
             r = self.chat(user_message, temperature, auto_confirm, history,
                           approved_step, agent_backend, agent_model)
+            if _avisos_adj:
+                r["avisos_adjuntos"] = _avisos_adj
             if r.get("content"):
                 yield {"tipo": "texto", "fragmento": r["content"]}
             yield {"tipo": "fin", **r}
             return
+
+        # Los avisos de los adjuntos van por delante del texto: si algo se
+        # recorto, Alfa tiene que saberlo ANTES de leer la respuesta, no
+        # despues de creersela.
+        if _avisos_adj:
+            yield {"tipo": "adjuntos", "avisos": _avisos_adj}
 
         system = self._build_context()
 
@@ -372,9 +421,16 @@ class VioletaAgent:
     def chat(self, user_message: str, temperature: float = 0.7,
              auto_confirm: bool = False, history: list = None,
              approved_step: dict = None, agent_backend: str = None,
-             agent_model: str = None, texto_ya_generado: str = None) -> dict:
+             agent_model: str = None, texto_ya_generado: str = None,
+             adjuntos: list = None) -> dict:
         if not self.current_session:
             self.start_session()
+
+        # `texto_ya_generado` viene de chat_stream, que YA metio los adjuntos
+        # en el mensaje. Volver a meterlos aqui los duplicaria.
+        avisos_adj = []
+        if texto_ya_generado is None:
+            user_message, _imgs, avisos_adj = self._con_adjuntos(user_message, adjuntos)
 
         self.sessions.add_message(
             self.current_session["id"], "user", user_message
@@ -523,6 +579,13 @@ class VioletaAgent:
             result["agent_history"] = agent_history
             result["agent_final_answer"] = agent_final_answer
             result["agent_model_used"] = agent_model_used
+            # Lo que se recorto de los adjuntos SALE con la respuesta. Se
+            # calculaba y se quedaba dentro: probandolo de punta a punta salio
+            # `avisos_adjuntos: None` en el camino sin streaming, o sea que el
+            # recorte se hacia y no se contaba, que es la mitad del fallo que
+            # este trabajo venia a arreglar.
+            if avisos_adj:
+                result["avisos_adjuntos"] = avisos_adj
 
             # UN TURNO VACÍO NO SE GUARDA. Es la raíz de un bucle que se
             # alimenta solo: el historial se le inyecta al modelo como
