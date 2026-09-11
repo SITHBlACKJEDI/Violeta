@@ -227,7 +227,10 @@
     cx.fillRect(0, 0, W, H);
     // Rejilla en perspectiva, muy tenue: da suelo sin robar protagonismo.
     cx.save();
-    const TENUE = 0.10;   // «da suelo sin robar protagonismo»
+    // Alfa: «debes resaltar un poco mas las lineas, estan muy suaves, sin ir a
+    // opacar el brillo del avatar». De 0,10 a 0,17: se leen, y siguen a menos
+    // de una quinta parte del brillo del icosaedro, que es lo que manda.
+    const TENUE = 0.17;
     trazo(act.color, 1, 6, TENUE);
     const hy = H * 0.80;
     // La fase avanza y las líneas bajan: hacia el espectador se lee como
@@ -245,12 +248,71 @@
       // más visibles de lo que pide el diseño, y de paso se llevaba por
       // delante las verticales de abajo, que usan el mismo alfa.
       cx.globalAlpha = TENUE * Math.min(1, f * 3.2);
+      // Las de delante, mas gruesas: son las que se ven pasar, y el grosor
+      // creciente es lo que convierte ocho lineas en una carretera.
+      cx.lineWidth = 0.8 + f * 1.1;
       cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke();
     }
-    cx.globalAlpha = TENUE;
+    cx.lineWidth = 1;
+    cx.globalAlpha = TENUE * 0.8;
     for (let i = -5; i <= 5; i++) {
       cx.beginPath(); cx.moveTo(CX + i * 18, hy); cx.lineTo(CX + i * 170, H); cx.stroke();
     }
+    cx.restore();
+    cifraDelSuelo();
+  }
+
+  // EL VELOCIMETRO DE LA REJILLA.
+  //
+  // Alfa: «no se si la velocidad es simplemente efecto visual o si esta
+  // marcando alguna velocidad realmente... deberiamos ponerle unos numeritos
+  // pequeños como un pequeño velocimetro a la grilla».
+  //
+  // Y tenia razon en dudarlo aunque el numero fuera real: **un velocimetro sin
+  // escala es una animacion**. Ver la rejilla correr no dice si va rapido o
+  // lento porque no hay contra que compararlo. La aguja de un coche tampoco
+  // sirve sin los numeros pintados debajo.
+  //
+  // Va en el borde de abajo, pequeña, y SOLO si hay dato: cuando no se sabe el
+  // ritmo la rejilla va a su paso tranquilo y aqui no hay numero, que es lo
+  // honesto — moverse sin cifra dice «trabajando», moverse CON cifra dice «a
+  // esto».
+  function cifraDelSuelo() {
+    const c = window.VioletaCuentas && VioletaCuentas.leer('chat');
+    if (!c || !c.tokS) return;
+    cx.save();
+    // EL TAMAÑO VA EN ESPACIO LOGICO, que es donde esta escrito todo el
+    // dibujo: 420x560. El canvas real mide lo que quepa en el panel —247px
+    // medido— asi que todo se escala por 247/420 = 0,59. La primera version
+    // la puse a 11px «de texto pequeño» y salia a SEIS pixeles y medio
+    // reales: invisible. Medido, tres pixeles encendidos en toda la franja.
+    // 19 logicos son ~11 reales, que es el tamaño que queria.
+    cx.font = '600 19px ui-monospace, monospace';
+    cx.textAlign = 'right';
+    cx.textBaseline = 'alphabetic';
+    const txt = String(c.tokS).replace('.', ',') + ' tok/s';
+    const k = Math.max(0, Math.min(1, c.tokS / TOK_S_LLENO));
+    const x = W - 18, y = H - 26;
+    const an = cx.measureText(txt).width;
+
+    // Un fondo oscuro detras: sobre la rejilla en movimiento, un numero suelto
+    // parpadea cada vez que le pasa una linea por debajo.
+    cx.globalAlpha = 0.55;
+    cx.fillStyle = '#05060d';
+    cx.fillRect(x - an - 7, y - 20, an + 14, 27);
+
+    cx.globalAlpha = 0.92;
+    cx.fillStyle = act.color;
+    cx.fillText(txt, x, y);
+
+    // LA ESCALA, que es lo que convierte el numero en un velocimetro. Alfa:
+    // «no se si la velocidad es simplemente efecto visual o si esta marcando
+    // alguna velocidad realmente». La barrita dice cuanto de su techo va, o
+    // sea: contra que se compara lo que ves moverse.
+    cx.globalAlpha = 0.22;
+    cx.fillRect(x - an, y + 5, an, 3);
+    cx.globalAlpha = 0.85;
+    cx.fillRect(x - an, y + 5, an * k, 3);
     cx.restore();
   }
 

@@ -86,11 +86,17 @@
     // Cada una devuelve HTML o cadena vacia. La cadena vacia es la que hace
     // que un tablero sin datos no enseñe ceros.
 
-    function anillo(valor, texto, unidad, pct, color) {
+    function anillo(valor, texto, unidad, pct, color, explica) {
         if (valor == null) return '';
         const R = 26, C = 2 * Math.PI * R;
         const off = C * (1 - Math.max(0, Math.min(1, pct)));
-        return '<div class="tb-anillo">'
+        // La lectura al pasar por encima. Alfa: «cuando paso el mouse por
+        // encima deberia darme una lectura pequeña en un texto, un cuadrito
+        // que aparece cuando paso el puntero por encima de cada uno de los
+        // indicadores». Un anillo dice «23%» y no dice de que; el cuadrito es
+        // donde cabe el resto sin llenar el panel de letra pequeña.
+        const tit = explica ? ' title="' + explica.replace(/"/g, '&quot;') + '"' : '';
+        return '<div class="tb-anillo"' + tit + '>'
             + '<svg viewBox="0 0 64 64" aria-hidden="true">'
             + `<circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--border)" stroke-width="5.5"/>`
             + `<circle cx="32" cy="32" r="${R}" fill="none" stroke="${color}" stroke-width="5.5"`
@@ -211,15 +217,32 @@
             const a = [];
             if (dato.prompt != null && dato.ventana) {
                 a.push(anillo('Contexto', Math.round(100 * dato.prompt / dato.ventana), '%',
-                              dato.prompt / dato.ventana, 'var(--accent-secondary)'));
+                              dato.prompt / dato.ventana, 'var(--accent-secondary)',
+                              num(dato.prompt) + ' de ' + num(dato.ventana) + ' tokens '
+                              + 'ocupados en su ventana.\n'
+                              + 'Incluye el prompt de sistema entero, no solo lo '
+                              + 'que ves escrito.\n'
+                              + 'Cuando se llena, empieza a olvidar el principio '
+                              + 'de la conversacion.'));
             }
             if (dato.ramLibre != null) {
                 a.push(anillo('Libre', String(dato.ramLibre).replace('.', ','), 'GB',
-                              dato.ramTotal ? dato.ramLibre / dato.ramTotal : 0, '#34D399'));
+                              dato.ramTotal ? dato.ramLibre / dato.ramTotal : 0, '#34D399',
+                              String(dato.ramLibre).replace('.', ',') + ' GB libres de '
+                              + String(dato.ramTotal).replace('.', ',') + '.\n'
+                              + 'Es la memoria del sistema, no la de la tarjeta.\n'
+                              + 'Por debajo de 6 GB no cabe un modelo grande.'));
             }
             if (dato.tokS != null) {
                 a.push(anillo('Ritmo', String(dato.tokS).replace('.', ','), 'TOK/S',
-                              dato.tokS / TOK_S_LLENO, '#F5A524'));
+                              dato.tokS / TOK_S_LLENO, '#F5A524',
+                              String(dato.tokS).replace('.', ',') + ' tokens por segundo '
+                              + 'en la ultima respuesta.\n'
+                              + 'El anillo se llena sobre ' + TOK_S_LLENO
+                              + ', que es el techo de esta maquina.\n'
+                              + 'Es el mismo numero que mueve la rejilla del suelo.\n'
+                              + 'Si cae a menos de la mitad, suele ser que el modelo '
+                              + 'se desbordo a la CPU.'));
             }
             return a.length ? '<div class="tb-anillos">' + a.join('') + '</div>' : '';
         },

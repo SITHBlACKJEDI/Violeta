@@ -132,13 +132,23 @@
 
         // El banco fuera va pegado al borde de la ventana, por delante o por
         // detrás de todo lo demás.
-        if (d.banco === 'fuera-izq') meter('bancoizq', 'auto');
+        if (d.banco === 'fuera-izq') { meter('bancoizq', 'auto'); meter('rzbanco', 'auto'); }
 
         visibles.forEach((id, i) => {
             const col = COLUMNAS.find((c) => c.id === id);
             // El banco «pegado al chat» va justo al lado del chat, del lado
-            // que se haya pedido.
-            if (id === 'chat' && d.banco === 'izquierda') meter('bancoizq', 'auto');
+            // que se haya pedido, con SU SEPARADOR entre los dos.
+            //
+            // El separador se me olvido al escribir esto y Alfa lo noto donde
+            // mas se usa: «ese panel no se puede ampliar hacia arriba, en el
+            // separador del promptiador y banco de trabajo deberia poder pasar
+            // el puntero». Medido: el elemento existia, con su `grid-area:
+            // rzbanco`, pero esa area no estaba en la rejilla que calculo aqui
+            // — asi que el navegador lo dejaba fuera, con CERO pixeles de
+            // ancho. Invisible e inagarrable, pero ahi.
+            if (id === 'chat' && d.banco === 'izquierda') {
+                meter('bancoizq', 'auto'); meter('rzbanco', 'auto');
+            }
             // El separador de una columna viaja CON ella, no en un sitio fijo:
             // si el lateral se va a la derecha, su separador se va con él, o
             // se arrastraría desde el lado contrario al que se mueve.
@@ -147,19 +157,23 @@
             if (sep && alFinal) { meter(sep, 'auto'); }
             meter(col.area, id === 'chat' ? '1fr' : 'auto');
             if (sep && !alFinal) { meter(sep, 'auto'); }
-            if (id === 'chat' && d.banco === 'derecha') meter('bancoder', 'auto');
+            if (id === 'chat' && d.banco === 'derecha') {
+                meter('rzbanco', 'auto'); meter('bancoder', 'auto');
+            }
         });
 
-        if (d.banco === 'fuera-der') meter('bancoder', 'auto');
+        if (d.banco === 'fuera-der') { meter('rzbanco', 'auto'); meter('bancoder', 'auto'); }
 
         const fila = cel.join(' ');
         app.style.gridTemplateColumns = anc.join(' ');
         if (d.banco === 'abajo') {
-            // El banco se lleva una fila entera bajo el chat; las columnas de
-            // los lados siguen llegando hasta abajo.
+            // El banco se lleva una fila entera bajo el chat, con el separador
+            // en su propia fila entre los dos: es el que Alfa usa para
+            // agrandarlo, y es la posicion que mas usa.
+            const sep = cel.map((c) => (c === 'centro' ? 'rzbanco' : c)).join(' ');
             const abajo = cel.map((c) => (c === 'centro' ? 'bancoabajo' : c)).join(' ');
-            app.style.gridTemplateRows = '1fr auto';
-            app.style.gridTemplateAreas = `"${fila}" "${abajo}"`;
+            app.style.gridTemplateRows = '1fr auto auto';
+            app.style.gridTemplateAreas = `"${fila}" "${sep}" "${abajo}"`;
         } else {
             app.style.gridTemplateRows = '1fr';
             app.style.gridTemplateAreas = `"${fila}"`;

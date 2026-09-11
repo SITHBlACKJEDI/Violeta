@@ -3209,16 +3209,55 @@ body::after {
 .banco-pestana:hover { color: var(--accent-secondary); border-color: var(--accent-secondary); }
 .app[data-banco="replegado"] .banco-pestana { display: flex; }
 
-/* El separador del banco, igual que los otros dos. */
+/* EL SEPARADOR DEL BANCO.
+   Alfa, 11 de septiembre: «la ubicacion que mas me gusta para el banco es la
+   parte inferior debajo del promptiador, sin embargo ese panel no se puede
+   ampliar hacia arriba; en el separador deberia poder pasar el puntero del
+   mouse y esa zona deberia poder ampliarla».
+
+   Dos cosas lo impedian. La primera, que su celda `rzbanco` no estaba en la
+   rejilla que calcula ui/js/paneles.js —medido: CERO pixeles de ancho—. La
+   segunda, esta: 4px es una linea, no una zona de agarre. Un separador se
+   busca con el raton en movimiento, y cuatro pixeles se pasan de largo.
+
+   Se queda fino a la vista y se agranda por dentro con `::after`, que es lo
+   que hace todo editor decente: 4px de linea, 11px de zona sensible. */
 .resizer-banco {
     grid-area: rzbanco;
     width: 4px;
     cursor: col-resize;
     background: transparent;
     transition: background 0.15s ease;
+    position: relative;
+    z-index: 20;
+}
+.resizer-banco::after {
+    content: '';
+    position: absolute;
+    inset: 0 -4px;          /* la zona invisible, a los dos lados */
 }
 .resizer-banco:hover, .resizer-banco.arrastrando { background: var(--accent-secondary); }
-.app[data-banco="abajo"] .resizer-banco { width: auto; height: 4px; cursor: row-resize; }
+
+.app[data-banco="abajo"] .resizer-banco {
+    width: auto; height: 4px; cursor: row-resize;
+}
+.app[data-banco="abajo"] .resizer-banco::after { inset: -4px 0 }
+
+/* Y una manija que se ve, porque un separador invisible hay que adivinarlo.
+   Aparece al acercarse: ni estorba ni hay que buscarlo a ciegas. */
+.resizer-banco::before {
+    content: '';
+    position: absolute;
+    left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 2px; height: 26px;
+    border-radius: 2px;
+    background: var(--border);
+    opacity: 0; transition: opacity .15s ease;
+}
+.app[data-banco="abajo"] .resizer-banco::before { width: 34px; height: 2px }
+.resizer-banco:hover::before, .resizer-banco.arrastrando::before {
+    opacity: 1; background: var(--accent-secondary);
+}
 .app[data-banco="derecha"] {
     grid-template-columns: auto auto 1fr auto auto auto auto;
     grid-template-areas: "izq rzi centro rzbanco bancoder rzd der";
