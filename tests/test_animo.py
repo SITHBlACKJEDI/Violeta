@@ -153,10 +153,47 @@ class ElContratoEstaEnElPrompt(unittest.TestCase):
         # Si cree que Alfa lo ve, escribirá otra cosa.
         self.assertIn("INVISIBLE", self.bloque.upper())
 
-    def test_el_prompt_le_dice_que_NO_lo_ponga_siempre(self):
-        # Un ánimo en cada mensaje no dice nada. Esta frase es la que hace que
-        # el indicador signifique algo.
-        self.assertIn("COSTUMBRE", self.bloque.upper())
+    def test_el_prompt_le_deja_NO_emitir(self):
+        # Un ánimo en cada mensaje no dice nada: si el LED se enciende siempre,
+        # da igual lo que ponga. La salida es lo que separa un indicador de una
+        # decoración, y por eso está fijada aquí.
+        #
+        # NO se busca una frase concreta. La primera versión buscaba la palabra
+        # «COSTUMBRE» y se cayó el día que reescribí el bloque —con razón, pero
+        # por el motivo equivocado: el contrato no había cambiado, sólo la
+        # redacción—. Lo que importa es que exista una salida.
+        b = self.bloque.lower()
+        self.assertTrue(
+            any(p in b for p in ("omítela", "omitela", "no emitas",
+                                 "no la pongas", "sin ánimo", "sin animo")),
+            "el prompt no le deja NO emitir ánimo: entonces el LED se "
+            "encenderá siempre y dejará de significar nada")
+
+    def test_el_prompt_le_dice_DONDE_va(self):
+        # Medido el 11 de septiembre contra omnicoder-9b: con el bloque que
+        # decía «si algo te mueve, dilo aparte» y no decía dónde, emitió ánimo
+        # en 0 de 3 respuestas —y eso que en el texto escribía «¡qué alegría
+        # escuchar eso!» y «me hace mucha ilusión»—. Lo sentía y lo decía en
+        # palabras; lo que no sabía era dónde poner la línea.
+        b = self.bloque.lower()
+        i = b.find("tu ánimo") if "tu ánimo" in b else b.find("tu animo")
+        self.assertGreater(i, -1, "no encuentro el bloque de ánimo")
+        trozo = b[i:]
+        self.assertTrue(
+            any(p in trozo for p in ("termina con", "última", "ultima",
+                                     "al final", "línea", "linea")),
+            "el bloque de ánimo no dice dónde va la línea")
+
+    def test_el_prompt_trae_un_ejemplo_resuelto(self):
+        # El bloque de memoria, que SÍ funciona, trae ejemplos resueltos
+        # («recuerda que me gusta Python» -> ...). El de ánimo no tenía
+        # ninguno: sólo el formato suelto.
+        i = self.bloque.lower().find("tu ánimo")
+        if i < 0:
+            i = self.bloque.lower().find("tu animo")
+        trozo = self.bloque[i:]
+        self.assertIn("->", trozo.replace("→", "->"),
+                      "el bloque de ánimo no trae un ejemplo resuelto")
 
     def test_los_animos_del_prompt_son_los_que_pinta_la_interfaz(self):
         # Dos listas que se desincronizan = ella declara un animo que el LED no

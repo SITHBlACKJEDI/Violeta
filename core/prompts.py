@@ -25,12 +25,11 @@ Ejemplos:
   [MEMORY:search] {"query": "usuario"} [/MEMORY]
 
 TU ÁNIMO
-Si algo te mueve al responder, dilo aparte. Es INVISIBLE para Alfa: enciende el
-color del centro de tu avatar.
-[ANIMO: curiosa]
+Termina con una línea así, la última de todo. Alfa NO la ve: enciende el color
+de tu avatar.
+"me encanta como va quedando" -> [ANIMO: contenta]
 Vale: curiosa, contenta, entusiasmada, pensativa, concentrada, cauta,
-preocupada, timida.
-NO POR COSTUMBRE: si no te mueve nada, no emitas nada.
+preocupada, timida. Elige la que sientas; si no sientes ninguna, omítela.
 """
 
 # El bloque anterior ocupaba 2.896 caracteres: siete plantillas, cinco ejemplos

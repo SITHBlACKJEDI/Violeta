@@ -2512,11 +2512,15 @@ body::after {
    Diez filas. La rueda del raton hace el resto, que es exactamente lo que
    pidio. `flex: 0 1 auto` y no `1 1`: puede encogerse si la ventana es baja,
    pero no crece para tragarse lo que sobra. */
-:root { --filas-chat: 10; --alto-fila-chat: 31px; }
+:root { --filas-chat: 10; --alto-fila-chat: 39px; }  /* 39 medido, no a ojo */
 .nav-conversaciones {
     flex: 0 1 auto;
     min-height: 84px;
-    max-height: calc(var(--filas-chat) * var(--alto-fila-chat) + 52px);
+    /* Diez filas COMO MUCHO, y nunca mas de un tercio largo de la ventana.
+       Sin el `min()`, en una ventana de 620px el historial se quedaba con 334
+       y las herramientas con 157: las diez filas cabian, pero a costa de lo
+       que Alfa queria agrandar. Medido en 620 y en 768. */
+    max-height: min(calc(var(--filas-chat) * var(--alto-fila-chat) + 52px), 42vh);
 }
 .sessions-list { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding: 6px }
 .sessions-list::-webkit-scrollbar { width: 6px }
