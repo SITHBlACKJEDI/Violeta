@@ -33,8 +33,42 @@ def delta_ollama(linea: bytes):
 # medido, gasto 619 tokens pensando solo para decir "hola", y con un prompt de
 # verdad --personalidad, memoria, habilidades-- se comia el presupuesto entero
 # y devolvia la respuesta VACIA. Alfa veia el chat en blanco tras 31 segundos.
-# 4096 deja sitio para pensar Y contestar, y sigue siendo un freno.
-TECHO_TOKENS = 4096
+# ACTUALIZADO el 2026-09-11, y es la TERCERA vez que este numero se queda
+# corto por el mismo motivo. Vale la pena escribir el patron, porque va a
+# volver: el techo incluye el razonamiento, el razonamiento crece con el
+# prompt, y el prompt crece cada vez que Violeta aprende a hacer algo. Hoy son
+# 9.814 caracteres.
+#
+# Alfa lo dijo antes que los numeros: «estas demorada en respuesta hoy». Tres
+# tiradas del mismo mensaje con cada techo:
+#
+#     4096    v1  25s  resp  551 car   eval  323  stop
+#             v2 389s  resp    0 car   eval 4096  length
+#             v3 399s  resp    0 car   eval 4096  length
+#             -> 2 de 3 VACIAS, media 271 s
+#
+#     8192    v1  49s  resp 1179 car   eval  602  stop
+#             v2 192s  resp 1136 car   eval 2131  stop
+#             v3  56s  resp  943 car   eval  678  stop
+#             -> 0 de 3 vacias, media 99 s
+#
+# Lo que ensena la v2 de 8192: el modelo a veces necesita 2.131 tokens antes
+# de empezar a contestar. No es un bucle infinito —cerro bien y respondio— es
+# que 4096 para PENSAR Y CONTESTAR se queda justo, y cuando no llega no
+# devuelve media respuesta: devuelve NINGUNA.
+#
+# Descartado por el camino: quitar `think` no arregla nada. Medido, 395 s y
+# 15.856 caracteres de razonamiento igual, solo que guardados en otro sitio.
+#
+# 8192 es ademas exactamente `ctx // 2` con la ventana de 16.384 que sirve hoy,
+# que es el tope que `opciones()` aplica de todas formas unas lineas mas abajo.
+#
+# LO QUE CUESTA, dicho claro: el peor caso se dobla. Si algun dia hay un bucle
+# de verdad, tardara el doble en morirse. Se acepta porque ahora ese caso es
+# VISIBLE y cortable —la barra de indicadores dice en que fase esta y el boton
+# de parar funciona desde el primer token— y porque 2 de cada 3 respuestas
+# vacias no es un caso peor: es la aplicacion sin funcionar.
+TECHO_TOKENS = 8192
 
 # El historial se le inyecta al modelo como transcripcion literal
 # "Usuario: ... / Violeta: ...". Si sigue la transcripcion en vez de parar,
@@ -53,7 +87,25 @@ CORTES = ["\nUsuario:", "\nVioleta:"]
 #
 # El 2026-09-02 Alfa le pidio ese juego y la carpeta quedo vacia. No es que el
 # modelo no supiera: es que no le cabia la respuesta.
-TECHO_AGENTE = 8192
+#
+# ACTUALIZADO el 2026-09-11 al subir el del chat. Lo pillo una prueba que ya
+# existia —`test_el_agente_tiene_mas_aire_que_el_chat`— y tenia razon: los dos
+# quedaron en 8192, y el agente necesita mas por definicion, porque el
+# contenido entero del archivo viaja DENTRO de `args.content` del JSON.
+#
+# La cuenta, con lo medido ese dia: el razonamiento puede gastar 2.131 tokens
+# antes de escribir nada, y un archivo mediano son 5.000. Eso son 7.131 de los
+# 8.192, y encima el JSON que lo envuelve. Se queda sin margen justo cuando
+# escribe algo largo, que es cuando mas duele: no da media respuesta, no da
+# NINGUNA, y la carpeta queda vacia otra vez.
+#
+# 16.384 es ademas `ctx // 2` con los 32.768 que sirve el agente hoy.
+#
+# HONESTO SOBRE DE DONDE SALE ESTE NUMERO: el del chat esta medido con seis
+# tiradas. Este no. Sale de la restriccion (tiene que ser mayor que el del
+# chat), de la cuenta de arriba y de la ventana. Si algun dia el agente se
+# queda corto escribiendo, empezar por medir aqui.
+TECHO_AGENTE = 16384
 
 # CUANTO SE ESPERA SALE DEL TECHO, NO DE UN NUMERO SUELTO.
 #
@@ -63,8 +115,21 @@ TECHO_AGENTE = 8192
 # A 15 tokens/s --lo que da un modelo modesto en una maquina normal-- 8192
 # tokens son 546 segundos. 900 deja margen sin dejar a Alfa esperando para
 # siempre si algo se cuelga de verdad.
-ESPERA_AGENTE = 900
-ESPERA_CHAT = 120
+# Y SE CALCULA, no se escribe a mano. El comentario de arriba ya decia «cuanto
+# se espera sale del techo», y aun asi eran dos numeros sueltos que habia que
+# acordarse de mover: al subir el techo del chat a 8192 el 11 de septiembre,
+# ESPERA_CHAT seguia en 120 segundos. O sea que la peticion habria muerto por
+# timeout a los 120 justo en los casos que el techo nuevo venia a salvar
+# —medido ese dia: respuestas buenas de 192 y 389 segundos—. El arreglo habria
+# cambiado un fallo por otro.
+TOK_S_LENTO = 15      # lo que da un modelo modesto en una maquina normal
+MARGEN = 1.6          # para la carga del modelo y la lectura del prompt
+
+def _espera(techo: int) -> int:
+    return int(techo / TOK_S_LENTO * MARGEN)
+
+ESPERA_AGENTE = _espera(TECHO_AGENTE)   # 873
+ESPERA_CHAT = _espera(TECHO_TOKENS)     # 873, ahora que el techo es el mismo
 
 
 def opciones(temperature: float, agente: bool = False,
