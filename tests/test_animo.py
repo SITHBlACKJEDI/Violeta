@@ -125,10 +125,8 @@ class SacarElAnimo(unittest.TestCase):
         # Llegue a borrar las lineas que quedaban en «Estado:» y es pasarse:
         # Violeta escribe «Resumen:» como titulo de verdad, y borrarlo seria
         # comerme lo que queria decir por limpiar lo mio.
-        limpio, _ = self.v._parse_animo("Resumen:
-una cosa
-
-[ANIMO: cauta]")
+        limpio, _ = self.v._parse_animo(
+            "Resumen:\nuna cosa\n\n[ANIMO: cauta]")
         self.assertIn("Resumen:", limpio)
         self.assertIn("una cosa", limpio)
 
