@@ -326,6 +326,14 @@ class VioletaAgent:
         # proxima vuelta contara una conversacion que no ocurrio.
         user_message, _imgs, _avisos_adj = self._con_adjuntos(user_message, adjuntos)
 
+        # El carril del chat queda marcado como en marcha: asi el boton de
+        # parar sabe que hay algo que parar, y una parada vieja no mata esta.
+        from .parar import empezar as _empezar, parado as _parado, terminar as _terminar
+        _empezar("chat")
+        # Lista de un elemento y no un bool, porque lo escribe la funcion de
+        # dentro y Python no deja reasignar una variable del cierre sin esto.
+        parado_por_alfa = [False]
+
         backend = getattr(self.router, "active_backend", None)
         if not hasattr(backend, "generate_stream"):
             # Backend que no sabe transmitir: una sola entrega. Mejor eso que
@@ -354,7 +362,27 @@ class VioletaAgent:
             """
             completo, visible_hasta = "", 0
             cortado = False
-            for trozo in backend.generate_stream(user_message, system, temperature):
+            # `parar` se le pasa al backend para que pueda cortar la espera
+            # del primer token, que es donde el stop mas falta hace.
+            #
+            # Se comprueba que lo acepte en vez de darlo por hecho: un backend
+            # de terceros, o uno nuestro que se quede atras, tirarian
+            # TypeError y dejarian a Violeta MUDA. Prefiero un backend sin
+            # stop a un chat que no contesta.
+            import inspect as _inspect
+            try:
+                _acepta_parar = "parar" in _inspect.signature(
+                    backend.generate_stream).parameters
+            except (TypeError, ValueError):
+                _acepta_parar = False
+            _kw = {"parar": lambda: _parado("chat")} if _acepta_parar else {}
+            for trozo in backend.generate_stream(user_message, system, temperature, **_kw):
+                # El stop, entre trozo y trozo. Aqui si se puede cortar en
+                # seco: lo que se pierde es texto a medio escribir, no un
+                # archivo a medio escribir.
+                if _parado("chat"):
+                    parado_por_alfa[0] = True
+                    break
                 completo += trozo
                 # Guardia de bucle. El 2026-09-01 Violeta escribió la misma
                 # respuesta diez veces y seguía: el modelo se atascó y aquí no
@@ -386,6 +414,31 @@ class VioletaAgent:
 
         completo, visible_hasta = yield from generar()
 
+        # PARADO POR ALFA: ni se reintenta ni se remata. Reintentar seria
+        # justo lo que pidio que no pasara, y el reintento de abajo se dispara
+        # con la respuesta vacia, que es exactamente como se ve una parada
+        # temprana.
+        if parado_por_alfa[0]:
+            _terminar("chat")
+            cola = completo[visible_hasta:]
+            if cola:
+                yield {"tipo": "texto", "fragmento": cola}
+            aviso = "\n\n_[parado por ti]_"
+            yield {"tipo": "texto", "fragmento": aviso}
+            # Se guarda lo que alcanzo a decir: media respuesta util es mejor
+            # que una conversacion con un hueco.
+            try:
+                self.sessions.add_message(self.current_session["id"], "user", user_message)
+                if completo.strip():
+                    self.sessions.add_message(self.current_session["id"],
+                                              "assistant", completo + aviso)
+            except Exception:
+                pass
+            yield {"tipo": "fin", "success": True, "parado": True,
+                   "content": completo + aviso,
+                   "model_used": getattr(self.router, "active_model", None)}
+            return
+
         # Se fue a razonar y no volvió. Medido: le pasa a omnicoder-9b en 1 de
         # cada 3-6 peticiones, con historial o sin él —Ollama se guarda el
         # razonamiento en otro campo y nos devuelve la respuesta vacía—. Una
@@ -404,6 +457,11 @@ class VioletaAgent:
                         "Dímelo otra vez y voy directa.")
             yield {"tipo": "texto", "fragmento": completo}
             visible_hasta = len(completo)
+
+        # Termino solo: el carril queda libre. Sin esto, una parada pedida
+        # despues de acabar se quedaria guardada y mataria la SIGUIENTE tanda
+        # nada mas empezar, que se leeria como «Violeta no arranca».
+        _terminar("chat")
 
         # El resto del proceso es idéntico al de chat(): memoria, handoff, sesión.
         resultado = self.chat(user_message, temperature, auto_confirm, history,

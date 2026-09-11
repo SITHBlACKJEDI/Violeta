@@ -22,6 +22,44 @@ const btnSettings = document.getElementById('btn-settings');
 let currentSession = null;
 let sessions = [];
 let isProcessing = false;
+
+// EL BOTON DE ENVIAR SE CONVIERTE EN EL DE PARAR.
+//
+// Alfa, 10 de septiembre: «un boton de STOP para cuando ya le he dicho que
+// hacer y esta procesando, y quizas hay veces que como humanos se nos olvido
+// escribir algo».
+//
+// Un boton nuevo al lado seria un cuarto boton en una barra que acabamos de
+// ordenar, y ademas estaria apagado el 95% del tiempo. Transformar el de
+// enviar es lo que hace todo el mundo y funciona por un motivo: mientras algo
+// corre, enviar NO se puede hacer —ya hay un `if (isProcessing) return`— asi
+// que el sitio esta libre.
+function modoParar(si) {
+    const b = document.getElementById('send-btn');
+    if (!b) return;
+    b.classList.toggle('parando', !!si);
+    b.title = si ? 'Parar lo que esta haciendo  ·  Esc' : 'Enviar  ·  Enter';
+    b.setAttribute('aria-label', si ? 'Parar' : 'Enviar');
+    b.innerHTML = si
+        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">'
+          + '<rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
+        : '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+          + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+          + '<path d="M22 2L11 13M22 2L15 22L11 13M22 2L2 9L11 13"/></svg>';
+}
+
+async function pedirParar() {
+    // El navegador dejando de escuchar NO es parar: el modelo sigue
+    // generando y el agente sigue escribiendo en el disco. La bandera vive en
+    // el servidor y la miran los dos bucles.
+    try {
+        await fetch('/api/parar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cual: '' }),
+        });
+    } catch (e) { /* si no llega, el boton ya volvio a su sitio */ }
+}
 let renamingSessionId = null;
 let deletingSessionId = null;
 let memoryTab = 'all';
@@ -423,11 +461,23 @@ function removeTypingIndicator() {
 // --- CHAT ---
 async function sendMessage() {
     const message = userInput.value.trim();
-    if (!message || isProcessing) return;
+    // PROCESANDO = el boton es el de parar. Aqui y no en un escucha aparte:
+    // probandolo salio que un escucha en captura sobre el mismo boton compite
+    // con el de enviar y no se dispara. Este `return` ya existia y es el
+    // camino por el que pasa el clic de verdad.
+    if (isProcessing) { pedirParar(); return; }
+    if (!message) return;
     if (!currentSession) await createNewSession();
 
     isProcessing = true;
-    sendBtn.disabled = true;
+    modoParar(true);
+    // NO SE DESHABILITA, y ese era el fallo entero del boton de parar: un
+    // boton deshabilitado NO emite clics, asi que la guarda de arriba
+    // —«si esta procesando, para»— no podia ejecutarse nunca. Media hora
+    // buscandolo en el servidor cuando estaba en esta linea.
+    // El doble envio ya lo impide esa misma guarda; lo unico que hacia el
+    // `disabled` era apagar el boton, y ahora lo que hace falta es lo
+    // contrario: que se vea encendido y en naranja, porque ES pulsable.
     userInput.value = '';
     userInput.style.height = 'auto';
 
@@ -494,6 +544,7 @@ async function sendMessage() {
                 } else {
                     addMessage('assistant', 'Acción cancelada.');
                     isProcessing = false;
+                    modoParar(false);
                     sendBtn.disabled = false;
                     userInput.focus();
                     avatarSet('reposo');
@@ -548,6 +599,7 @@ async function sendMessage() {
         avatarSet('error', 3000);
     }
     isProcessing = false;
+    modoParar(false);
     sendBtn.disabled = false;
     userInput.focus();
 }
@@ -2379,9 +2431,18 @@ function botonVolverAbajo(mostrar) {
             chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
             botonVolverAbajo(false);
         });
-        chatMessages.parentElement.appendChild(b);
+        // DENTRO del scroller, no al lado. Como `sticky` solo funciona
+        // dentro del elemento que hace scroll, colgarlo del padre obligaba a
+        // colocarlo a ojo, y el ojo se quedo viejo cuando el promptiador
+        // crecio.
+        chatMessages.appendChild(b);
     }
-    if (b) b.hidden = !mostrar;
+    if (b) {
+        b.hidden = !mostrar;
+        // Siempre el ultimo: si llegan mensajes nuevos despues, el boton se
+        // quedaria en medio de la conversacion.
+        if (mostrar && b.nextSibling) chatMessages.appendChild(b);
+    }
 }
 
 function abrirBurbuja() {
@@ -2434,6 +2495,16 @@ function cerrarBurbuja(extra, limpio) {
 }
 
 // Consume /api/chat/stream y devuelve el resultado final.
+// Esc para parar. Es la tecla que todo el mundo prueba primero, y hoy no
+// hacia nada mientras Violeta trabajaba.
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !isProcessing) return;
+    // Si hay un panel abierto, Esc es suyo: cerrarlo es lo que espera Alfa.
+    if (document.querySelector('.modal-overlay.active')) return;
+    if (document.getElementById('cli-panel')?.classList.contains('open')) return;
+    pedirParar();
+});
+
 async function chatStream(cuerpo) {
     const resp = await fetch('/api/chat/stream', {
         method: 'POST',

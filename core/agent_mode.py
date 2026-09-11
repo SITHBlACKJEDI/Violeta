@@ -867,6 +867,33 @@ def run_agent_loop(
     )
 
     for step_num in range(max_steps):
+        # PARAR SIGNIFICA PARAR, y se mira AQUI: entre paso y paso.
+        #
+        # Alfa, 10 de septiembre: «un boton de STOP para cuando ya le he dicho
+        # que hacer y esta procesando». Lo facil habria sido que el navegador
+        # dejara de escuchar, y eso no es parar: los pasos que quedan siguen
+        # ESCRIBIENDO EN SU DISCO despues de que el haya pulsado, que es lo
+        # contrario de lo que pidio.
+        #
+        # No se corta el paso en curso: matar un fs_write a medias deja un
+        # archivo roto. Se termina el que hay y no se arranca ni uno mas.
+        from .parar import parado as _hay_que_parar
+        if _hay_que_parar("agente"):
+            emitir("parado", {"paso": step_num + 1, "de": max_steps,
+                              "pasos_dados": len(history)})
+            return {
+                "success": True,
+                "status": "parado",
+                "final_answer": (f"Parado por ti en el paso {step_num + 1}. "
+                                 f"Hice {len(history)} "
+                                 f"{'paso' if len(history) == 1 else 'pasos'} "
+                                 f"y no empece ninguno mas."),
+                "history": history,
+                "steps_executed": len(history),
+                "backend_used": router.active_backend.__class__.__name__ if router.active_backend else None,
+                "model_used": router.active_model,
+            }
+
         # Construir prompt con historial
         history_text = ""
         if history:

@@ -131,14 +131,28 @@ class LlamacppBackend(RespetaReposo):
             self._supports_chat = False
         return self._supports_chat
 
-    def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7):
-        """Va soltando el texto según el modelo lo genera (SSE estilo OpenAI)."""
+    def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
+                        parar=None):
+        """Va soltando el texto según el modelo lo genera (SSE estilo OpenAI).
+
+        `parar` es el botón de STOP, igual que en el backend de Ollama. El
+        vigilante hace falta por el mismo motivo: mirar la bandera entre trozo
+        y trozo no sirve mientras el hilo está bloqueado esperando el primer
+        token, y con un 35B esa espera es de varios segundos.
+
+        Y hay una razón de más aquí: cuando el router de llama.cpp tiene que
+        CAMBIAR de modelo, suelta el que tenía y carga el nuevo. Eso es un
+        minuto largo en el que no llega ni un byte, y es justo cuando a Alfa
+        le entran ganas de parar.
+        """
         if self._en_reposo():
             from core.reposo import AVISO
             yield AVISO
             return
         mensajes = ([{"role": "system", "content": system}] if system else []) + \
                    [{"role": "user", "content": prompt}]
+        resp = None
+        vigilante = None
         try:
             resp = requests.post(
                 f"{self.base_url}/v1/chat/completions",
@@ -147,12 +161,52 @@ class LlamacppBackend(RespetaReposo):
                 timeout=300, stream=True,
             )
             resp.raise_for_status()
+
+            if parar is not None:
+                import threading as _th
+
+                fin = _th.Event()
+
+                def _vigilar():
+                    while not fin.wait(0.2):
+                        try:
+                            if parar():
+                                # `resp.close()` NO despierta a un hilo
+                                # bloqueado en `recv()`: medido, la lectura
+                                # seguia viva a los 90 segundos. Hay que
+                                # cortarle el socket. Ver core/cortar.py.
+                                from core.cortar import cortar as _cortar
+                                _cortar(resp)
+                                return
+                        except Exception:
+                            return
+
+                vigilante = (_th.Thread(target=_vigilar, daemon=True), fin)
+                vigilante[0].start()
+
             for linea in resp.iter_lines():
+                if parar is not None and parar():
+                    break
                 trozo = delta_openai(linea)
                 if trozo:
                     yield trozo
         except Exception as e:
+            # Si lo cerró el vigilante, no es un fallo: Alfa acaba de pedirlo.
+            if parar is not None:
+                try:
+                    if parar():
+                        return
+                except Exception:
+                    pass
             yield f"\n[error de conexión con llama.cpp: {e}]"
+        finally:
+            if vigilante is not None:
+                vigilante[1].set()
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
 
     def generate(self, prompt: str, system: str = "", temperature: float = 0.7,
                  grammar: str = None) -> dict:

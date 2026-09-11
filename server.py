@@ -1397,6 +1397,30 @@ class CarpetasRequest(BaseModel):
     restablecer: Optional[bool] = False  # o volver a lo calculado
 
 
+class PararRequest(BaseModel):
+    # "chat", "agente", o vacio para parar lo que haya.
+    cual: Optional[str] = ""
+
+
+@app.post("/api/parar")
+def parar_lo_que_corre(req: PararRequest):
+    """El boton de STOP. Alfa lo pidio el 10 de septiembre de 2026.
+
+    Levanta una bandera que miran los dos bucles: el del chat entre trozo y
+    trozo, y el del agente entre paso y paso. No mata nada a medias —un
+    `fs_write` cortado deja un archivo roto— pero no deja arrancar el
+    siguiente.
+    """
+    from core.parar import pedir
+    return pedir((req.cual or "").strip())
+
+
+@app.get("/api/parar")
+def parar_estado():
+    from core.parar import estado
+    return estado()
+
+
 @app.get("/api/carpetas")
 def carpetas_ver():
     """Las carpetas que Violeta puede tocar, con lo que hay que decir de cada una.
@@ -1991,6 +2015,9 @@ async def agent_stream(req: AgentRunRequest):
 
     cola: "queue.Queue" = queue.Queue()
 
+    from core.parar import empezar as _empezar_parada, terminar as _terminar_parada
+    _empezar_parada("agente")
+
     def trabajar():
         # LOS PASOS QUE DE VERDAD SE DIERON. Este contador se guardaba sin
         # rellenar y TODO el historial del agente decia `steps: 0`, incluidas
@@ -2019,6 +2046,7 @@ async def agent_stream(req: AgentRunRequest):
             cola.put({"tipo": "error", "error": str(e)})
         finally:
             append_history_entry(req.instruction, cwd, steps=pasos)
+            _terminar_parada("agente")
             cola.put(None)
 
     threading.Thread(target=trabajar, daemon=True).start()

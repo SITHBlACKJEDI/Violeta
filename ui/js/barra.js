@@ -226,6 +226,48 @@
         return (n / 1048576).toFixed(1) + ' MB';
     }
 
+    const ES_IMAGEN = /\.(png|jpe?g|webp|gif|bmp)$/i;
+
+    function avisarSiNoLoVe() {
+        let aviso = document.getElementById('adjuntos-aviso');
+        const hayImagen = puestos.some(function (f) {
+            return ES_IMAGEN.test(f.name) || (f.type || '').startsWith('image/');
+        });
+
+        // De QUE modelo hablamos: con el terminal abierto, del agente. Es el
+        // mismo criterio que sigue el contador de contexto, para que los dos
+        // no digan cosas distintas a dos centimetros.
+        let c = null;
+        try {
+            const cer = window.violetaCerebro ? window.violetaCerebro() : null;
+            const cli = document.getElementById('cli-panel');
+            const enAgente = !!(cli && cli.classList.contains('open'));
+            c = cer && (enAgente ? cer.agente : cer.chat);
+        } catch (e) { c = null; }
+
+        const ve = !!(c && (c.capacidades || []).includes('vision'));
+        const hayQueDecirlo = hayImagen && c && !ve;
+
+        if (!hayQueDecirlo) { if (aviso) aviso.remove(); return; }
+        if (!aviso) {
+            aviso = document.createElement('div');
+            aviso.id = 'adjuntos-aviso';
+            aviso.className = 'adjuntos-aviso';
+            lista.parentElement.insertBefore(aviso, lista.nextSibling);
+        }
+        const corto = String(c.modelo || '').split('/').pop();
+        aviso.innerHTML = '<b>ojo:</b> ' + esc(corto) + ' no ve imagenes. '
+            + 'Te dira que hay una y no podra mirarla. '
+            + '<span class="adjuntos-aviso__pista">Con Ollama, ornith-1.5:35b '
+            + 'y qwen3.5:9b si ven.</span>';
+    }
+
+    function esc(t) {
+        const d = document.createElement('div');
+        d.textContent = String(t == null ? '' : t);
+        return d.innerHTML;
+    }
+
     function pintar() {
         lista.innerHTML = '';
         lista.hidden = puestos.length === 0;
@@ -245,6 +287,19 @@
             lista.appendChild(el);
         });
         window.violetaAdjuntos = puestos;
+
+        // ANTES DE MANDARLO, SE DICE SI EL MODELO PODRA LEERLO.
+        //
+        // Alfa, 10 de septiembre: «debe haber un indicador cuando un modelo
+        // puede leer documentos adjuntos y cuando el modelo elegido no puede,
+        // para que el usuario no pierda tiempo».
+        //
+        // Y la respuesta no es la misma para todo: TEXTO lo lee cualquier
+        // modelo, porque va dentro del mensaje. IMAGENES solo las ve el que
+        // declare `vision`. Asi que el aviso solo aparece cuando hay una
+        // imagen puesta y el modelo no la va a ver, que es el unico caso en
+        // que Alfa perderia el viaje.
+        avisarSiNoLoVe();
 
         // EL BOTON DICE LO QUE LLEVA. La lista se pintaba debajo de la barra y
         // el boton se quedaba igual, asi que con la lista fuera de la vista no
@@ -329,21 +384,64 @@
         entrada.value = '';
     });
 
+    // ------------------------------------------------------------------
+    // ARRASTRAR DESDE EL EXPLORADOR DE WINDOWS
+    //
+    // Alfa, 10 de septiembre: «arrastro y muestra el recuadro en el
+    // promptiador que ahi puedo soltar, pero al soltarlo no lo carga; solo lo
+    // carga desde el boton».
+    //
+    // Los escuchas estaban SOLO en `.input-wrapper`, y ahi esta la trampa: en
+    // un arrastre de verdad desde el Explorador, si `dragover` no se cancela
+    // en el elemento que hay bajo el cursor, Chrome se queda con el archivo y
+    // lo abre como pagina en vez de dejarlo soltar. Basta con pasar un
+    // instante por encima de cualquier cosa que no fuera el promptiador
+    // —la franja de avisos, el borde, una burbuja— para que el arrastre
+    // llegara ya cancelado al soltar.
+    //
+    // Con los escuchas en el DOCUMENTO no hay zona muerta: se puede soltar en
+    // cualquier punto de Violeta y el archivo entra. El recuadro sigue
+    // iluminandose en el promptiador, que es donde tiene sentido mirar.
+    //
+    // No pude reproducirlo con eventos sinteticos —un DragEvent hecho a mano
+    // se comporta distinto de un arrastre del sistema operativo— asi que esto
+    // no es «el fallo encontrado»: es quitarle al fallo todos los sitios
+    // donde podia esconderse.
     if (envoltorio) {
-        ['dragenter', 'dragover'].forEach(function (ev) {
-            envoltorio.addEventListener(ev, function (e) {
-                e.preventDefault();
-                envoltorio.classList.add('arrastrando');
-            });
+        let dentro = 0;
+
+        document.addEventListener('dragenter', function (e) {
+            if (!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'))) return;
+            e.preventDefault();
+            dentro++;
+            envoltorio.classList.add('arrastrando');
         });
-        ['dragleave', 'drop'].forEach(function (ev) {
-            envoltorio.addEventListener(ev, function (e) {
-                e.preventDefault();
-                envoltorio.classList.remove('arrastrando');
-            });
+
+        document.addEventListener('dragover', function (e) {
+            if (!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'))) return;
+            // ESTA LINEA ES LA QUE PERMITE SOLTAR. Sin cancelar `dragover`,
+            // el navegador no considera la zona un destino valido y el `drop`
+            // no llega nunca.
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
         });
-        envoltorio.addEventListener('drop', function (e) {
-            if (e.dataTransfer && e.dataTransfer.files.length) anadir(e.dataTransfer.files);
+
+        // `dragleave` se dispara tambien al pasar de un hijo a otro, asi que
+        // se lleva la cuenta: bajar el contador en vez de apagar a la primera
+        // evita que el recuadro parpadee mientras se mueve el raton.
+        document.addEventListener('dragleave', function (e) {
+            if (!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'))) return;
+            dentro = Math.max(0, dentro - 1);
+            if (!dentro) envoltorio.classList.remove('arrastrando');
+        });
+
+        document.addEventListener('drop', function (e) {
+            const hay = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length;
+            if (!hay) return;
+            e.preventDefault();
+            dentro = 0;
+            envoltorio.classList.remove('arrastrando');
+            anadir(e.dataTransfer.files);
             if (caja) caja.focus();
         });
     }

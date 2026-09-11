@@ -194,18 +194,36 @@ class OllamaBackend(RespetaReposo):
         else:
             self.base_url = base_url.rstrip("/")
 
-    def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7):
+    def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
+                        parar=None):
         """Va soltando el texto según el modelo lo genera.
 
         Es un generador: quien lo consume decide a qué ritmo lo enseña. El
         modelo escupe a tirones; que se vea como alguien escribiendo es cosa
         de la UI, no de aquí.
+
+        `parar` es una función sin argumentos que devuelve True cuando Alfa ha
+        pulsado el botón de parada.
+
+        POR QUÉ HACE FALTA UN VIGILANTE Y NO BASTA CON MIRAR LA BANDERA.
+        Mirarla entre trozo y trozo parece suficiente y no lo es: con
+        omnicoder-9b el primer token tarda unos cincuenta segundos, y durante
+        esa espera este hilo está bloqueado dentro de `iter_lines()` sin mirar
+        nada. O sea que el stop no funcionaba justo en el momento para el que
+        Alfa lo pidió: recién enviado, cuando se da cuenta de que se le olvidó
+        algo. Probado, y tardaba más de 25 segundos en no pasar nada.
+
+        Cerrar la respuesta desde otro hilo desbloquea la lectura al momento.
+        Es la única forma sin cambiar `requests` por otra librería, y cambiar
+        de librería costaría una dependencia nueva.
         """
         if self._en_reposo():
             from core.reposo import AVISO
             yield AVISO
             return
         url = f"{self.base_url}/api/generate"
+        resp = None
+        vigilante = None
         try:
             cuerpo = _cuerpo(self.model, prompt, system, temperature, stream=True)
             resp = requests.post(url, json=cuerpo, timeout=300, stream=True)
@@ -216,12 +234,55 @@ class OllamaBackend(RespetaReposo):
                 cuerpo.pop("think", None)
                 resp = requests.post(url, json=cuerpo, timeout=300, stream=True)
             resp.raise_for_status()
+
+            if parar is not None:
+                import threading as _th
+
+                fin = _th.Event()
+
+                def _vigilar():
+                    # Cada 200 ms: rápido de notar, y despreciable al lado de
+                    # los segundos que tarda un token.
+                    while not fin.wait(0.2):
+                        try:
+                            if parar():
+                                # `resp.close()` NO despierta a un hilo
+                                # bloqueado en `recv()`: medido, la lectura
+                                # seguia viva a los 90 segundos. Hay que
+                                # cortarle el socket. Ver core/cortar.py.
+                                from core.cortar import cortar as _cortar
+                                _cortar(resp)
+                                return
+                        except Exception:
+                            return
+
+                vigilante = (_th.Thread(target=_vigilar, daemon=True), fin)
+                vigilante[0].start()
+
             for linea in resp.iter_lines():
+                if parar is not None and parar():
+                    break
                 trozo = delta_ollama(linea)
                 if trozo:
                     yield trozo
         except Exception as e:
+            # Si el vigilante cerró la respuesta, la excepción es ESPERADA y no
+            # se le enseña a Alfa como un fallo: él acaba de pedir que pare.
+            if parar is not None:
+                try:
+                    if parar():
+                        return
+                except Exception:
+                    pass
             yield chr(10) + chr(10) + explicar_fallo(e, self.model)
+        finally:
+            if vigilante is not None:
+                vigilante[1].set()
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
 
     def generate(
         self, prompt: str, system: str = "", temperature: float = 0.7,

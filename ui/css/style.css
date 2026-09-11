@@ -3202,10 +3202,20 @@ body::after {
 /* El botón de volver abajo: solo aparece si te has subido a leer mientras
    Violeta escribe. Sin él, o te secuestra el scroll o te pierdes el final. */
 .chat-main { position: relative; }
+/* PEGADO AL FINAL DE LOS MENSAJES, NO A 96px DEL SUELO.
+   Alfa, 10 de septiembre: «esta muy montado en el promptiador, debe ubicarse
+   bien al final del panel de mensajes en la parte inferior».
+   Tenia razon y la causa era un numero a ojo: `bottom: 96px` era lo que media
+   el promptiador el dia que se escribio. Desde entonces le crecieron los
+   botones a 46px, la regla y la fila de adjuntos, asi que 96px cayo encima.
+   Con `sticky` dentro del propio scroller no hay nada que adivinar: se queda
+   pegado al borde de abajo de lo que se esta viendo, y cuando llegas al final
+   desaparece porque ya estas donde te llevaba. */
 .volver-abajo {
-    position: absolute;
-    left: 50%; bottom: 96px;
-    transform: translateX(-50%);
+    position: sticky;
+    bottom: 10px;
+    margin: 4px auto 0;
+    width: fit-content;
     display: flex; align-items: center; gap: 7px;
     padding: 7px 14px;
     background: var(--bg-elevated, var(--bg-secondary));
@@ -3220,7 +3230,7 @@ body::after {
 }
 .volver-abajo svg { width: 13px; height: 13px; }
 .volver-abajo:hover { background: var(--bg-active); }
-@keyframes asomar { from { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes asomar { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .volver-abajo { animation: none; } }
 
 /* ==========================================================================
@@ -4410,3 +4420,40 @@ body::after {
     cursor: pointer;
 }
 .cfg-btn-suave:hover { color: var(--accent-primary); border-color: var(--accent-primary); }
+
+
+/* El aviso de «este modelo no ve imagenes», debajo de los adjuntos puestos.
+   Solo sale cuando hay una imagen Y el modelo no la ve: un aviso que sale
+   siempre se aprende a ignorar. */
+.adjuntos-aviso {
+    margin: 4px 0 0;
+    padding: 5px 9px;
+    border-left: 2px solid var(--accent-primary);
+    border-radius: 0 4px 4px 0;
+    background: var(--bg-tertiary);
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.adjuntos-aviso b { color: var(--accent-primary); font-weight: 600; }
+.adjuntos-aviso__pista { color: var(--text-dim); }
+
+
+/* ENVIAR SE CONVIERTE EN PARAR mientras Violeta trabaja. El cuadrado y el
+   color ambar: no es destructivo —no deshace nada— pero tampoco es la accion
+   normal, asi que ni rosa de «adelante» ni gris de «apagado». */
+.send-btn.parando {
+    background: linear-gradient(135deg, #ef6c00, #b23c00);
+    animation: latir-parada 1.6s ease-in-out infinite;
+}
+.send-btn.parando:hover {
+    background: linear-gradient(135deg, #ff8f2e, #d14700);
+    box-shadow: 0 4px 18px rgba(239, 108, 0, .45);
+}
+@keyframes latir-parada {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 108, 0, .45); }
+    50%      { box-shadow: 0 0 0 5px rgba(239, 108, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .send-btn.parando { animation: none; }
+}
