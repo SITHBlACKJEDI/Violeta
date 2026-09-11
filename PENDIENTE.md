@@ -355,7 +355,7 @@ Ni malas ni descartadas. **Hoy no tocan.**
 
 ---
 
-## URGENTE · SE COME EL PRESUPUESTO RAZONANDO Y NO CONTESTA ⚠️
+## SE COMÍA EL PRESUPUESTO RAZONANDO Y NO CONTESTABA ✅ · 11 de septiembre
 
 **Medido el 11 de septiembre**, y es la causa de lo que Alfa escribió en el
 chat: *«estás demorada en respuesta hoy»*.
@@ -376,9 +376,38 @@ con 392, 399 y 410 segundos y respuesta vacía las tres veces.
 Y encima **se reintenta**: `core/agent.py` vuelve a generar cuando el texto
 sale vacío, así que la espera real de Alfa es el doble.
 
-Lo que hay que decidir —y es decisión suya, porque tiene contrapartida— está
-entre subir el techo, apagar `think` en el chat, o ponerle un límite propio al
-razonamiento. Se está midiendo cada opción antes de proponer ninguna.
+### ARREGLADO el mismo día ✅
+
+**Era el techo.** Tres tiradas con cada uno:
+
+    4096   ->  2 de 3 VACIAS, media 271 s
+    8192   ->  0 de 3 vacias, media  99 s
+
+La clave la dio una tirada de 8192 que gastó **2.131 tokens razonando** y
+aun así cerró bien y respondió: no es un bucle infinito, es que 4096 para
+*pensar Y contestar* se queda justo. Y cuando no llega, no da media respuesta:
+no da ninguna.
+
+**Descartado**: quitar `think` no arregla nada —395 s y 15.856 caracteres de
+razonamiento igual, sólo que guardados en otro sitio—.
+
+**Lo que casi se rompe al arreglarlo**: `ESPERA_CHAT` eran 120 segundos,
+puestos cuando el techo era pequeño. Subir el techo sin tocarla habría matado
+por timeout justo las respuestas de 192 y 389 segundos que el techo nuevo
+venía a salvar. Ahora las dos esperas se CALCULAN del techo.
+
+**Verificado por el camino real** (`/api/chat/stream`): 0 de 3 vacías, y de
+65, 35 y 214 segundos.
+
+Es la **tercera vez** que este número se queda corto, siempre por lo mismo: el
+techo incluye el razonamiento, el razonamiento crece con el prompt, y el prompt
+crece cada vez que Violeta aprende algo. Está escrito en el comentario para la
+próxima, y `tests/test_techo_y_espera.py` fija las dos piezas juntas.
+
+**Lo que sigue abierto y ataca la raiz**: el prompt de sistema son 9.814
+caracteres. Cuanto más grande, más razona y más tarda el primer token —de los
+65 s de la primera prueba, 20 son sólo leérselo—. Adelgazarlo es el punto 3
+de esta lista y ahora hay con qué medirlo.
 
 ---
 
