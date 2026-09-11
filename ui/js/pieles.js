@@ -74,71 +74,11 @@
     }
 
     // ─── PANELES ─────────────────────────────────────────────────────────
-    // Alfa: "no a todos les gusta el chat en el centro". Se mueve, y siempre
-    // se puede volver.
-    const POR_DEFECTO = { chat: 'centro', banco: 'derecha', izq: true, der: true };
-
-    function disposicion() {
-        try { return { ...POR_DEFECTO, ...JSON.parse(recordado('paneles', '{}')) }; }
-        catch (e) { return { ...POR_DEFECTO }; }
-    }
-
-    function aplicar(d) {
-        const app = document.querySelector('.app');
-        if (!app) return;
-        app.dataset.chat = d.chat;
-        app.dataset.banco = d.banco;
-        app.classList.toggle('sin-izq', !d.izq);
-        app.classList.toggle('sin-der', !d.der);
-        const banco = G('banco');
-        if (banco) {
-            banco.dataset.sitio = d.banco;
-            banco.hidden = (d.banco === 'oculto' || d.banco === 'replegado');
-        }
-        recordar('paneles', JSON.stringify(d));
-        pintarOpciones(d);
-    }
-
-    const OPCIONES = {
-        chat: { destino: 'op-chat', titulo: 'chat',
-                valores: [['izquierda', 'A la izquierda'], ['centro', 'En el centro'],
-                          ['derecha', 'A la derecha']] },
-        banco: { destino: 'op-banco', titulo: 'banco',
-                 valores: [['derecha', 'Dentro, derecha'], ['izquierda', 'Dentro, izquierda'],
-                           ['fuera-der', 'Fuera, derecha'], ['fuera-izq', 'Fuera, izquierda'],
-                           ['abajo', 'Debajo del chat'], ['replegado', 'Replegado'],
-                           ['oculto', 'Apagado']] },
-    };
-
-    function pintarOpciones(d) {
-        for (const [clave, cfg] of Object.entries(OPCIONES)) {
-            const caja = G(cfg.destino);
-            if (!caja) continue;
-            caja.innerHTML = '';
-            cfg.valores.forEach(([valor, texto]) => {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'opcion';
-                b.textContent = texto;
-                b.setAttribute('aria-pressed', d[clave] === valor ? 'true' : 'false');
-                b.addEventListener('click', () => aplicar({ ...disposicion(), [clave]: valor }));
-                caja.appendChild(b);
-            });
-        }
-        const vis = G('op-visibles');
-        if (vis) {
-            vis.innerHTML = '';
-            [['izq', 'Conversaciones'], ['der', 'Panel de Violeta']].forEach(([k, texto]) => {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'opcion';
-                b.textContent = texto;
-                b.setAttribute('aria-pressed', d[k] ? 'true' : 'false');
-                b.addEventListener('click', () => aplicar({ ...disposicion(), [k]: !disposicion()[k] }));
-                vis.appendChild(b);
-            });
-        }
-    }
+    // Se fueron a ui/js/paneles.js. Aqui vivian porque el boton esta en el
+    // mismo pie que el de las pieles, pero no tienen nada que ver: una piel
+    // son colores y una disposicion son sitios. Y al crecer —tres columnas
+    // que se mueven por separado, y perfiles con nombre— dejo de caber al
+    // lado de otra cosa.
 
     // ─── HABILIDADES ─────────────────────────────────────────────────────
     async function cargarSkills() {
@@ -218,9 +158,10 @@
         G('btn-pieles')?.addEventListener('click', () => abrir('pieles-modal', pintarPieles));
         G('btn-close-pieles')?.addEventListener('click', () => cerrar('pieles-modal'));
 
-        G('btn-paneles')?.addEventListener('click', () => abrir('paneles-modal', () => pintarOpciones(disposicion())));
+        G('btn-paneles')?.addEventListener('click', () => abrir('paneles-modal',
+            () => window.VioletaPaneles && VioletaPaneles.pintar()));
         G('btn-close-paneles')?.addEventListener('click', () => cerrar('paneles-modal'));
-        G('btn-restaurar-paneles')?.addEventListener('click', () => aplicar({ ...POR_DEFECTO }));
+        // El de restaurar lo lleva paneles.js: ahi esta lo que es «de fabrica».
 
         G('btn-skills')?.addEventListener('click', () => abrir('skills-modal', () => {
             formularioSkill(false);
@@ -250,9 +191,10 @@
         // busca cuando estorba.
         const SITIOS = ['derecha', 'izquierda', 'fuera-der', 'fuera-izq', 'abajo'];
         G('banco-mover')?.addEventListener('click', () => {
-            const d = disposicion();
+            if (!window.VioletaPaneles) return;
+            const d = VioletaPaneles.puesto();
             const i = SITIOS.indexOf(d.banco);
-            aplicar({ ...d, banco: SITIOS[(i + 1) % SITIOS.length] });
+            VioletaPaneles.aplicar({ ...d, banco: SITIOS[(i + 1) % SITIOS.length] });
         });
         // El cerrar del banco lo lleva promptiador.js: repliega a la
         // pestaña y recuerda dónde estaba para volver ahí.
@@ -270,10 +212,8 @@
 
     // promptiador.js repliega y despliega el banco; necesita repintar estas
     // opciones para que el botón marcado sea el de verdad.
-    window.violetaPintarPaneles = pintarOpciones;
 
     ponerPiel(recordado('piel', PIEL_POR_DEFECTO));
-    aplicar(disposicion());
     cablear();
     window.violetaPiel = ponerPiel;
 })();

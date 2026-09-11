@@ -138,14 +138,41 @@
             document.body.style.cursor = '';
             document.body.style.userSelect = '';
             const d = leer();
-            d.bancoAncho = banco.style.width;
-            d.bancoAlto = banco.style.height;
+            // Solo el eje que se ha arrastrado. Guardar los dos escribia el
+            // valor vacio del otro encima del que si valia.
+            if (horizontal()) d.bancoAncho = banco.style.width;
+            else d.bancoAlto = banco.style.height;
             escribir(d);
         });
+        medirBanco();
+    }
+
+    // CADA MEDIDA EN SU EJE, Y SOLO EN SU EJE.
+    //
+    // Antes se aplicaban las dos a la vez y sin mirar la posicion, asi que el
+    // alto que Alfa arrastro con el banco ABAJO se le quedaba pegado tambien
+    // cuando lo movia a un lado: ahi el banco es una columna y tiene que
+    // ocupar el alto entero, pero se quedaba cortado a la altura que tuviera
+    // guardada. Su descripcion fue justo esa —«la unica posicion donde esta
+    // ocupando el espacio correcto es en posicion inferior»—.
+    //
+    // Se limpia el eje que NO manda en vez de dejarlo puesto: una medida
+    // vieja de la otra orientacion es exactamente lo que causaba el corte.
+    function medirBanco() {
+        if (!banco) return;
         const d = leer();
-        if (d.bancoAncho) banco.style.width = d.bancoAncho;
-        if (d.bancoAlto) banco.style.height = d.bancoAlto;
+        const abajo = (app.dataset.banco === 'abajo');
+        if (abajo) {
+            banco.style.width = '';
+            banco.style.height = d.bancoAlto || '';
+        } else {
+            banco.style.height = '';
+            banco.style.width = d.bancoAncho || '';
+        }
     }
 
     window.violetaBanco = poner;
+    // Para que quien mueva el banco de sitio pueda re-medirlo: la medida
+    // buena depende de donde este, asi que cambiar de sitio la cambia.
+    window.violetaMedirBanco = medirBanco;
 })();

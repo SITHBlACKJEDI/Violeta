@@ -978,45 +978,6 @@ body {
     color: var(--accent-primary);
 }
 
-.memory-add {
-    display: flex;
-    gap: 6px;
-}
-
-.memory-input {
-    flex: 1;
-    background: var(--bg-deep);
-    border: 1px solid var(--border);
-    color: var(--text-primary);
-    padding: 6px 8px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-}
-
-.memory-input:focus {
-    outline: none;
-    border-color: var(--accent-secondary);
-}
-
-.btn-add-memory {
-    background: var(--accent-secondary);
-    color: var(--bg-deep);
-    border: none;
-    border-radius: 4px;
-    width: 28px;
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.btn-add-memory:hover {
-    box-shadow: 0 0 10px rgba(5, 217, 232, 0.4);
-}
-
 /* TYPING INDICATOR */
 .typing-indicator {
     display: flex;
@@ -2559,41 +2520,9 @@ body::after {
 }
 #btn-tablero .btn-herramienta__n { background: rgba(34,211,238,.16); color: #22D3EE }
 
-/* --- El formulario que nadie entendia -------------------------------------
-   Eran dos cajas con "Clave" y "Valor" al final del panel, sin titulo y sin
-   pertenecer a nada. Ahora esta plegado y dice para que sirve. */
-.memory-abrir {
-    display: flex; align-items: center; gap: 7px; margin: 8px 10px;
-    background: transparent; border: 1px dashed var(--border);
-    border-radius: 8px; padding: 7px 11px; cursor: pointer;
-    color: var(--text-dim); font-family: var(--font-body); font-size: 12px;
-    transition: .14s;
-}
-.memory-abrir:hover { border-color: #7C5CFF; color: var(--text-primary);
-    border-style: solid }
-.memory-abrir[aria-expanded="true"] { border-color: #7C5CFF; color: #7C5CFF;
-    border-style: solid }
-.memory-abrir svg { flex: none }
-
-.memory-add { display: flex; flex-direction: column; gap: 8px; padding: 4px 10px 12px }
-.memory-add[hidden] { display: none }
-.memory-etiqueta { display: flex; flex-direction: column; gap: 4px }
-.memory-etiqueta > span {
-    font-size: 11px; color: var(--text-secondary); font-family: var(--font-body);
-}
-.memory-etiqueta em { color: var(--text-dim); font-style: normal; font-size: 10.5px }
-.memory-input {
-    background: var(--bg-deep); border: 1px solid var(--border); border-radius: 7px;
-    padding: 7px 10px; color: var(--text-primary); font-family: var(--font-body);
-    font-size: 12.5px; outline: none; width: 100%;
-}
-.memory-input:focus { border-color: #7C5CFF }
-.btn-add-memory {
-    background: #7C5CFF; border: none; border-radius: 7px; color: #fff;
-    padding: 8px 12px; font-family: var(--font-body); font-weight: 600;
-    font-size: 12.5px; cursor: pointer; width: 100%;
-}
-.btn-add-memory:hover { filter: brightness(1.12) }
+/* El formulario suelto de "ensenarle un dato" se fue del panel: era el
+   segundo camino para lo mismo y el peor de los dos. Ahora solo esta el de
+   dentro de la lista, que abre el modal. Ver ui/index.html. */
 
 /* ==========================================================================
    MARKDOWN EN EL CHAT
@@ -2770,32 +2699,46 @@ body::after {
    Tres cosas que se abren de vez en cuando, no tres cosas que se miran. Por
    eso van pequeñas, juntas y abajo: ocupan lo justo para encontrarlas.
    ========================================================================== */
+/* A UN TERCIO. Alfa, 11 de septiembre: «ese panel inferior de skill, piel y
+   paneles deberia ser un poco mas pequeno; un tercio del tamano de esa cinta o
+   mini panel seria suficiente para esos pequenos tres botones».
+
+   Tenia razon y la causa era la forma, no el relleno: los botones eran una
+   COLUMNA —icono arriba, texto debajo— y eso obliga a dos alturas de linea mas
+   el hueco entre ellas. En fila ocupan una sola, y el icono se lee igual.
+
+   Medido: 62px de alto -> 26px. */
 .panel-pie {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
-    padding: 10px 12px 12px;
+    gap: 3px;
+    padding: 3px 10px 4px;
     border-top: 1px solid var(--border);
     margin-top: auto;
 }
 .pie-btn {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
-    gap: 4px;
-    padding: 7px 4px;
+    justify-content: center;
+    gap: 5px;
+    padding: 3px 2px;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 5px;
     color: var(--text-dim);
     font-family: var(--font-mono);
-    font-size: 9px;
-    letter-spacing: 0.08em;
+    font-size: 8.5px;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     cursor: pointer;
     transition: all 0.15s ease;
+    /* El nombre se va antes que el icono cuando el panel se estrecha: un
+       icono sin nombre sigue siendo pulsable, un nombre cortado no dice nada. */
+    white-space: nowrap; overflow: hidden;
 }
-.pie-btn svg { width: 15px; height: 15px; }
+.pie-btn svg { width: 12px; height: 12px; flex: none; }
+@container (max-width: 150px) { .pie-btn span { display: none } }
 .pie-btn:hover { color: var(--accent-secondary); border-color: var(--border); background: var(--bg-hover); }
 .pie-btn:focus-visible { outline: 2px solid var(--accent-secondary); outline-offset: 1px; }
 
@@ -4809,3 +4752,42 @@ body::after {
     max-width: 100%;
 }
 .parada-marca svg { width: 11px; height: 11px; flex: 0 0 auto; opacity: .95; }
+
+/* ==========================================================================
+   LAS ORGANIZACIONES DE PANELES
+   Alfa, 11 de septiembre: «que el usuario reubique los paneles y pueda
+   personalizar un perfil y guardarlo como OrganizacionTrabajo, Organizacion2,
+   darle un nombre personalizado... asi el Usuario puede ir haciendo perfiles
+   de su interfaz a su gusto para diferentes usos, o en caso de que en el mismo
+   computador varios usuarios usen la aplicacion».
+   ========================================================================== */
+.perfiles-grupo { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; }
+.perfiles-nota {
+    margin: 0 0 8px; font-size: 11px; line-height: 1.45;
+    color: var(--text-dim); font-family: var(--font-body);
+}
+/* La X de borrar vive DENTRO del boton del perfil: una fila de papeleras al
+   lado ocuparia tanto como los propios nombres. */
+.opcion .perfil-borrar {
+    margin-left: 7px; opacity: .45; font-size: 14px; line-height: 1;
+    padding: 0 2px; border-radius: 3px;
+}
+.opcion .perfil-borrar:hover { opacity: 1; color: #F43F5E; background: rgba(244,63,94,.12) }
+.opcion-guardar { border-style: dashed !important; }
+
+.perfil-nombre { display: inline-flex; gap: 5px; align-items: center; }
+.perfil-nombre input {
+    background: var(--bg-deep); border: 1px solid var(--accent-secondary);
+    border-radius: 6px; padding: 5px 8px; width: 150px;
+    color: var(--text-primary); font-family: var(--font-body); font-size: 12px;
+    outline: none;
+}
+.perfil-nombre button {
+    background: var(--accent-secondary); border: none; border-radius: 6px;
+    padding: 5px 10px; cursor: pointer; color: var(--bg-deep);
+    font-family: var(--font-body); font-size: 11.5px; font-weight: 600;
+}
+
+/* Una columna apagada: sus botones de sitio no se pueden pulsar, porque
+   colocar algo que no se ve no significa nada. */
+.opcion:disabled { opacity: .35; cursor: not-allowed; }

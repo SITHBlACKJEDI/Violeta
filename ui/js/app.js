@@ -14,9 +14,6 @@ const btnNewChat = document.getElementById('btn-new-chat');
 const btnEditName = document.getElementById('btn-edit-name');
 const currentSessionName = document.getElementById('current-session-name');
 const memoryList = document.getElementById('memory-list');
-const memoryKey = document.getElementById('memory-key');
-const memoryValue = document.getElementById('memory-value');
-const btnAddMemory = document.getElementById('btn-add-memory');
 const btnSettings = document.getElementById('btn-settings');
 
 let currentSession = null;
@@ -926,10 +923,16 @@ function renderMemory() {
 
     content.appendChild(pillsContainer);
 
-    // Add button (pill style, dashed border)
+    // EL UNICO CAMINO PARA METER UN DATO A MANO.
+    //
+    // Lleva el nombre que Alfa ya conoce —«Ensenarle un dato»— porque es el
+    // que buscaba cuando encontro el formulario viejo. Y vive AQUI DENTRO,
+    // en la lista que hace scroll, que es lo que impide que su boton de
+    // guardar se vuelva a quedar fuera de la pantalla.
     const addBtn = document.createElement('button');
     addBtn.className = 'memory-add-pill';
-    addBtn.textContent = '+ Añadir a memoria';
+    addBtn.innerHTML = '<span>+</span> Enseñarle un dato';
+    addBtn.title = 'Guardar algo que quieres que recuerde siempre';
     addBtn.addEventListener('click', () => {
         showEditModal({ mode: 'add', category: 'facts' });
     });
@@ -1288,21 +1291,68 @@ function showEditModal({ mode, category, index, field }) {
         fieldSource.value = 'system'; fieldName.value = ''; fieldDescription.value = '';
     }
 
+    // El selector de categoria solo tiene sentido al ANADIR: al editar, la
+    // categoria ya la decidio el sitio desde donde se abrio, y ofrecer
+    // cambiarla prometeria un movimiento entre categorias que el servidor no
+    // sabe hacer.
+    const filaCat = document.getElementById('edit-row-categoria');
+    const selCat = document.getElementById('edit-field-categoria');
+    if (filaCat && selCat) {
+        filaCat.style.display = mode === 'add' ? 'flex' : 'none';
+        if (mode === 'add') {
+            selCat.value = catPlural;
+            // Al cambiar de categoria cambian los campos: una habilidad pide
+            // nombre y descripcion, un hecho pide clave y valor. Se vuelve a
+            // abrir el modal en vez de duplicar la tabla de campos aqui.
+            selCat.onchange = function () {
+                showEditModal({ mode: 'add', category: selCat.value });
+            };
+        }
+    }
+
     modal.dataset.mode = mode;
     modal.dataset.category = category;
     modal.dataset.index = index || '';
     modal.dataset.field = field || '';
     modal.classList.add('active');
+    // El foco al primer campo que se ve: si no, hay que ir a buscarlo con el
+    // raton cada vez.
+    const primero = modal.querySelector('.edit-row:not([style*="none"]) input, '
+                                        + '.edit-row:not([style*="none"]) textarea');
+    if (primero) setTimeout(function () { primero.focus(); }, 30);
 }
 
 document.getElementById('btn-close-edit-memory')?.addEventListener('click', () => {
     document.getElementById('edit-memory-modal').classList.remove('active');
 });
 
+// Esc y clic fuera cierran. Alfa del formulario viejo: «no tiene un boton de
+// cerrar o devolverse o salir de esa seleccion». La X ya existe en el modal,
+// pero estas dos son las que se prueban ANTES de buscar la X.
+(function cerrarModalMemoria() {
+    const modal = document.getElementById('edit-memory-modal');
+    if (!modal) return;
+    modal.addEventListener('mousedown', function (e) {
+        // Solo el fondo: un clic que empieza DENTRO y arrastra fuera —lo que
+        // pasa al seleccionar texto de un campo— no debe cerrar nada.
+        if (e.target === modal) modal.classList.remove('active');
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && modal.classList.contains('active')) {
+            modal.classList.remove('active');
+            e.stopPropagation();
+        }
+    });
+})();
+
 document.getElementById('btn-save-edit-memory')?.addEventListener('click', async () => {
     const modal = document.getElementById('edit-memory-modal');
     const mode = modal.dataset.mode;
-    const category = modal.dataset.category;
+    // Al anadir manda lo que eligio Alfa en el selector, no con lo que se
+    // abrio el modal.
+    const selCat = document.getElementById('edit-field-categoria');
+    const category = (mode === 'add' && selCat && selCat.value)
+        ? selCat.value : modal.dataset.category;
     const index = modal.dataset.index;
     const fieldKey = document.getElementById('edit-field-key').value.trim();
     const fieldValue = document.getElementById('edit-field-value').value.trim();
@@ -1343,21 +1393,24 @@ document.getElementById('btn-save-edit-memory')?.addEventListener('click', async
         }
         modal.classList.remove('active');
         loadMemory();
-    } catch (e) { console.error(e); }
+        // QUE SE VEA QUE SE GUARDO. Antes el modal se cerraba y ya: no habia
+        // forma de saber si habia entrado o si se habia perdido, y el
+        // formulario viejo era peor todavia —se quedaba abierto con los campos
+        // llenos, que se lee como «no ha hecho nada»—.
+        if (window.Avisos) {
+            const nombre = (MEMORY_CATEGORIES[category] || {}).label || category;
+            Avisos.poner('Guardado en ' + nombre + '. Lo recordara en todas las '
+                         + 'conversaciones.', 'violeta', 'Memoria', 'mem');
+        }
+    } catch (e) {
+        console.error(e);
+        if (window.Avisos) {
+            Avisos.poner('No se pudo guardar: ' + e.message, 'violeta', 'Memoria', 'mem');
+        }
+    }
 });
 
 // Mantener compatibilidad con botón viejo "Agregar" del footer del sidebar
-btnAddMemory?.addEventListener('click', async () => {
-    const key = memoryKey?.value.trim();
-    const value = memoryValue?.value.trim();
-    if (!key || !value) return;
-    try {
-        await fetch('/api/memory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: 'fact', key, value }) });
-        if (memoryKey) memoryKey.value = '';
-        if (memoryValue) memoryValue.value = '';
-        loadMemory();
-    } catch (e) { console.error(e); }
-});
 
 // --- PERSONALITY (settings) ---
 async function loadPersonality() {
@@ -2741,19 +2794,6 @@ async function chatStream(cuerpo) {
     return final || { error: 'el servidor corto el stream sin decir como acabo' };
 }
 
-// El formulario de "ensenarle un dato" se pliega. Antes eran dos cajas sueltas
-// al final del panel con "Clave" y "Valor" y sin decir de que iban.
-(function plegarMemoria() {
-    const boton = document.getElementById('memory-abrir');
-    const caja = document.getElementById('memory-add');
-    if (!boton || !caja) return;
-    boton.addEventListener('click', function () {
-        const abierto = caja.hidden;
-        caja.hidden = !abierto;
-        boton.setAttribute('aria-expanded', String(abierto));
-        if (abierto) document.getElementById('memory-key')?.focus();
-    });
-})();
 
 // ==========================================================================
 // EL TERMINAL SE ARRASTRA

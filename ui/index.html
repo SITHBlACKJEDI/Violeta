@@ -518,29 +518,21 @@
                 <div class="memory-list" id="memory-list">
                     <div class="memory-empty">Sin memoria registrada aun.</div>
                 </div>
-                <!-- Estas dos cajas decian solo "Clave" y "Valor", sueltas al
-                     final del panel y sin pertenecer a nada: Alfa no sabia que
-                     eran. Sirven para meterle un dato a mano a la memoria, y
-                     ahora lo dicen y estan plegadas hasta que se piden. -->
-                <button class="memory-abrir" id="memory-abrir" aria-expanded="false">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-                    Enseñarle un dato
-                </button>
-                <div class="memory-add" id="memory-add" hidden>
-                    <label class="memory-etiqueta">
-                        <span>Qué es <em>una palabra: cumpleaños, ciudad…</em></span>
-                        <input type="text" id="memory-key" class="memory-input"
-                               placeholder="cumpleaños" autocomplete="off">
-                    </label>
-                    <label class="memory-etiqueta">
-                        <span>Qué vale</span>
-                        <input type="text" id="memory-value" class="memory-input"
-                               placeholder="3 de marzo" autocomplete="off">
-                    </label>
-                    <button class="btn-add-memory" id="btn-add-memory">
-                        Guardarlo en su memoria
-                    </button>
-                </div>
+                <!-- AQUI HABIA UN SEGUNDO FORMULARIO, y ese era el problema.
+                     Alfa, 11 de septiembre: «eso de ensenarle un dato deberiamos
+                     acomodarlo en otro lugar o hacerlo parte de una de las
+                     opciones de memoria persistente, no por fuera aislado».
+
+                     Habia DOS maneras de meter un dato a mano: esta —dos cajas
+                     sueltas colgando del panel, sin cerrar, sin confirmacion, y
+                     con el boton de guardar cortado porque `.memory-section`
+                     recorta lo que se sale— y la de dentro de la lista, que abre
+                     un modal con titulo, categorias y su X.
+
+                     Alfa encontro esta porque estaba MAS a la vista. Asi que se
+                     va, y la buena se queda con el nombre que el ya reconoce.
+                     Vive dentro de `.memory-list`, o sea dentro de lo que hace
+                     scroll: el boton cortado no puede volver a pasar. -->
             </div>
 
             <!-- EL PIE DEL PANEL. Tres cosas que se abren de vez en cuando,
@@ -690,92 +682,31 @@
                 <button class="btn-close" id="btn-close-edit-memory">&times;</button>
             </div>
             <div class="modal-body">
-                <div class="edit-row">
-                    <label>Clave / Nombre</label>
-                    <input type="text" id="edit-field-key" class="config-input" placeholder="clave">
-                </div>
-                <div class="edit-row">
-                    <label>Valor</label>
-                    <textarea id="edit-field-value" class="config-input" rows="3" placeholder="valor o contenido"></textarea>
-                </div>
-                <div class="edit-row">
-                    <label>Categoría / Contexto</label>
-                    <input type="text" id="edit-field-context" class="config-input" placeholder="general">
-                </div>
-                <div class="edit-row">
-                    <label>Origen</label>
-                    <select id="edit-field-source" class="config-input">
-                        <option value="system">system (yo misma)</option>
-                        <option value="user">user (me lo dijiste)</option>
-                        <option value="observation">observation (inferido)</option>
+                <!-- LO PRIMERO ES PARA QUE SIRVE ESTO. Alfa abrio el formulario
+                     viejo «porque senti curiosidad de para que sirve esa funcion»
+                     y se encontro dos cajas que decian «Que es» y «Que vale» sin
+                     contexto ninguno. La pregunta no era como rellenarlas: era
+                     QUE estaba rellenando. -->
+                <p class="modal-nota" id="edit-memory-para-que">
+                    Lo que guardes aqui se lo lleva a TODAS las conversaciones,
+                    aunque empieces un chat nuevo.
+                </p>
+                <!-- Y donde va, eligiendolo. Antes el boton entraba siempre por
+                     «Hechos» sin decirlo, asi que las otras nueve categorias de
+                     la memoria solo se podian tocar editando algo que ya
+                     existiera: para estrenar una habia que tener una. -->
+                <div class="edit-row" id="edit-row-categoria">
+                    <label>Donde lo guardo</label>
+                    <select id="edit-field-categoria" class="config-input">
+                        <option value="facts">Hechos — un dato suelto: cumpleanos, ciudad</option>
+                        <option value="preferences">Preferencias — como te gusta que trabaje</option>
+                        <option value="projects">Proyectos — en que andas metido</option>
+                        <option value="skills">Habilidades — algo que quieres que sepa hacer</option>
+                        <option value="learning">Aprendizaje — algo que note sobre ti</option>
+                        <option value="daily_log">Bitacora — que paso hoy</option>
+                        <option value="personality_evolution">Personalidad — como quieres que sea</option>
                     </select>
                 </div>
-                <div class="edit-row">
-                    <label>Nombre</label>
-                    <input type="text" id="edit-field-name" class="config-input" placeholder="nombre">
-                </div>
-                <div class="edit-row">
-                    <label>Descripción</label>
-                    <textarea id="edit-field-description" class="config-input" rows="3" placeholder="descripción"></textarea>
-                </div>
-                <button class="btn-save-config" id="btn-save-edit-memory">GUARDAR</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- RENAME MODAL -->
-    <div class="modal-overlay" id="rename-modal">
-        <div class="modal modal-small">
-            <div class="modal-header">
-                <h3>RENOMBRAR CHAT</h3>
-                <button class="btn-close" id="btn-close-rename">&times;</button>
-            </div>
-            <div class="modal-body">
-                <input type="text" id="rename-input" class="config-input" placeholder="Nuevo nombre">
-                <button class="btn-save-config" id="btn-confirm-rename">RENOMBRAR</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- DELETE CONFIRMATION MODAL -->
-    <div class="modal-overlay" id="delete-modal">
-        <div class="modal modal-small">
-            <div class="modal-header">
-                <h3>ELIMINAR CHAT</h3>
-                <button class="btn-close" id="btn-close-delete">&times;</button>
-            </div>
-            <div class="modal-body">
-                <p class="delete-warning">Estas seguro de que quieres eliminar este chat? Esta accion no se puede deshacer.</p>
-                <div class="delete-actions">
-                    <button class="btn-cancel" id="btn-cancel-delete">CANCELAR</button>
-                    <button class="btn-delete" id="btn-confirm-delete">ELIMINAR</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- NAME SETUP MODAL -->
-    <div class="modal-overlay" id="name-modal">
-        <div class="modal modal-small">
-            <div class="modal-header">
-                <h3>HOLA, SOY VIOLETA</h3>
-            </div>
-            <div class="modal-body">
-                <p class="delete-warning">Es la primera vez que nos conocemos. ¿Cómo te llamas?</p>
-                <input type="text" id="name-input" class="config-input" placeholder="Tu nombre">
-                <button class="btn-save-config" id="btn-confirm-name">EMPEZAR</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- EDIT MEMORY MODAL (reutilizable para añadir/editar cualquier categoría) -->
-    <div class="modal-overlay" id="edit-memory-modal">
-        <div class="modal modal-small">
-            <div class="modal-header">
-                <h3 id="edit-memory-title">Editar memoria</h3>
-                <button class="btn-close" id="btn-close-edit-memory">&times;</button>
-            </div>
-            <div class="modal-body">
                 <div class="edit-row">
                     <label>Clave / Nombre</label>
                     <input type="text" id="edit-field-key" class="config-input" placeholder="clave">
@@ -879,23 +810,15 @@
                 <button class="btn-close" id="btn-close-paneles">&times;</button>
             </div>
             <div class="modal-body">
-                <p class="modal-nota">No a todo el mundo le sirve el chat en el
-                centro. Muévelos, y si no te convence, vuelve a como estaba.</p>
+                <!-- Las filas ya no estan escritas aqui: las pinta
+                     ui/js/paneles.js, una por columna. Antes habia UN ajuste
+                     —«donde va el chat»— para ordenar TRES columnas, y por eso
+                     Alfa elegia una cosa y se movia otra. -->
+                <p class="modal-nota">Cada panel va donde tú digas. Si no te
+                convence, vuelve a como venía; y si te gusta, guárdalo con un
+                nombre para volver cuando quieras.</p>
 
-                <div class="config-group">
-                    <label>Dónde va el chat</label>
-                    <div class="opciones-fila" id="op-chat"></div>
-                </div>
-
-                <div class="config-group">
-                    <label>El banco de trabajo</label>
-                    <div class="opciones-fila" id="op-banco"></div>
-                </div>
-
-                <div class="config-group">
-                    <label>Qué se ve</label>
-                    <div class="opciones-fila" id="op-visibles"></div>
-                </div>
+                <div id="paneles-cuerpo"></div>
 
                 <button class="btn-restaurar" id="btn-restaurar-paneles">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
@@ -959,6 +882,7 @@
     <script src="/js/markdown.js?v=__VERSION__"></script>
     <script src="/js/animo.js?v=__VERSION__"></script>
     <script src="/js/cuentas.js?v=__VERSION__"></script>
+    <script src="/js/paneles.js?v=__VERSION__"></script>
     <script src="/js/avatar.js?v=__VERSION__"></script>
     <script src="/js/codigo.js?v=__VERSION__"></script>
     <script src="/js/copiar.js?v=__VERSION__"></script>
