@@ -2727,6 +2727,12 @@ async function chatStream(cuerpo) {
                 // declaro nada, el LED se queda como estaba: aqui NO se
                 // inventa un animo, que es la mitad honesta de la idea.
                 if (ev.animo && window.VioletaAnimo) VioletaAnimo.poner(ev.animo);
+                // LOS TOKENS DE VERDAD, los que conto el motor. El contador
+                // de contexto los prefiere a su propia estimacion. Ver
+                // ui/js/cuentas.js y core/cuentas.py.
+                if (ev.cuentas && window.VioletaCuentas) {
+                    VioletaCuentas.poner(ev.cuentas, 'chat');
+                }
             } else if (ev.tipo === 'error') {
                 final = { error: ev.error };
             }

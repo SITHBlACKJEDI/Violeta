@@ -195,7 +195,7 @@ class OllamaBackend(RespetaReposo):
             self.base_url = base_url.rstrip("/")
 
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
-                        parar=None):
+                        parar=None, cuentas=None):
         """Va soltando el texto según el modelo lo genera.
 
         Es un generador: quien lo consume decide a qué ritmo lo enseña. El
@@ -204,6 +204,14 @@ class OllamaBackend(RespetaReposo):
 
         `parar` es una función sin argumentos que devuelve True cuando Alfa ha
         pulsado el botón de parada.
+
+        `cuentas` es una función que se llama UNA vez, al final, con los
+        tokens que dice el motor: los de verdad, no los estimados a cuatro
+        caracteres. Viene en la línea que trae `done: true`, la misma que hoy
+        se tiraba porque su campo `response` está vacío. Un callback y no un
+        atributo del backend a propósito: el chat y el agente pueden estar
+        generando a la vez sobre la misma instancia, y un atributo compartido
+        le daría a uno las cuentas del otro.
 
         POR QUÉ HACE FALTA UN VIGILANTE Y NO BASTA CON MIRAR LA BANDERA.
         Mirarla entre trozo y trozo parece suficiente y no lo es: con
@@ -265,6 +273,17 @@ class OllamaBackend(RespetaReposo):
                 trozo = delta_ollama(linea)
                 if trozo:
                     yield trozo
+                # La ultima linea trae `done: true` y con ella los contadores.
+                # Nunca puede tumbar la generacion: el texto ya esta entregado
+                # y unas cuentas que fallan no valen una respuesta perdida.
+                if cuentas is not None and linea:
+                    try:
+                        d = json.loads(linea)
+                        if d.get("done"):
+                            from core.cuentas import de_ollama
+                            cuentas(de_ollama(d))
+                    except Exception:
+                        pass
         except Exception as e:
             # Si el vigilante cerró la respuesta, la excepción es ESPERADA y no
             # se le enseña a Alfa como un fallo: él acaba de pedir que pare.

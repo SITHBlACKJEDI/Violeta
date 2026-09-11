@@ -90,8 +90,23 @@
 
         ctxTexto.textContent = marca + miles(c.contexto) + ' ctx · ' + papel;
 
+        // EL NÚMERO DEL MOTOR MANDA SOBRE MI ESTIMACIÓN.
+        //
+        // La estimación contaba el texto VISIBLE del chat a cuatro caracteres
+        // por token, y eso deja fuera el prompt de sistema, la personalidad,
+        // la memoria y las habilidades — que sí van en lo que se le manda al
+        // modelo. O sea que se quedaba corta siempre, y hacia el lado que hace
+        // daño: decía que quedaba sitio cuando ya no quedaba.
+        //
+        // `prompt` del motor es el prompt ENTERO, que es exactamente lo que
+        // ocupa la ventana ahora mismo.
+        const real = window.VioletaCuentas ? VioletaCuentas.leer(papel) : null;
         const hilo = document.getElementById('chat-messages');
-        const gastado = aTokens(hilo ? hilo.innerText : '');
+        const gastado = real ? real.prompt : aTokens(hilo ? hilo.innerText : '');
+        // Sin el `~` cuando el número es del motor: esa tilde es lo único que
+        // distingue un dato de una suposición, y ponerla en los dos casos la
+        // vacía de significado.
+        const casi = real ? '' : '~';
         const pct = Math.min(100, Math.round(100 * gastado / c.contexto));
         ctxBarra.style.width = supuesto ? '0%' : pct + '%';
         ctxCaja.className = 'contexto'
@@ -105,7 +120,13 @@
                   + ' es un valor de reserva, no una medida, asi que no se '
                   + 'pinta el porcentaje.'
                 : miles(c.contexto) + ' tokens de contexto\n'
-                  + '~' + miles(gastado) + ' gastados (' + pct + '%)');
+                  + casi + miles(gastado) + ' gastados (' + pct + '%)'
+                  + (real
+                      ? '\nContados por el motor, prompt entero incluido'
+                        + (real.tokS ? '. Ultima respuesta a '
+                            + String(real.tokS).replace('.', ',') + ' tok/s' : '')
+                      : '\nEstimado a 4 caracteres por token: solo cuenta lo '
+                        + 'que se ve, no el prompt de sistema'));
 
         // Lo que el modelo AGUANTA frente a lo que este arranque sirve. Alfa
         // lanza llama-server a mano con -c, y saber que tiene 32K puestos de
@@ -181,6 +202,11 @@
     // franja, con su identidad y su X, como pidio Alfa.
 
     caja.addEventListener('input', contar);
+    // Cuando llegan los tokens del motor, repintar YA. El observador de abajo
+    // llegaria casi siempre —el cierre de la burbuja mueve el DOM justo
+    // despues— pero depender de eso es depender del orden de dos cosas que no
+    // tienen por que ir juntas.
+    if (window.VioletaCuentas) VioletaCuentas.alLlegar(pintarContexto);
     // Lo gastado cambia con cada respuesta, no con cada tecla.
     const hilo = document.getElementById('chat-messages');
     if (hilo) {

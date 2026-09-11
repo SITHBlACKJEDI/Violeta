@@ -1,3 +1,5 @@
+import json
+
 import requests
 
 
@@ -132,7 +134,7 @@ class LlamacppBackend(RespetaReposo):
         return self._supports_chat
 
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
-                        parar=None):
+                        parar=None, cuentas=None):
         """Va soltando el texto según el modelo lo genera (SSE estilo OpenAI).
 
         `parar` es el botón de STOP, igual que en el backend de Ollama. El
@@ -154,11 +156,17 @@ class LlamacppBackend(RespetaReposo):
         resp = None
         vigilante = None
         try:
+            cuerpo = {"model": self.model_path or "local", "messages": mensajes,
+                      "temperature": temperature, "stream": True}
+            # HAY QUE PEDIRLAS. llama.cpp no manda los contadores en un stream
+            # salvo que se le diga, y sin esto el stream termina sin un solo
+            # campo de conteo: parece que el motor no los tiene. Medido hoy
+            # contra el router de esta maquina, con y sin la opcion.
+            if cuentas is not None:
+                cuerpo["stream_options"] = {"include_usage": True}
             resp = requests.post(
                 f"{self.base_url}/v1/chat/completions",
-                json={"model": self.model_path or "local", "messages": mensajes,
-                      "temperature": temperature, "stream": True},
-                timeout=300, stream=True,
+                json=cuerpo, timeout=300, stream=True,
             )
             resp.raise_for_status()
 
@@ -190,6 +198,21 @@ class LlamacppBackend(RespetaReposo):
                 trozo = delta_openai(linea)
                 if trozo:
                     yield trozo
+                # El trozo con `usage` llega al final y no trae texto, asi que
+                # `delta_openai` lo descarta. Unas cuentas que fallan no valen
+                # una respuesta perdida: por eso el try de al lado.
+                if cuentas is not None and linea:
+                    try:
+                        t = linea.decode("utf-8", "replace") if isinstance(linea, bytes) else str(linea)
+                        if t.startswith("data: "):
+                            t = t[6:]
+                        if t.strip() and t.strip() != "[DONE]":
+                            d = json.loads(t)
+                            if d.get("usage") or d.get("timings"):
+                                from core.cuentas import de_llamacpp
+                                cuentas(de_llamacpp(d))
+                    except Exception:
+                        pass
         except Exception as e:
             # Si lo cerró el vigilante, no es un fallo: Alfa acaba de pedirlo.
             if parar is not None:

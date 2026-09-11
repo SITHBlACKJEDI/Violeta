@@ -381,6 +381,12 @@ class VioletaAgent:
         # dentro y Python no deja reasignar una variable del cierre sin esto.
         parado_por_alfa = [False]
 
+        # Los tokens de VERDAD, los que cuenta el motor. Hasta hoy se estimaban
+        # a cuatro caracteres por token, y por eso el rotulo llevaba una tilde:
+        # `~75 gastados`. Ver core/cuentas.py.
+        from .cuentas import vacias as _cuentas_vacias
+        cuentas_motor = [_cuentas_vacias()]
+
         backend = getattr(self.router, "active_backend", None)
         if not hasattr(backend, "generate_stream"):
             # Backend que no sabe transmitir: una sola entrega. Mejor eso que
@@ -418,11 +424,16 @@ class VioletaAgent:
             # stop a un chat que no contesta.
             import inspect as _inspect
             try:
-                _acepta_parar = "parar" in _inspect.signature(
-                    backend.generate_stream).parameters
+                _acepta = _inspect.signature(backend.generate_stream).parameters
             except (TypeError, ValueError):
-                _acepta_parar = False
-            _kw = {"parar": lambda: _parado("chat")} if _acepta_parar else {}
+                _acepta = {}
+            _kw = {}
+            if "parar" in _acepta:
+                _kw["parar"] = lambda: _parado("chat")
+            # Lo mismo con las cuentas, y por el mismo motivo: un backend que
+            # no las acepte se queda sin contador, no sin voz.
+            if "cuentas" in _acepta:
+                _kw["cuentas"] = lambda c: cuentas_motor.__setitem__(0, c)
             for trozo in backend.generate_stream(user_message, system, temperature, **_kw):
                 # El stop, entre trozo y trozo. Aqui si se puede cortar en
                 # seco: lo que se pierde es texto a medio escribir, no un
@@ -515,6 +526,7 @@ class VioletaAgent:
                 pass
             yield {"tipo": "fin", "success": True, "parado": True,
                    "content": completo + aviso,
+                   "cuentas": cuentas_motor[0],
                    "model_used": getattr(self.router, "active_model", None)}
             return
 
@@ -553,7 +565,10 @@ class VioletaAgent:
         if limpio.startswith(ya_enviado) and len(limpio) > len(ya_enviado):
             yield {"tipo": "texto", "fragmento": limpio[len(ya_enviado):]}
 
-        yield {"tipo": "fin", **resultado}
+        # Las cuentas del motor van en el cierre, no en `resultado`: `chat()`
+        # no las conoce —no es quien transmitio— y meterselas ahi obligaria a
+        # que las llevara el camino no-streaming, donde no existen.
+        yield {"tipo": "fin", **resultado, "cuentas": cuentas_motor[0]}
 
     def chat(self, user_message: str, temperature: float = 0.7,
              auto_confirm: bool = False, history: list = None,
