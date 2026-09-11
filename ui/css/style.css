@@ -5402,3 +5402,110 @@ body::after {
    abajo». Del rótulo a la lista había 8+8=16px; quedan 5. */
 .nav-herramientas .section-header { padding: 8px 14px 4px }
 .herramientas-lista { padding: 1px 8px 8px }
+
+/* ==========================================================================
+   LOS ESTILOS DEL TERMINAL  ·  ui/js/estilos_terminal.js
+   Alfa: «esos iconos se ven como muy crayola, como muy primaria; hagamos algo
+   que sea como de maestría de universidad, unos iconos más de desarrollador».
+   Y: «el estilo que tiene en este momento guárdalo porque también me gusta».
+
+   Un estilo cambia iconografía, tipografía Y densidad a la vez. Si sólo
+   cambiaran los colores, saldrían cinco variantes que se parecen y elegir
+   dejaría de significar algo.
+   ========================================================================== */
+.cli-output, .cli-input, .cli-prompt {
+    font-family: var(--cli-letra, var(--font-mono));
+    font-size: var(--cli-tam, 12.5px);
+    letter-spacing: var(--cli-espaciado, 0);
+}
+.cli-output { line-height: var(--cli-alto, 1.5); }
+
+/* El color propio de Alfa, si lo eligió, gana sobre el del estilo. */
+.cli-output [class^="cli-"] { color: var(--cli-color-propio, inherit); }
+
+/* --- ÁMBAR: terminal de fósforo. Un solo color para todo, que es lo que le
+   da el carácter: en un CRT no había paleta. --- */
+.cli-panel.cli-unicolor .cli-output,
+.cli-panel.cli-unicolor .cli-output .cli-out,
+.cli-panel.cli-unicolor .cli-output .cli-dim,
+.cli-panel.cli-unicolor .cli-output .cli-ok,
+.cli-panel.cli-unicolor .cli-output .cli-warn {
+    color: var(--cli-unicolor, #F5A524) !important;
+}
+.cli-panel.cli-unicolor .cli-output .cli-dim { opacity: .6 }
+.cli-panel.cli-unicolor .cli-output .cli-err { color: #FF6B6B !important }
+.cli-panel.cli-unicolor { text-shadow: 0 0 6px rgba(245,165,36,.28) }
+
+/* --- BITÁCORA: las marcas son palabras, así que van encuadradas para que la
+   columna quede alineada y se pueda leer en vertical. --- */
+.cli-panel.cli-encuadrado .cli-output > div { display: flex; gap: 8px }
+.cli-panel.cli-encuadrado .cli-output > div::first-letter { letter-spacing: 0 }
+
+/* --- PAPEL: claro. El único que invierte el fondo, y por eso hay que repintar
+   todos los tonos: un color que sólo vale sobre negro aquí desaparece. --- */
+.cli-panel.cli-claro {
+    background: #F7F5F0;
+    color: #23272E;
+}
+.cli-panel.cli-claro .cli-output { color: #23272E }
+.cli-panel.cli-claro .cli-output .cli-dim { color: #6B7280 }
+.cli-panel.cli-claro .cli-output .cli-ok { color: #0F7B3E }
+.cli-panel.cli-claro .cli-output .cli-err { color: #B42318 }
+.cli-panel.cli-claro .cli-output .cli-warn { color: #9A5B00 }
+.cli-panel.cli-claro .cli-output .cli-out { color: #1F2937 }
+.cli-panel.cli-claro .cli-cab,
+.cli-panel.cli-claro .cli-barra { background: #EEEAE2; border-color: #DCD6CA }
+.cli-panel.cli-claro .cli-input { background: #FFF; color: #23272E; border-color: #DCD6CA }
+.cli-panel.cli-claro .cli-prompt { color: #6B7280 }
+
+/* ==========================================================================
+   EL PANEL DE ESTILOS, en Config
+   ========================================================================== */
+.est-lista { display: flex; flex-direction: column; gap: 7px; margin-bottom: 18px }
+.est-opcion {
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+    text-align: left; background: var(--bg-deep);
+    border: 1px solid var(--border); border-radius: 9px;
+    padding: 10px 13px; cursor: pointer; transition: .14s;
+}
+.est-opcion b {
+    color: var(--text-primary); font-family: var(--font-body);
+    font-size: 13.5px; font-weight: 600;
+}
+.est-opcion span {
+    grid-column: 1; color: var(--text-dim);
+    font-family: var(--font-body); font-size: 11.5px;
+}
+/* La muestra: las marcas de ESE estilo, con SU tipografía. Es lo que evita
+   tener que probarlos uno a uno para ver en qué se diferencian. */
+.est-muestra {
+    grid-row: 1 / 3; grid-column: 2; align-self: center;
+    display: flex; gap: 7px; align-items: center;
+    padding: 5px 9px; border-radius: 6px;
+    background: #05060d; border: 1px solid var(--border);
+    font-size: 12px; color: var(--accent-secondary); white-space: nowrap;
+}
+.est-muestra.claro { background: #F7F5F0; color: #23272E; border-color: #DCD6CA }
+.est-opcion:hover { border-color: #7C5CFF }
+.est-opcion[aria-pressed="true"] {
+    border-color: var(--accent-secondary); background: var(--bg-hover);
+}
+
+.est-letra { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+.est-letra label {
+    display: block; font-family: var(--font-mono); font-size: 10.5px;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim);
+    margin-bottom: 5px;
+}
+.est-letra .config-input { width: 100% }
+.est-color { display: flex; gap: 8px; align-items: center }
+.est-color input[type="color"] {
+    width: 38px; height: 32px; padding: 0; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--bg-deep); cursor: pointer;
+}
+.est-restaurar {
+    margin-top: 12px; background: transparent; border: 1px dashed var(--border);
+    border-radius: 7px; padding: 6px 12px; color: var(--text-dim);
+    font-family: var(--font-body); font-size: 12px; cursor: pointer;
+}
+.est-restaurar:hover { border-style: solid; color: var(--text-primary) }

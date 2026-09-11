@@ -1996,8 +1996,30 @@ function terminarDeEscribir() {
     destinoTexto = null;
     // Lo que quedara en la cola se vuelca: nunca perder texto por la animación.
     const texto = (el.dataset.escrito || '') + pendiente;
-    el.textContent = texto ? `💬 ${texto}` : '';
+    el.textContent = texto ? `${marcaCli('texto')} ${texto}` : '';
     if (!texto) el.remove();
+}
+
+// LA MARCA DE CADA MOMENTO SALE DEL ESTILO PUESTO.
+//
+// Estaban escritos a mano dentro de cada `case` de `pintarEvento`, y por eso
+// llevaban ahi desde el principio: cambiarlos pedia editar el codigo del
+// terminal. Alfa: «esos iconos se ven como muy crayola, como muy primaria...
+// hagamos algo mas de desarrollador, de programador real».
+//
+// Si el modulo de estilos no cargo, se cae al emoji de siempre: prefiero el
+// terminal con los iconos viejos a un terminal sin marcas.
+const MARCAS_POR_DEFECTO = {
+    pensando: '\u{1F9E0}', plan: '\u{1F9E0}', ejecutando: '\u2699\uFE0F',
+    ok: '\u2713', mal: '\u2717', texto: '\u{1F4AC}', fin: '\u{1F3C1}',
+    escribiendo: '\u270D\uFE0F',
+};
+function marcaCli(que) {
+    if (window.EstiloTerminal) {
+        const m = EstiloTerminal.marca(que);
+        if (m) return m;
+    }
+    return MARCAS_POR_DEFECTO[que] || '';
 }
 
 // Pinta cada evento en cuanto llega. Esto es lo que convierte una espera
@@ -2006,26 +2028,26 @@ function pintarEvento(ev) {
     try { bancoDesdeEvento(ev); } catch { /* el banco nunca tumba la conversación */ }
     switch (ev.tipo) {
         case 'pensando':
-            vivo(`🧠 pensando… (paso ${ev.paso}/${ev.de})`);
+            vivo(`${marcaCli('pensando')} pensando… (paso ${ev.paso}/${ev.de})`);
             avatarSet('pensando');
             break;
         case 'plan':
             matarLineaViva();
-            cliPrint(`🧠 ${ev.texto}`, 'cli-dim');
+            cliPrint(`${marcaCli('plan')} ${ev.texto}`, 'cli-dim');
             break;
         case 'ejecutando':
             matarLineaViva();
-            cliPrintHtml(`<span class="cli-out">⚙️ ${escapeHtml(ev.humano)}</span>`);
+            cliPrintHtml(`<span class="cli-out">${escapeHtml(marcaCli('ejecutando'))} ${escapeHtml(ev.humano)}</span>`);
             avatarSet('ejecutando');
             break;
         case 'resultado': {
-            const marca = ev.ok ? '✓' : '✗';
+            const marca = marcaCli(ev.ok ? 'ok' : 'mal');
             const cls = ev.ok ? 'cli-ok' : 'cli-err';
             cliPrintHtml(`<span class="${cls}">   ${marca} ${escapeHtml(ev.detalle || '')}</span>`);
             break;
         }
         case 'redactando':
-            vivo('✍️ escribiendo…');
+            vivo(`${marcaCli('escribiendo')} escribiendo…`);
             avatarSet('hablando');
             break;
         case 'texto':                      // llega escribiéndose, no de golpe
@@ -2037,7 +2059,7 @@ function pintarEvento(ev) {
             if (destinoTexto) {
                 terminarDeEscribir();      // ya se escribió en vivo
             } else if (ev.respuesta) {
-                cliPrint(`💬 ${ev.respuesta}`, 'cli-ok');
+                cliPrint(`${marcaCli('texto')} ${ev.respuesta}`, 'cli-ok');
             }
             avatarSet('hablando', 2500);
             break;
@@ -2172,13 +2194,13 @@ async function runAgentInstruction(instruction) {
             if (data.status !== 'needs_confirm') {
                 const pasos = data.steps_executed ?? 0;
                 const modelo = data.model_used || 'modelo desconocido';
-                cliPrint(`🏁 Terminado · ${pasos} paso${pasos === 1 ? '' : 's'} · ${modelo}`, 'cli-dim');
+                cliPrint(`${marcaCli('fin')} Terminado · ${pasos} paso${pasos === 1 ? '' : 's'} · ${modelo}`, 'cli-dim');
                 return;
             }
 
             // Pausó pidiendo permiso: enseñamos el cambio y preguntamos.
             const step = data.pending_step;
-            if (pendiente?.motivo) cliPrint(`🧠 ${pendiente.motivo}`, 'cli-dim');
+            if (pendiente?.motivo) cliPrint(`${marcaCli('plan')} ${pendiente.motivo}`, 'cli-dim');
             previewPendingStep(step);
             avatarSet('ejecutando');   // esperando tu OK — NO volver a reposo
             const approved = await cliConfirm(`Violeta quiere: ${step.human}`);
