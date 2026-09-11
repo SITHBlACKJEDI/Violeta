@@ -44,6 +44,8 @@ final por ser nuevo.
 | 11 | **`/gauntlet` con sus tres niveles** (3.47, C7) | Depende de la 7: un objetivo se descompone en tareas, y las tareas viven en el tablero. Y de la 2: un proceso largo que no se puede parar no se lanza dos veces |
 | 12 | **Memoria entre instrucciones del terminal** (D1) | Lo que más tiempo de modelo desperdicia hoy |
 | 13 | **Servir las tipografías en local** (B3) | Media hora, y cierra la regla 1 |
+| 13b | **Escribir mientras trabaja, con el mensaje en cola visible** (3.60) | Depende del STOP, que ya está. La cola de uno, que se ve y se cancela, resuelve el 80% sin adivinar nada |
+| 13c | **DimensionV** (3.61) | El panel donde Violeta aprende a programarse con el radio de explosión acotado. Va después del bucle de verificación porque ES el bucle de verificación, en pequeño |
 | 14 | **Clase base «herramienta de panel»** (3.51) | Veinte huecos en la tabla de qué puede manejar Violeta. Veinte no se arreglan uno a uno |
 | 15 | **Reorganizar el panel derecho** (3.56) | Nueve categorías planas compitiendo por la misma atención, y la bitácora ahí sin ser memoria |
 | 16 | **Las cinco pestañas del borde** (3.57) | Depende de la 15: las pestañas son el sitio donde va lo que se saque del panel |
@@ -57,6 +59,25 @@ Las carpetas son de cada usuario, se editan en Config → Carpetas, por
 `/api/carpetas`, o pidiéndoselo a Violeta en modo agente con
 `violeta_carpetas`. Y todo `python_run` y `shell_run` deja rastro en la
 bitácora.
+
+**APLAZADAS · lo que decidimos dejar para después, y qué lo devuelve**
+
+Alfa, 10 de septiembre: «esos después debes apuntarlos y recordármelos cuando
+vayamos avanzando». Un aplazado sin **disparador escrito** es un abandono con
+mejores modales, así que cada uno lleva el suyo.
+
+| Aplazada | Por qué no ahora | Qué la devuelve a la cola |
+|---|---|---|
+| **Detectar el hardware** y sugerir modelos | Violeta se diseña para la máquina de Oscar | Cuando Marc haya usado Violeta una semana en la suya |
+| **Primera ejecución guiada** | Depende de la anterior | Con la anterior hecha |
+| **Pestañas de chat** | Las sesiones ya viven en el panel izquierdo: sería una segunda forma de lo mismo | Si Oscar dice que echa de menos tener dos abiertas a la vez |
+| **Editar archivos dentro del IDE** | Es un editor, no un panel: guardar, deshacer, conflictos con el agente. Multiplica por cinco | Cuando el panel IDE lleve dos semanas usándose para leer |
+| **Editor de pieles** | Las pieles ya existen; un editor es para una decisión que se toma una vez | Después de diciembre |
+| **Modelos de imagen** en ÓPTICA | No cabe uno decente en 8 GB junto a un 35B | Si aparece uno que quepa, o si hay segunda tarjeta |
+| **Subagentes** | Con un modelo cargado, «paralelo» significa «más lento» | Si algún día hay dos modelos cargados a la vez |
+| **Clasificar el segundo mensaje** (corrección / añadido / cola) | Es otra vez el problema de que el modelo elija bien, y no está medido | Cuando exista la báscula de elección de herramienta |
+| **Adelgazar el bloque de herramientas** | Medido: llama.cpp cachea el prefijo, cuesta 0,3 s | Si un día el prefijo deja de cachearse |
+| **Partir server.py y agent_mode.py** | Se saca por patrones, no por la mitad | Con cada patrón nuevo que se lleve su parte |
 
 El juicio de cada idea, con lo que le quitaría y por qué, está en
 [IDEAS.md](IDEAS.md) sección 3B.

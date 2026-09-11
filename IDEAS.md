@@ -685,6 +685,97 @@ sobra. Lo que sí falta es el **contador de tokens del agente**, que es el punto
 
 ---
 
+## 3D · La tanda del 10 de septiembre
+
+---
+
+### 3.60 · Mandarle otro mensaje mientras trabaja | Alfa | 📋 sí, y hay que elegir el modelo mental
+
+Alfa: «cuando ya está procesando una tarea debería poder enviarle otro mensaje
+y Violeta debería ponerlo en cola o leerlo inmediatamente si es una
+prioridad... que aprenda a gestionar varias tareas en secuencia».
+
+**La idea es buena y la parte difícil no es la cola: es decidir qué significa
+el segundo mensaje.** Hay tres cosas distintas que un humano hace con el mismo
+gesto, y si no se distinguen, el resultado sorprende:
+
+| lo que Alfa quiere decir | ejemplo | qué debería pasar |
+|---|---|---|
+| **corregir** lo que está haciendo | «no, en la otra carpeta» | parar, y rehacer con lo nuevo |
+| **añadir** a lo que está haciendo | «y de paso mira el log» | seguir, y meterlo en el mismo trabajo |
+| **encolar** algo aparte | «luego revisa los tests» | terminar esto y empezar aquello |
+
+Adivinar cuál de las tres es con un modelo de 9B es una lotería, y equivocarse
+en la primera es caro: sigue trabajando en la carpeta mala.
+
+**Lo que haría, y en este orden.** Primero lo aburrido y seguro: que el
+promptiador acepte escribir mientras trabaja y el mensaje quede **en cola con
+su chip visible**, con un botón para «mandarlo ya» que equivale a parar y
+reenviar. Una cola de uno que se ve y se puede cancelar resuelve el 80% del
+caso real sin adivinar nada.
+
+Lo listo —clasificar corrección, añadido o cola— después, y midiéndolo, porque
+es otra vez el problema de que el modelo elija bien. Y con la regla de siempre:
+si no está seguro, pregunta en vez de suponer.
+
+**Depende del STOP**, que ya está: sin poder parar, «corregir» no se puede
+implementar de ninguna manera.
+
+---
+
+### 3.61 · DimensionV: el panel donde Violeta aprende a programarse | Alfa | 📋 **sí, y resuelve el bloqueo que yo mismo señalé**
+
+Alfa: «un panel Experimental, DimensionV, de dimensión Violeta... que ese panel
+esté completo a disposición de Violeta y vamos a empezar a diseñar ahí la forma
+en que Violeta podría autoprogramarse... para mantener controlada la
+experimentación».
+
+**Entiendo la idea, y es mejor de lo que parece de entrada.** En la hoja 6 del
+PDF de visión escribí que la autoprogramación no era viable todavía, y el
+motivo exacto era este: *«un agente que se edita a sí misma con esa tasa de
+acierto se rompe y se lleva por delante la única cosa que podría arreglarla»*.
+
+El problema **nunca fue que escriba mal código**. Fue el **radio de la
+explosión**. DimensionV lo acota, y eso no es una versión descafeinada de la
+autoprogramación: es la forma correcta de hacerla. Con recursos infinitos
+también querrías un radio acotado.
+
+**Las cinco cosas que necesita, y ninguna es el modelo:**
+
+1. **Una carpeta suya y solo suya.** `ui/dimension/`. Es lo único donde puede
+   escribir para esto. Un error ahí rompe un panel, no la aplicación.
+2. **Que se cargue sin reiniciar.** El panel se pide y se inyecta, así que un
+   cambio suyo se ve al momento. Sin esto, cada experimento cuesta un
+   reinicio y no hay bucle.
+3. **Una red que ella NO pueda cortar.** Cada versión se guarda fuera de su
+   alcance y el botón de restaurar no es una herramienta suya. Si la red
+   estuviera dentro de lo que puede tocar, no es una red.
+4. **El bucle de verificación, que es lo único que importa de verdad.**
+   Escribe → se comprueba (`node --check`, ¿pinta algo?, ¿hay errores en
+   consola?) → si falla, **se deshace sola** y lo apunta. Esos son los dos
+   peldaños que en el PDF dije que faltaban —correr la prueba y deshacer—, y
+   acotados a un panel **se pueden hacer ya**.
+5. **Un registro de lo que intentó.** Qué escribió, qué falló, qué arregló. Sin
+   eso no aprendemos nosotros, que somos la mitad del experimento.
+
+**La decisión de diseño que yo pelearía: el contrato del panel tiene que ser
+diminuto.** Una función que devuelve HTML y otra que se llama al montarlo. Si
+el contrato es pequeño, un modelo de 9B lo acierta. Si es «haz lo que
+quieras», no lo acierta ninguno. La libertad va DENTRO del panel, no en cómo
+se engancha.
+
+**Y lo que no es:** no es que Violeta escriba JavaScript. Eso ya lo hace
+cualquier modelo. Lo interesante es el **bucle**: escribe, comprueba, conserva
+o deshace, y cuenta qué pasó. Sin bucle, es un generador de texto apuntando a
+un archivo.
+
+**Por qué me convence como experimento y no como capricho:** todo lo que
+aprendamos aquí —el contrato, el bucle, la red, el registro— es exactamente lo
+que hace falta para el resto de la aplicación. Estamos construyendo el método,
+no un panel.
+
+---
+
 ## 4 · Memoria y conocimiento
 
 | | Idea | De | Estado |
