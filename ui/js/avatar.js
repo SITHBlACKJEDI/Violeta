@@ -18,26 +18,63 @@
   const C = { cian: '#22D3EE', violeta: '#7C5CFF', rosa: '#F0ABFC',
               verde: '#34D399', rojo: '#F43F5E' };
 
+  // LOS PULSOS: «modos de secuencia», pero cada modo SIGNIFICA algo.
+  //
+  // Alfa lo pidió como las luces de navidad, con modos distintos. Le añado la
+  // condición que hace que no sea adorno: cada modo tiene que poder leerse.
+  // Si «pensando» y «hablando» se movieran igual, el avatar sería un
+  // salvapantallas bonito; moviéndose al revés uno del otro, se sabe en qué
+  // anda sin leer el rótulo.
+  //
+  //   ritmo    cuántos pulsos nacen por fotograma
+  //   veloz    cuánto avanzan por fotograma, en fracción de arista
+  //   hacia    'dentro' converge al centro · 'fuera' se escapa · 'ronda' da la
+  //            vuelta por la estructura · 'muere' se apaga a medio camino
+  //   estela   cuánto rastro deja detrás
   const ESTADOS = {
     reposo: {
       txt: 'LISTA', color: C.cian, giro: 0.22, pulso: 0.5,
       caos: 0.04, anillos: 0.5, part: 22, glitch: 0.002, escala: 1,
+      // Un latido lento que sube. Está quieta, no apagada.
+      ritmo: 0.055, veloz: 0.010, hacia: 'fuera', estela: 0.30,
     },
     pensando: {
       txt: 'PENSANDO', color: C.violeta, giro: 0.85, pulso: 1.6,
       caos: 0.34, anillos: 1.8, part: 60, glitch: 0.008, escala: 1.05,
+      // HACIA DENTRO: pensar es recoger. Muchos y rápidos, convergiendo.
+      ritmo: 0.42, veloz: 0.028, hacia: 'dentro', estela: 0.55,
     },
     hablando: {
       txt: 'HABLANDO', color: C.rosa, giro: 0.35, pulso: 2.6,
       caos: 0.10, anillos: 0.9, part: 34, glitch: 0.003, escala: 1.02,
+      // HACIA FUERA: hablar es emitir. Es el mismo gesto del revés.
+      ritmo: 0.34, veloz: 0.022, hacia: 'fuera', estela: 0.45,
     },
     ejecutando: {
       txt: 'EJECUTANDO', color: C.verde, giro: 1.5, pulso: 1.2,
       caos: 0.55, anillos: 2.6, part: 78, glitch: 0.02, escala: 1.1,
+      // RONDA: una corriente recorriendo un circuito. Está trabajando.
+      ritmo: 0.60, veloz: 0.045, hacia: 'ronda', estela: 0.70,
     },
     error: {
       txt: 'ERROR', color: C.rojo, giro: 0.15, pulso: 0.8,
       caos: 0.8, anillos: 0.3, part: 16, glitch: 0.14, escala: 0.94,
+      // MUERE: los pulsos arrancan y se apagan a mitad. Se ve el fallo.
+      ritmo: 0.20, veloz: 0.030, hacia: 'muere', estela: 0.20,
+    },
+    parada: {
+      // El estado que faltaba desde que existe el botón de STOP: Alfa paró y
+      // el avatar seguía pensando, que es contarle otra cosa de la que pasó.
+      txt: 'PARADA', color: '#F59E0B', giro: 0.10, pulso: 0.4,
+      caos: 0.05, anillos: 0.2, part: 12, glitch: 0.004, escala: 0.97,
+      ritmo: 0.0, veloz: 0.004, hacia: 'muere', estela: 0.15,
+    },
+    dormida: {
+      // Con la RAM liberada. Una Violeta dormida que parece despierta es peor
+      // que no tener el botón: Alfa escribe y no pasa nada.
+      txt: 'DORMIDA', color: '#64748B', giro: 0.05, pulso: 0.25,
+      caos: 0.02, anillos: 0.1, part: 6, glitch: 0, escala: 0.9,
+      ritmo: 0.012, veloz: 0.006, hacia: 'dentro', estela: 0.10,
     },
   };
 
@@ -224,21 +261,164 @@
       cx.fill();
     }
     cx.restore();
+    return puntos;
+  }
+
+  // --------------------------------------------------------------- pulsos
+  //
+  // Cada pulso es un punto de luz viajando por UNA arista. No se guarda su
+  // posición en pantalla sino su avance de 0 a 1 sobre la arista, así que la
+  // figura puede girar y deformarse por debajo y el pulso sigue donde toca.
+  const pulsos = [];
+  const TOPE_PULSOS = 90;      // por encima no se distinguen y cuesta CPU
+
+  function nacerPulsos(puntos) {
+    if (!ARISTAS.length) return;
+    // `ritmo` es fraccionario: 0,42 significa «uno cada dos fotogramas y
+    // medio». Se acumula el resto para que un ritmo bajo no sea CERO.
+    nacerPulsos.deuda = (nacerPulsos.deuda || 0) + (act.ritmo || 0);
+    while (nacerPulsos.deuda >= 1 && pulsos.length < TOPE_PULSOS) {
+      nacerPulsos.deuda -= 1;
+      const i = (Math.random() * ARISTAS.length) | 0;
+      const par = ARISTAS[i];
+      const a = puntos[par[0]], b = puntos[par[1]];
+      if (!a || !b) continue;
+
+      // La DIRECCIÓN es lo que hace legible el modo. «Dentro» y «fuera» se
+      // deciden mirando cuál de los dos extremos está más cerca del centro en
+      // pantalla: no hace falta recorrer el grafo para que se lea.
+      let alReves = false;
+      const da = (a.x - CX) * (a.x - CX) + (a.y - CY) * (a.y - CY);
+      const db = (b.x - CX) * (b.x - CX) + (b.y - CY) * (b.y - CY);
+      if (act.hacia === 'dentro') alReves = db > da;
+      else if (act.hacia === 'fuera') alReves = db < da;
+      else if (act.hacia === 'ronda') alReves = (i % 2) === 0;
+      else alReves = Math.random() < 0.5;
+
+      pulsos.push({
+        arista: i, p: 0, alReves: alReves,
+        // Un poco de variedad: doce pulsos idénticos parecen un metrónomo.
+        v: (act.veloz || 0.02) * (0.75 + Math.random() * 0.5),
+        // Los de «muere» traen su propia fecha de caducidad.
+        hasta: act.hacia === 'muere' ? 0.25 + Math.random() * 0.35 : 1,
+      });
+    }
+  }
+
+  function pintarPulsos(puntos, color, gl) {
+    if (!pulsos.length) return;
+    cx.save();
+    cx.globalCompositeOperation = 'lighter';
+    for (let k = pulsos.length - 1; k >= 0; k--) {
+      const pu = pulsos[k];
+      pu.p += pu.v;
+      if (pu.p >= pu.hasta) { pulsos.splice(k, 1); continue; }
+
+      const par = ARISTAS[pu.arista];
+      let a = puntos[par[0]], b = puntos[par[1]];
+      if (!a || !b) { pulsos.splice(k, 1); continue; }
+      if (pu.alReves) { const q = a; a = b; b = q; }
+
+      const x = a.x + (b.x - a.x) * pu.p + gl;
+      const y = a.y + (b.y - a.y) * pu.p;
+      const prof = ((a.z + b.z) / 2 + 1) / 2;
+
+      // La estela: un trozo de arista detrás del pulso, encendido. Es lo que
+      // lo hace parecer energía y no una mosca.
+      const largo = (act.estela || 0.3) * 0.22;
+      const px = a.x + (b.x - a.x) * Math.max(0, pu.p - largo) + gl;
+      const py = a.y + (b.y - a.y) * Math.max(0, pu.p - largo);
+      const g = cx.createLinearGradient(px, py, x, y);
+      g.addColorStop(0, 'transparent');
+      g.addColorStop(1, color);
+      cx.globalAlpha = 0.25 + 0.55 * prof;
+      cx.strokeStyle = g;
+      cx.lineWidth = 1.2 + 1.4 * prof;
+      cx.shadowBlur = 10; cx.shadowColor = color;
+      cx.beginPath(); cx.moveTo(px, py); cx.lineTo(x, y); cx.stroke();
+
+      // Y la cabeza, en blanco: el brillo que pidió Alfa.
+      cx.globalAlpha = 0.55 + 0.45 * prof;
+      cx.fillStyle = '#ffffff';
+      cx.beginPath(); cx.arc(x, y, 1.0 + 1.5 * prof, 0, Math.PI * 2); cx.fill();
+    }
+    cx.restore();
+  }
+
+  // Mezclar dos colores hexadecimales. Hace falta para que el alma DERIVE de
+  // un tono a otro en vez de saltar: un salto de color se lee como un aviso,
+  // y esto no es un aviso, es que está viva.
+  function mezclar(a, b, k) {
+    const h = function (c) {
+      c = c.replace('#', '');
+      if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+      return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16),
+              parseInt(c.slice(4, 6), 16)];
+    };
+    const A = h(a), B = h(b);
+    const m = A.map(function (v, i) { return Math.round(v + (B[i] - v) * k); });
+    return 'rgb(' + m[0] + ',' + m[1] + ',' + m[2] + ')';
   }
 
   function nucleo() {
-    // El corazón. Hablando late con la voz; el resto del tiempo, respira.
-    const pulso = estado === 'hablando'
+    // EL ALMA. Alfa, 11 de septiembre: «que parpadee, aumente o disminuya su
+    // intensidad de luz y cambie de colores, así le daríamos apariencia de
+    // más vida».
+    //
+    // Tres cosas a la vez, y ninguna es aleatoria:
+    //
+    // 1. RESPIRA con el ritmo del estado. Hablando late más deprisa porque
+    //    está soltando texto; dormida casi no se mueve.
+    // 2. PARPADEA con un segundo seno de otra frecuencia. Dos senos que no
+    //    son múltiplos nunca vuelven a coincidir, así que el brillo no repite
+    //    un patrón que el ojo pueda aprender. Es la diferencia entre respirar
+    //    y ser un intermitente.
+    // 3. DERIVA de color entre el tono del estado y el siguiente de la rueda,
+    //    muy despacio. El color dice en qué anda; la deriva dice que está
+    //    viva mientras lo está haciendo.
+    const respira = estado === 'hablando'
       ? 0.55 + 0.45 * Math.abs(Math.sin(t * 0.11))
       : 0.55 + 0.22 * Math.sin(t * 0.02 * act.pulso);
-    const r = 34 * pulso * act.escala;
+
+    // El parpadeo: frecuencia deliberadamente no múltiplo de la de respirar.
+    const parpadeo = 0.86 + 0.14 * Math.sin(t * 0.047 * (0.6 + act.pulso * 0.5));
+
+    // Y un chispazo de vez en cuando, corto y sin patrón: el ojo lo lee como
+    // un pensamiento pasando. Más a menudo cuanto más activa está.
+    if (nucleo.chispa === undefined) nucleo.chispa = 0;
+    if (nucleo.chispa > 0) nucleo.chispa -= 0.08;
+    else if (Math.random() < 0.004 * (1 + act.pulso)) nucleo.chispa = 1;
+    const chispa = Math.max(0, nucleo.chispa);
+
+    const r = 34 * respira * act.escala * (1 + chispa * 0.18);
+
+    // La deriva de color. `act.color` manda; el compañero de al lado en la
+    // rueda solo tiñe, y como mucho un tercio.
+    const vecinos = { '#22D3EE': '#7C5CFF', '#7C5CFF': '#F0ABFC',
+                      '#F0ABFC': '#22D3EE', '#34D399': '#22D3EE',
+                      '#F43F5E': '#F0ABFC', '#F59E0B': '#F43F5E',
+                      '#64748B': '#22D3EE' };
+    const hacia = vecinos[act.color] || act.color;
+    const k = 0.18 + 0.15 * (0.5 + 0.5 * Math.sin(t * 0.009));
+    const tono = mezclar(act.color, hacia, k);
+
     const g = cx.createRadialGradient(CX, CY, 0, CX, CY, r);
     g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.25, act.color);
+    g.addColorStop(0.25, tono);
     g.addColorStop(1, 'transparent');
     cx.save();
-    cx.globalAlpha = 0.5; cx.shadowBlur = 0; cx.fillStyle = g;
+    cx.globalAlpha = (0.5 * parpadeo) + chispa * 0.22;
+    cx.shadowBlur = 0; cx.fillStyle = g;
     cx.beginPath(); cx.arc(CX, CY, r, 0, Math.PI * 2); cx.fill();
+
+    // Un punto blanco durísimo en el centro exacto. Es lo que convierte una
+    // mancha de luz en un núcleo: el ojo necesita un centro donde mirar.
+    cx.globalAlpha = 0.55 + 0.35 * parpadeo + chispa * 0.3;
+    cx.shadowBlur = 18; cx.shadowColor = tono;
+    cx.fillStyle = '#ffffff';
+    cx.beginPath();
+    cx.arc(CX, CY, 2.2 + chispa * 1.6, 0, Math.PI * 2);
+    cx.fill();
     cx.restore();
   }
 
@@ -259,10 +439,12 @@
   function acercar(destino) {
     // Los cambios se ven como transición, no como corte.
     const k = 0.06;
-    ['giro', 'pulso', 'caos', 'anillos', 'part', 'glitch', 'escala'].forEach(function (campo) {
+    ['giro', 'pulso', 'caos', 'anillos', 'part', 'glitch', 'escala',
+     'ritmo', 'veloz', 'estela'].forEach(function (campo) {
       act[campo] += (destino[campo] - act[campo]) * k;
     });
     act.color = destino.color;   // el color sí cambia de golpe: es una señal
+    act.hacia = destino.hacia;   // la dirección tampoco se interpola
   }
 
   function frame() {
@@ -287,9 +469,18 @@
     poliedro(estado === 'error' ? C.rojo : C.violeta, 0);
     cx.restore();
     cx.save(); cx.translate(1.8 - gl * 0.4, 0);
-    poliedro(act.color, gl);
+    const puntos = poliedro(act.color, gl);
     cx.restore();
     cx.globalCompositeOperation = 'source-over';
+
+    // Los pulsos, sobre las aristas de la pasada buena. Después del poliedro
+    // y antes del núcleo: por encima de las aristas y por debajo del corazón.
+    if (!reduce) {
+      cx.save(); cx.translate(1.8 - gl * 0.4, 0);
+      nacerPulsos(puntos);
+      pintarPulsos(puntos, act.color, gl);
+      cx.restore();
+    }
 
     nucleo();
     barrido();

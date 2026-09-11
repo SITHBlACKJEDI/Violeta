@@ -49,6 +49,9 @@ function modoParar(si) {
 }
 
 async function pedirParar() {
+    // El avatar lo dice. Antes seguia «pensando» despues de que Alfa parara,
+    // que es contarle una cosa distinta de la que pasó.
+    if (typeof avatarSet === 'function') avatarSet('parada', 2200);
     // El navegador dejando de escuchar NO es parar: el modelo sigue
     // generando y el agente sigue escribiendo en el disco. La bandera vive en
     // el servidor y la miran los dos bucles.
