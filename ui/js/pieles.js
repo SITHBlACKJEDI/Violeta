@@ -172,6 +172,66 @@
         G('btn-skill-nueva')?.addEventListener('click', () => formularioSkill(true));
         G('btn-skill-cancelar')?.addEventListener('click', () => formularioSkill(false));
 
+        // ── EL SKILLKREATOR ──────────────────────────────────────────────
+        // Le pide a Violeta los cuatro campos y los pone en el formulario. NO
+        // guarda: el formulario se queda abierto para que Alfa lea lo que
+        // escribio antes de aceptarlo. Una habilidad se le inyecta al modelo
+        // en cada mensaje que la dispare, asi que guardarla sin mirar seria
+        // dejarle editar su propio prompt sin supervision.
+        G('btn-sk-generar')?.addEventListener('click', async () => {
+            const campo = G('sk-pedir');
+            const boton = G('btn-sk-generar');
+            const nota = G('sk-nota');
+            const pedido = (campo?.value || '').trim();
+            if (!pedido) { campo?.focus(); return; }
+
+            // Lo escribe el modelo del AGENTE, que es el lento y el bueno: un
+            // minuto largo es normal, y un boton que no dice nada en ese rato
+            // parece roto.
+            boton.disabled = true;
+            boton.textContent = 'Escribiéndola…';
+            nota.hidden = false;
+            nota.className = 'sk-nota trabajando';
+            nota.textContent = 'Está pensándola. Usa el modelo del agente, así '
+                             + 'que puede tardar un minuto.';
+            try {
+                const r = await (await fetch('/api/habilidades/proponer', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ peticion: pedido }),
+                })).json();
+
+                if (!r.ok) {
+                    nota.className = 'sk-nota mal';
+                    nota.textContent = r.error || 'No pudo escribirla.';
+                    if (r.dijo) nota.textContent += ' Dijo: «' + r.dijo.slice(0, 120) + '…»';
+                    return;
+                }
+                formularioSkill(true);
+                const c = r.campos;
+                G('sk-nombre').value = c.nombre;
+                G('sk-descripcion').value = c.descripcion;
+                G('sk-disparadores').value = c.disparadores;
+                G('sk-instrucciones').value = c.instrucciones;
+                nota.className = 'sk-nota bien';
+                // Se dice lo que hubo que arreglarle: un campo corregido en
+                // silencio es un campo que Alfa no revisa.
+                nota.textContent = 'Ahí la tienes. Léela y cámbiale lo que quieras '
+                    + 'antes de guardar'
+                    + (r.avisos && r.avisos.length ? ' — ' + r.avisos.join('; ') : '')
+                    + '.';
+                G('sk-nombre').focus();
+            } catch (e) {
+                nota.className = 'sk-nota mal';
+                nota.textContent = 'No se pudo pedir: ' + e.message;
+            } finally {
+                boton.disabled = false;
+                boton.textContent = 'Que la escriba';
+            }
+        });
+        G('sk-pedir')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); G('btn-sk-generar')?.click(); }
+        });
+
         G('skill-form')?.addEventListener('submit', async e => {
             e.preventDefault();
             const r = await (await fetch('/api/habilidades', {

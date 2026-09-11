@@ -19,6 +19,9 @@ const btnSettings = document.getElementById('btn-settings');
 let currentSession = null;
 let sessions = [];
 let isProcessing = false;
+// Visible para la burbuja de pensamientos: interrumpirla con una nota suya
+// mientras escribe la respuesta es competir consigo misma.
+Object.defineProperty(window, 'isProcessing', { get: () => isProcessing });
 
 // EL BOTON DE ENVIAR SE CONVIERTE EN EL DE PARAR.
 //
@@ -554,6 +557,7 @@ async function sendMessage() {
     // El reloj de la barra de indicadores arranca AQUI, en el sitio donde
     // pasa, no adivinandolo del estado del avatar. Ver ui/js/indicadores.js.
     if (window.Indicadores) Indicadores.empezar();
+    if (window.Tablero) Tablero.fase('esperando');
 
     try {
         // Se pide por streaming: el texto se escribe delante de Alfa en vez de
@@ -625,6 +629,7 @@ async function sendMessage() {
                     addMessage('assistant', 'Acción cancelada.');
                     isProcessing = false;
                     if (window.Indicadores) Indicadores.terminar();
+                    if (window.Tablero) Tablero.fase(null);
                     modoParar(false);
                     sendBtn.disabled = false;
                     userInput.focus();
@@ -684,6 +689,10 @@ async function sendMessage() {
     sendBtn.disabled = false;
     userInput.focus();
     if (window.Indicadores) Indicadores.terminar();
+    if (window.Tablero) Tablero.fase(null);
+    // Y que los pensamientos miren: al acabar una vuelta es cuando mas
+    // probable es que haya algo nuevo que decir.
+    if (window.Pensamientos) setTimeout(Pensamientos.mirar, 1500);
 }
 
 // Muestra preview del paso pendiente en el chat
@@ -922,22 +931,46 @@ function renderMemory() {
             }
         });
 
+        // AÑADIR DENTRO DE SU CATEGORIA, al final de lo que ya hay.
+        //
+        // Alfa, 11 de septiembre: «si aparece como boton suelto pareceria que
+        // es una opcion de cualquier opcion de memoria persistente; entonces
+        // deberia uno poder escoger a que pertenece el dato, o si pertenece
+        // solo a Hechos deberia desplegarse debajo de los hechos».
+        //
+        // Tenia razon en que era incoherente: el boton estaba FUERA, asi que
+        // no se sabia a que categoria iba, y encima el modal por dentro si
+        // dejaba elegir. Ahora cada categoria tiene el suyo, dice a cual
+        // añade, y sale al desplegarla. Lo que se ve es lo que hace.
+        if (cat.editable) {
+            const anadir = document.createElement('button');
+            anadir.className = 'memory-anadir';
+            anadir.textContent = '+ Añadir a ' + cat.label;
+            anadir.title = 'Guardar algo nuevo en ' + cat.label;
+            anadir.addEventListener('click', function (e) {
+                e.stopPropagation();
+                showEditModal({ mode: 'add', category: cat.key });
+            });
+            entries.appendChild(anadir);
+        }
+
         pillsContainer.appendChild(pill);
         pillsContainer.appendChild(entries);
     });
 
     content.appendChild(pillsContainer);
 
-    // EL UNICO CAMINO PARA METER UN DATO A MANO.
+    // Y uno general al final, para cuando no sabes en cual va.
     //
-    // Lleva el nombre que Alfa ya conoce —«Ensenarle un dato»— porque es el
-    // que buscaba cuando encontro el formulario viejo. Y vive AQUI DENTRO,
-    // en la lista que hace scroll, que es lo que impide que su boton de
-    // guardar se vuelva a quedar fuera de la pantalla.
+    // Se queda porque responde a la otra mitad de la pregunta de Alfa —«¿cual
+    // es la logica de enseñarle un dato?»—: los de cada categoria son para
+    // cuando ya sabes donde; este es para cuando no, y abre el modal con el
+    // selector para que lo decidas ahi. Pero ahora DICE que pregunta, en vez
+    // de entrar por Hechos sin avisar.
     const addBtn = document.createElement('button');
     addBtn.className = 'memory-add-pill';
-    addBtn.innerHTML = '<span>+</span> Enseñarle un dato';
-    addBtn.title = 'Guardar algo que quieres que recuerde siempre';
+    addBtn.innerHTML = '<span>+</span> Enseñarle un dato…';
+    addBtn.title = 'Si no sabes en cuál va: te deja elegir la categoría';
     addBtn.addEventListener('click', () => {
         showEditModal({ mode: 'add', category: 'facts' });
     });
@@ -2774,6 +2807,7 @@ async function chatStream(cuerpo) {
                     // que separa los 20 s de leer el prompt de los 32 de
                     // generar, y la que contesta «esta rota o esta cargando».
                     if (window.Indicadores) Indicadores.primerToken();
+                    if (window.Tablero) Tablero.fase('escribiendo');
                     primerTexto = false;
                 }
                 colaChat += ev.fragmento;

@@ -857,6 +857,30 @@
                     <button class="biblio-nuevo" id="btn-skill-nueva">+ Crear una</button>
                 </div>
 
+                <!-- QUE LA ESCRIBA ELLA. Alfa, 11 de septiembre: «si el usuario
+                     la sabe crear solo que la cree, pero si es un usuario que
+                     quiere que ella misma cree la skill que tenga esa opcion».
+
+                     De los cuatro campos del formulario, los disparadores y las
+                     instrucciones son los que deciden si la habilidad sirve, y
+                     son justo los que no se saben rellenar la primera vez.
+
+                     Rellena los campos y deja el formulario abierto: guardar lo
+                     pulsa Alfa. Una habilidad se le inyecta al modelo en cada
+                     mensaje que la dispare. -->
+                <div class="skill-kreator" id="skill-kreator">
+                    <label for="sk-pedir">O dile qué quieres que sepa hacer y la escribe ella</label>
+                    <div class="sk-fila">
+                        <input type="text" id="sk-pedir" class="biblio-buscar"
+                               placeholder="que revise mis textos y me señale lo que se repite"
+                               autocomplete="off">
+                        <button type="button" class="biblio-nuevo" id="btn-sk-generar">
+                            Que la escriba
+                        </button>
+                    </div>
+                    <p class="sk-nota" id="sk-nota" hidden></p>
+                </div>
+
                 <form class="skill-form" id="skill-form" hidden>
                     <div class="config-group">
                         <label>Cómo se llama</label>
@@ -894,6 +918,8 @@
     <script src="/js/cuentas.js?v=__VERSION__"></script>
     <script src="/js/paneles.js?v=__VERSION__"></script>
     <script src="/js/indicadores.js?v=__VERSION__"></script>
+    <script src="/js/tablero.js?v=__VERSION__"></script>
+    <script src="/js/pensamientos.js?v=__VERSION__"></script>
     <script src="/js/avatar.js?v=__VERSION__"></script>
     <script src="/js/codigo.js?v=__VERSION__"></script>
     <script src="/js/copiar.js?v=__VERSION__"></script>

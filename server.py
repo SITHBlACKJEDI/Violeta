@@ -929,6 +929,31 @@ async def skills_guardar(req: SkillRequest):
                    req.disparadores, bool(req.activa))
 
 
+class SkillKreatorRequest(BaseModel):
+    peticion: str
+
+
+@app.post("/api/habilidades/proponer")
+async def skills_proponer(req: SkillKreatorRequest):
+    """Que Violeta escriba la habilidad y Alfa solo la revise.
+
+    Alfa, 11 de septiembre: «que ella misma, segun algo que yo le diga, genere
+    una skill para eso y llene los campos ella misma... si el usuario la sabe
+    crear solo que la cree, pero si es un usuario que quiere que ella misma la
+    cree que tenga esa opcion».
+
+    NO GUARDA NADA. Devuelve los cuatro campos y el formulario se queda abierto
+    para que Alfa los lea y pulse guardar el. Una habilidad se le inyecta al
+    modelo en cada mensaje que la dispare: guardarla sin mirar seria dejarle
+    editar su propio prompt sin supervision.
+
+    Usa el modelo del AGENTE, que es el bueno. Alfa lo dejo dicho: «la
+    autoprogramacion solo la manejariamos con modelos buenos».
+    """
+    from core.skillkreator import proponer
+    return proponer(req.peticion, agent)
+
+
 @app.delete("/api/habilidades/{nombre}")
 async def skills_borrar(nombre: str):
     from core.skills import borrar
