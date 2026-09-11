@@ -470,7 +470,15 @@ function addMessage(role, content, animate = true) {
     }
 
     chatMessages.appendChild(div);
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+    // Si es de Alfa, SIEMPRE abajo: acaba de darle a enviar y quiere ver su
+    // mensaje. Si es de Violeta, solo si ya estabas abajo.
+    //
+    // Esto faltaba. La proteccion de «no arrastrarte mientras lees» se puso en
+    // el tecleo en vivo y aqui se quedo un `scrollTop = scrollHeight` a pelo,
+    // asi que cada mensaje ENTERO —los del agente, los de recargar la
+    // conversacion— seguia devolviendo a Alfa al final. Medido: subir arriba,
+    // llegar un mensaje, y el scroll saltaba 2.982px.
+    irAbajo(chatMessages, role === 'user');
     return div;
 }
 
@@ -1622,7 +1630,7 @@ async function selectProject() {
         });
         cliOutput.appendChild(bar);
         cliOutput.appendChild(list);
-        cliOutput.scrollTop = cliOutput.scrollHeight;
+        irAbajo(cliOutput);
     });
 }
 
@@ -1676,7 +1684,7 @@ function cliPrint(text, cls = 'cli-out') {
         div.textContent = text;
     }
     cliOutput.appendChild(div);
-    cliOutput.scrollTop = cliOutput.scrollHeight;
+    irAbajo(cliOutput);
     return div;
 }
 
@@ -1685,7 +1693,7 @@ function cliPrintHtml(html) {
     div.className = 'cli-line';
     div.innerHTML = html;
     cliOutput.appendChild(div);
-    cliOutput.scrollTop = cliOutput.scrollHeight;
+    irAbajo(cliOutput);
     return div;
 }
 
@@ -1699,7 +1707,7 @@ function cliConfirm(message) {
             <button class="cli-confirm-no">CANCELAR</button>
         `;
         cliOutput.appendChild(bar);
-        cliOutput.scrollTop = cliOutput.scrollHeight;
+        irAbajo(cliOutput);
         const yes = bar.querySelector('.cli-confirm-yes');
         const no = bar.querySelector('.cli-confirm-no');
         const done = (v) => { bar.remove(); cliInput.disabled = false; cliInput.focus(); resolve(v); };
@@ -1876,7 +1884,7 @@ function empezarAEscribir() {
             ? destinoTexto.firstChild.textContent = destinoTexto.dataset.escrito
             : destinoTexto.insertBefore(
                 document.createTextNode(destinoTexto.dataset.escrito), cursor);
-        cliOutput.scrollTop = cliOutput.scrollHeight;
+        irAbajo(cliOutput);
     }, PASO_MS);
 }
 
@@ -2520,40 +2528,49 @@ function pegadoAbajo(el) {
     return el.scrollHeight - el.scrollTop - el.clientHeight < MARGEN_ABAJO;
 }
 
+// Sirve para CUALQUIER scroller, y no por gusto de generalizar: el terminal
+// del agente tenia los dos mismos problemas que tenia el chat —`scrollTop =
+// scrollHeight` en cada linea impresa, y ningun boton para volver— y es donde
+// mas texto corre, porque una tanda de doce pasos escribe sin parar. Copiar
+// las tres funciones habria dejado dos versiones que se separan en cuanto se
+// toque una.
 function irAbajo(el, forzar) {
     if (forzar || pegadoAbajo(el)) {
         el.scrollTop = el.scrollHeight;
-        botonVolverAbajo(false);
+        botonVolverAbajo(false, el);
     } else {
-        botonVolverAbajo(true);
+        botonVolverAbajo(true, el);
     }
 }
 
-function botonVolverAbajo(mostrar) {
-    let b = document.getElementById('volver-abajo');
+function botonVolverAbajo(mostrar, scroller) {
+    const cual = scroller || chatMessages;
+    if (!cual) return;
+    const id = 'volver-abajo-' + (cual.id || 'chat');
+    let b = document.getElementById(id);
     if (!b && mostrar) {
         b = document.createElement('button');
-        b.id = 'volver-abajo';
+        b.id = id;
         b.className = 'volver-abajo';
         b.title = 'Ir al final';
         b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg> sigue escribiendo';
         b.addEventListener('click', () => {
             // Aqui SI suave: es un gesto deliberado de Alfa, no el
             // seguimiento automatico.
-            chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'smooth' });
-            botonVolverAbajo(false);
+            cual.scrollTo({ top: cual.scrollHeight, behavior: 'smooth' });
+            botonVolverAbajo(false, cual);
         });
         // DENTRO del scroller, no al lado. Como `sticky` solo funciona
         // dentro del elemento que hace scroll, colgarlo del padre obligaba a
         // colocarlo a ojo, y el ojo se quedo viejo cuando el promptiador
         // crecio.
-        chatMessages.appendChild(b);
+        cual.appendChild(b);
     }
     if (b) {
         b.hidden = !mostrar;
-        // Siempre el ultimo: si llegan mensajes nuevos despues, el boton se
+        // Siempre el ultimo: si llegan lineas nuevas despues, el boton se
         // quedaria en medio de la conversacion.
-        if (mostrar && b.nextSibling) chatMessages.appendChild(b);
+        if (mostrar && b.nextSibling) cual.appendChild(b);
     }
 }
 
