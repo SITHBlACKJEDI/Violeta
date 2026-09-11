@@ -1421,6 +1421,25 @@ def parar_estado():
     return estado()
 
 
+@app.get("/api/arranque")
+def arranque_revisar(pruebas: int = 0):
+    """Lo que Violeta se revisa a si misma al empezar el dia.
+
+    Alfa lo pidio el 11 de septiembre de 2026: «que protocolos deberia
+    ejecutar todos los dias al empezar, que deberia revisar».
+
+    Seis comprobaciones rapidas —menos de un segundo— y las pruebas solo si
+    se piden con `?pruebas=1`, porque son veintitres segundos y meterlas en
+    el arranque enseñaria a saltarse el arranque.
+
+    Cada punto puede fallar por su cuenta sin tumbar los demas: una revision
+    que se cae entera por un punto malo es peor que no tenerla, porque el dia
+    que de verdad haya un problema es el dia que no arranca.
+    """
+    from core.arranque import revisar
+    return revisar(con_pruebas=bool(pruebas))
+
+
 @app.get("/api/carpetas")
 def carpetas_ver():
     """Las carpetas que Violeta puede tocar, con lo que hay que decir de cada una.
