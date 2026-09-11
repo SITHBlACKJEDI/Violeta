@@ -16,6 +16,7 @@ uno nuevo: se pregunta dónde va.
 | **Saber qué se está haciendo ahora, en orden** | [ROADMAP_20.md](ROADMAP_20.md) | Cada vez que se tacha algo |
 | **Saber cómo se arranca, prueba y publica** | [MANUAL.md](MANUAL.md) | Cuando cambia un procedimiento |
 | **Encontrar una idea que alguien dijo** | [IDEAS.md](IDEAS.md) | Cada vez que Alfa tiene una |
+| **Ver TODO lo que queda, en una lista** | [CHECKLIST.md](CHECKLIST.md) | Cuando se tacha o se añade algo |
 
 ## Los que los acompañan
 
