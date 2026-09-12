@@ -2966,6 +2966,17 @@ async function chatStream(cuerpo) {
     // y eso es decision suya, no del tope.
     function soloAgente(si) {
         const app = document.querySelector('.app');
+        // SI SE OCULTA EL CHAT, EL TERMINAL TIENE QUE ESTAR ABIERTO.
+        //
+        // Sin esto el modo dejaba la pantalla EN NEGRO: oculta todo lo del
+        // chat menos el terminal, y si el terminal estaba cerrado no quedaba
+        // nada. Medido el 12 de septiembre, reproduciendo lo que le paso a
+        // Alfa: cero elementos visibles y ningun boton que pulsar para salir.
+        //
+        // Y ademas se guardaba, asi que recargar no lo arreglaba. Un estado
+        // roto que persiste es peor que uno roto: del segundo se sale
+        // recargando, del primero no se sale.
+        if (si) panel.classList.add('open');
         if (app) app.classList.toggle('solo-agente', si);
         document.getElementById('cli-solo')?.classList.toggle('activa', si);
         try { localStorage.setItem('violeta.cli.solo', si ? '1' : '0'); } catch (e) {}
@@ -2975,6 +2986,37 @@ async function chatStream(cuerpo) {
             poner(panel.getBoundingClientRect().height || disponible() / 2);
         }
     }
+
+    // LA RED DE SEGURIDAD.
+    //
+    // Lo de arriba deberia bastar, pero el fallo de ayer no fue que faltara
+    // una linea: fue que un modo se apoyaba en algo que nadie comprobaba. Esto
+    // comprueba lo que importa de verdad —que se vea ALGO— y deshace el modo
+    // si no. Vale para este caso y para el siguiente que se me ocurra.
+    function comprobarQueSeVeAlgo() {
+        const centro = document.querySelector('.chat-main');
+        if (!centro) return;
+        const app = document.querySelector('.app');
+        if (!app || !app.classList.contains('solo-agente')) return;
+        // ¿Alguna vista del centro ocupada? Si estamos en biblioteca o memoria,
+        // el chat puede estar vacio con toda la razon.
+        const otraVista = app.dataset.vista && app.dataset.vista !== 'chat';
+        if (otraVista) return;
+        const algo = [...centro.children].some(
+            (el) => el.getBoundingClientRect().height > 5);
+        if (algo) return;
+        soloAgente(false);
+        if (window.Avisos) {
+            Avisos.poner('El modo «solo el agente» se quedaba sin nada que '
+                + 'enseñar con el terminal cerrado, asi que te devuelvo el chat.',
+                'violeta', 'Paneles', 'solo');
+        }
+    }
+    // Al arrancar y cada vez que cambia la clase: es cuando puede romperse.
+    setTimeout(comprobarQueSeVeAlgo, 800);
+    document.addEventListener('click', function () {
+        setTimeout(comprobarQueSeVeAlgo, 120);
+    }, true);
     function estaSolo() {
         try { return localStorage.getItem('violeta.cli.solo') === '1'; }
         catch (e) { return false; }
@@ -3040,6 +3082,9 @@ async function chatStream(cuerpo) {
         soloAgente(!document.querySelector('.app.solo-agente'));
     });
     if (estaSolo()) soloAgente(true);
+    // Para que el boton de Chat pueda sacar de aqui: ese boton significa
+    // «quiero el chat», y tiene que cumplirlo aunque haya un modo puesto.
+    window.violetaSoloAgente = soloAgente;
 
     // Lo que dejo puesto la ultima vez.
     try {

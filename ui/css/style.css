@@ -5750,6 +5750,10 @@ body::after {
    ========================================================================== */
 .app.solo-agente .chat-main > *:not(#cli-panel) { display: none }
 .app.solo-agente #cli-panel {
+    /* `display: flex` A LA FUERZA. Sin esto, con el terminal cerrado el modo
+       dejaba la pantalla en negro y sin salida: se oculta todo lo demas y lo
+       unico que queda tampoco se ve. Medido reproduciendo el caso de Alfa. */
+    display: flex !important;
     height: auto !important;
     flex: 1 1 auto;
     min-height: 0;

@@ -41,6 +41,20 @@
     if (chat) chat.hidden = false;
     if (app) app.dataset.vista = nombre;
 
+    // IR AL CHAT SIGNIFICA QUERER EL CHAT, pase lo que pase.
+    //
+    // El modo «solo el agente» oculta todo lo del chat menos el terminal, y
+    // pulsar el boton de Chat no lo deshacia: Alfa pulsaba Chat, la vista
+    // cambiaba a «chat»... y seguia sin ver el chat. Medido el 12 de
+    // septiembre: `vuelve_el_chat: false`.
+    //
+    // Un boton que dice «Chat» y no trae el chat es peor que no tenerlo,
+    // porque el usuario deja de buscar la salida donde estaba.
+    if (nombre === 'chat' && app && app.classList.contains('solo-agente')
+        && window.violetaSoloAgente) {
+        window.violetaSoloAgente(false);
+    }
+
     document.querySelectorAll('.btn-vista').forEach(function (b) {
       b.setAttribute('aria-current', b.dataset.vista === nombre ? 'true' : 'false');
     });
