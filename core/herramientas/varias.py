@@ -199,6 +199,170 @@ class TareasCrear(Herramienta):
 
 # -------------------------------------------------------------------- avisos
 
+# ------------------------------------------------- encontrar una tarea
+
+def _referida(referencia: str):
+    """La tarea a la que se refiere el modelo. Por id, o por lo que dice.
+
+    EL PROBLEMA QUE RESUELVE, y no es menor. Las tareas tienen un `id` interno
+    que el modelo NUNCA VE: `tareas_ver` le da los textos, no los identificadores.
+    Si estas herramientas pidieran el id, el modelo tendría que inventárselo —y
+    se lo inventaría—, o habría que ensuciar cada listado con identificadores
+    que a Alfa no le dicen nada.
+
+    Así que se acepta lo que el modelo sí tiene: **un trozo del texto**. Se
+    compara en plano —sin acentos y en minúsculas— porque el modelo escribe
+    «boton de parar» donde la tarea dice «Botón de parar».
+
+    Y LA REGLA QUE IMPORTA: si el trozo encaja con MÁS DE UNA, no se toca
+    ninguna. Se devuelven las candidatas y que elija. Un borrado que acierta el
+    90 % de las veces no es una herramienta, es una trampa: el 10 % restante
+    borra trabajo de Alfa y nadie se entera hasta que lo busca.
+    """
+    from ..tareas import _plano, listar, obtener
+
+    ref = str(referencia or "").strip()
+    if not ref:
+        return None, "No me has dicho qué tarea."
+
+    # Por id exacto primero: si el modelo lo tiene, es lo más seguro que hay.
+    exacta = obtener(ref)
+    if exacta:
+        return exacta, ""
+
+    aguja = _plano(ref)
+    tareas = listar("", "").get("tareas", [])
+    candidatas = [x for x in tareas if aguja in _plano(x.get("texto", ""))]
+
+    if not candidatas:
+        return None, f"No encuentro ninguna tarea que diga «{ref}»."
+    if len(candidatas) > 1:
+        lista = "; ".join(f"«{x.get('texto', '')[:60]}»" for x in candidatas[:6])
+        return None, (f"«{ref}» encaja con {len(candidatas)} tareas y no voy a "
+                      f"adivinar cuál: {lista}. Dime más texto.")
+    return candidatas[0], ""
+
+
+class TareasMover(Herramienta):
+    nombre = "tareas_mover"
+    descripcion = ("Cambia una tarea de columna en el tablero de Alfa: empezarla, "
+                   "mandarla a revision o darla por HECHA. Usala cuando te diga "
+                   "que algo ya esta, que lo esta haciendo o que lo deja para "
+                   "despues.")
+    args = {"tarea": "un trozo del texto de la tarea, o su id",
+            "estado": "pila | por_hacer | en_curso | en_revision | hecha"}
+    icono = "\u2705"
+
+    def ejecutar(self, args, cwd):
+        from ..tareas import ESTADOS, mover
+        t, fallo = _referida(args.get("tarea", ""))
+        if fallo:
+            return {"success": False, "error": fallo}
+        estado = str(args.get("estado", "")).strip().lower().replace(" ", "_")
+        # «terminada», «completada», «lista» — el modelo dice lo que le sale, y
+        # rechazarlo por no acertar la palabra exacta obliga a una vuelta entera
+        # del modelo para arreglar una sinonimia.
+        estado = {"terminada": "hecha", "completada": "hecha", "lista": "hecha",
+                  "terminado": "hecha", "hecho": "hecha", "haciendo": "en_curso",
+                  "empezada": "en_curso", "revision": "en_revision",
+                  "pendiente": "por_hacer"}.get(estado, estado)
+        if estado not in ESTADOS:
+            return {"success": False,
+                    "error": f"«{args.get('estado')}» no es una columna. Son: "
+                             + ", ".join(ESTADOS)}
+        r = mover(t["id"], estado)
+        return {**r, "texto": t.get("texto", ""), "estado": estado}
+
+    def para_humano(self, args):
+        return f"\u2705 Mover «{str(args.get('tarea', '?'))[:40]}» a {args.get('estado', '?')}"
+
+    def para_modelo(self, resultado, tope=800):
+        r = _r(resultado)
+        if not r.get("success"):
+            return r.get("error", "no se pudo mover")
+        from ..tareas import ESTADO_ETIQUETA
+        e = ESTADO_ETIQUETA.get(r.get("estado", ""), r.get("estado", ""))
+        return f"Movida a [{e}]: {r.get('texto', '')}"
+
+    def resumen(self, resultado):
+        r = _r(resultado)
+        return r.get("error") or f"a {r.get('estado', '?')}"
+
+
+class TareasEditar(Herramienta):
+    nombre = "tareas_editar"
+    descripcion = ("Cambia el texto, la prioridad o la nota de una tarea que ya "
+                   "existe. Usala cuando Alfa corrija o precise algo que ya "
+                   "estaba apuntado, en vez de apuntarlo otra vez.")
+    args = {"tarea": "un trozo del texto actual, o su id",
+            "texto": "el texto nuevo (opcional)",
+            "prioridad": "alta | normal | baja (opcional)",
+            "nota": "una nota larga (opcional)"}
+    pide_permiso = True
+    icono = "\u270f\ufe0f"
+
+    def ejecutar(self, args, cwd):
+        from ..tareas import editar
+        t, fallo = _referida(args.get("tarea", ""))
+        if fallo:
+            return {"success": False, "error": fallo}
+        cambios = {k: args[k] for k in ("texto", "prioridad", "nota")
+                   if args.get(k) not in (None, "")}
+        if not cambios:
+            return {"success": False,
+                    "error": "No me has dicho qué cambiar de esa tarea."}
+        r = editar(t["id"], **cambios)
+        return {**r, "antes": t.get("texto", ""), "cambios": list(cambios)}
+
+    def para_humano(self, args):
+        return f"\u270f\ufe0f Editar «{str(args.get('tarea', '?'))[:36]}»"
+
+    def para_modelo(self, resultado, tope=800):
+        r = _r(resultado)
+        if not r.get("success"):
+            return r.get("error", "no se pudo editar")
+        return (f"Cambiado {', '.join(r.get('cambios', []))} en: "
+                f"{r.get('antes', '')}")
+
+    def resumen(self, resultado):
+        r = _r(resultado)
+        return r.get("error") or f"cambiado: {', '.join(r.get('cambios', []))}"
+
+
+class TareasBorrar(Herramienta):
+    nombre = "tareas_borrar"
+    descripcion = ("Borra una tarea del tablero, para siempre. Usala solo si "
+                   "Alfa pide quitarla; si esta terminada, lo suyo es moverla a "
+                   "hecha con tareas_mover, no borrarla.")
+    args = {"tarea": "un trozo del texto de la tarea, o su id"}
+    pide_permiso = True
+    icono = "\U0001f5d1\ufe0f"
+
+    def ejecutar(self, args, cwd):
+        from ..tareas import borrar
+        t, fallo = _referida(args.get("tarea", ""))
+        if fallo:
+            return {"success": False, "error": fallo}
+        # El texto se guarda ANTES de borrar: despues ya no hay de donde
+        # sacarlo, y «borrada» a secas no le dice a Alfa cual se fue.
+        texto = t.get("texto", "")
+        r = borrar(t["id"])
+        return {**r, "texto": texto}
+
+    def para_humano(self, args):
+        return f"\U0001f5d1\ufe0f BORRAR «{str(args.get('tarea', '?'))[:40]}»"
+
+    def para_modelo(self, resultado, tope=800):
+        r = _r(resultado)
+        if not r.get("success"):
+            return r.get("error", "no se pudo borrar")
+        return f"Borrada del tablero: {r.get('texto', '')}"
+
+    def resumen(self, resultado):
+        r = _r(resultado)
+        return r.get("error") or f"borrada: {r.get('texto', '')[:40]}"
+
+
 class Avisar(Herramienta):
     nombre = "avisar"
     descripcion = ("Cuelga un aviso en la franja de encima de donde Alfa "
@@ -296,5 +460,10 @@ class SkillCrear(Herramienta):
         return f"aprendida: {_r(resultado).get('skill', {}).get('nombre', '?')}"
 
 
-TODAS = [BiblioBuscar(), BiblioGuardar(), BitacoraVer(), TareasVer(), TareasCrear(),
+TODAS = [BiblioBuscar(), BiblioGuardar(), BitacoraVer(),
+         # Las cinco del tablero juntas y en el orden en que se usan: primero
+         # mirar, luego apuntar, luego mover, y sólo al final las que cambian o
+         # quitan. El orden es el que lee el modelo, y leerlo así le sugiere
+         # que borrar es lo último, no lo primero.
+         TareasVer(), TareasCrear(), TareasMover(), TareasEditar(), TareasBorrar(),
          Avisar(), SkillVer(), SkillCrear()]

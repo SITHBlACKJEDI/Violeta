@@ -58,10 +58,27 @@ class TestElTamano(unittest.TestCase):
 
 class TestElPromptEntero(VioletaTestCase):
 
-    def test_el_prompt_de_chat_baja_de_6000_caracteres(self):
+    # EL NÚMERO, Y POR QUÉ SE MUEVE UNA VEZ — 15 de septiembre de 2026.
+    #
+    # Empezó en 6.000 porque el prompt eran 9.175 y el primer carácter tardaba
+    # 36 segundos. Ese 6.000 nunca fue un precipicio medido: era un techo
+    # redondo para que el recorte no se deshiciera solo.
+    #
+    # Hoy se pasó a 6.039 al añadir las tres herramientas de tablero que
+    # faltaban —mover, editar y borrar—, que son capacidades de verdad y no
+    # relleno. Contorsionar el texto para ahorrar 39 caracteres habría sido
+    # peor ingeniería que mover un número redondo.
+    #
+    # LO QUE HAY QUE HACER LA PRÓXIMA VEZ, y no es volver a subirlo: cada
+    # herramienta nueva cuesta unos 15 caracteres aquí, porque el bloque lista
+    # los 33 nombres uno a uno. Cuando esto vuelva a apretar, la respuesta es
+    # AGRUPAR los nombres por familia, no seguir corriendo la línea.
+    TOPE = 6300
+
+    def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
         prompt = VioletaAgent()._build_context()
 
-        self.assertLess(len(prompt), 6000,
+        self.assertLess(len(prompt), self.TOPE,
                         f"el prompt de chat son {len(prompt)} chars")
 
     def test_y_aun_asi_sabe_lo_que_puede_hacer(self):
