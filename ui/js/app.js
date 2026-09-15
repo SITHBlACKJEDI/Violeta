@@ -1914,6 +1914,11 @@ function matarLineaViva() {
 // llega. Devuelve el evento terminal ("estado"), que lleva lo necesario para
 // reanudar si el loop se paró a pedir permiso.
 async function callAgentStream(instruction, history, approvedStep, onEvento) {
+    // Se leen ANTES de la peticion, no dentro del cuerpo: `leerAdjuntosAgente`
+    // es asincrona —abre los archivos— y meterla en el objeto dejaria una
+    // promesa donde tiene que ir una lista.
+    const adjuntosAgente = window.leerAdjuntosAgente
+        ? await window.leerAdjuntosAgente() : null;
     const resp = await fetch('/api/agent/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1929,6 +1934,10 @@ async function callAgentStream(instruction, history, approvedStep, onEvento) {
             auto_confirm: false,   // el permiso se pide por paso, más abajo
             history: history || null,
             approved_step: approvedStep || null,
+            // Lo que Alfa haya soltado en la ventana del agente. Va aqui y no
+            // en el chat: son dos conversaciones distintas que pueden estar a
+            // medias a la vez. Ver ui/js/adjuntos_agente.js.
+            adjuntos: adjuntosAgente || null,
         }),
     });
     if (!resp.ok || !resp.body) {
@@ -2067,6 +2076,14 @@ function marcaCli(que) {
 function pintarEvento(ev) {
     try { bancoDesdeEvento(ev); } catch { /* el banco nunca tumba la conversación */ }
     switch (ev.tipo) {
+        // LO QUE SE RECORTO SE DICE ANTES DE LA TANDA, no al terminarla. Si de
+        // un log de 4.000 lineas el modelo solo vio 199, Alfa tiene que
+        // saberlo antes de creerse lo que salga. Igual que en el chat.
+        case 'adjuntos':
+            (ev.avisos || []).forEach(function (a) {
+                cliPrint('📎 ' + a, 'cli-warn');
+            });
+            return;
         case 'pensando':
             vivo(`${marcaCli('pensando')} pensando… (paso ${ev.paso}/${ev.de})`);
             avatarSet('pensando');
@@ -2278,6 +2295,9 @@ async function runAgentInstruction(instruction) {
         // cuando Alfa cancela una confirmación, y por ahí el botón se quedaría
         // encendido para siempre.
         agenteTrabajando(false);
+        // Lo adjuntado se suelta DESPUES de la tanda, no antes: si la peticion
+        // falla, los archivos siguen puestos y Alfa no vuelve a arrastrarlos.
+        if (window.limpiarAdjuntosAgente) limpiarAdjuntosAgente();
     }
 }
 

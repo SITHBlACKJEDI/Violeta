@@ -5796,3 +5796,45 @@ body::after {
    queda en pantalla siempre. Es el mismo despiste que nos costó seis reglas
    muertas con `.nav-memoria`. */
 .cli-parar[hidden] { display: none; }
+
+/* ── SOLTAR ARCHIVOS EN LA VENTANA DEL AGENTE ────────────────────────────
+   Alfa lo pidió el 15 de septiembre: funcionaba en el chat y no aquí, porque
+   el `drop` era de documento pero los archivos acababan en la caja del chat.
+   El marco de puntos sólo aparece mientras se arrastra encima: un recuadro
+   permanente sería ruido, y el arrastre necesita ver que HAY sitio donde
+   soltar. */
+.cli-panel.cli-arrastrando {
+    outline: 2px dashed var(--accent-secondary);
+    outline-offset: -6px;
+    background: color-mix(in srgb, var(--accent-secondary) 6%, transparent);
+}
+.cli-adjuntos {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding: 7px 14px 0;
+    flex: none;
+}
+.cli-adjuntos[hidden] { display: none !important; }
+.cli-adj {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 3px 5px 3px 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    max-width: 260px;
+}
+.cli-adj-n {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--text-primary);
+}
+.cli-adj-t { color: var(--text-dim); flex: none; }
+.cli-adj-x {
+    flex: none;
+    border: none; background: none; cursor: pointer;
+    color: var(--text-dim);
+    font-size: 14px; line-height: 1;
+    padding: 0 3px;
+}
+.cli-adj-x:hover { color: #ff8a8a; }

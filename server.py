@@ -290,6 +290,11 @@ class AgentRunRequest(BaseModel):
     auto_confirm: Optional[bool] = False  # True = ejecutar todo sin pedir OK por paso (PELIGROSO)
     history: Optional[list] = None        # historial previo, al reanudar tras una pausa
     approved_step: Optional[dict] = None  # step que el usuario acaba de aprobar
+    # LO QUE ALFA SUELTA EN LA VENTANA DEL AGENTE. Existía en el chat desde el
+    # 10 de septiembre y aquí no: el `drop` de barra.js es de documento, pero
+    # `anadir()` mete los archivos en la caja del CHAT, así que el terminal
+    # recibía el arrastre y no pasaba nada. Lo encontró Alfa el 15.
+    adjuntos: Optional[list] = None
 
 
 class SessionCreateRequest(BaseModel):
@@ -2057,6 +2062,28 @@ async def agent_stream(req: AgentRunRequest):
     state = load_agent_state()
     cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
 
+    # LO ADJUNTADO, DENTRO DE LA INSTRUCCION. Se mete aqui y no mas abajo por
+    # lo mismo que en el chat: lo que se guarda y lo que ve el modelo tienen
+    # que ser lo mismo, o el historial de la proxima vuelta cuenta una tanda
+    # que no ocurrio.
+    #
+    # Se recorta a la ventana del AGENTE y no a la del chat: son distintas —el
+    # agente necesita sitio para su system MAS un archivo entero— y usar la del
+    # chat aqui dejaria fuera medio archivo sin motivo.
+    instruccion = req.instruction
+    avisos_adj = []
+    if req.adjuntos:
+        try:
+            from core.adjuntos import preparar
+            from core.ficha import ventana
+            v = ventana(agent.router.active_model or "", agente=True)
+            prep = preparar(req.adjuntos, ventana=v)
+            if prep.get("bloque"):
+                instruccion = prep["bloque"] + "\n\n" + instruccion
+            avisos_adj = prep.get("avisos") or []
+        except Exception as e:
+            avisos_adj = [f"No pude leer lo que adjuntaste: {e}"]
+
     if req.backend or req.model:
         destino_backend = req.backend or next(
             (n for n, b in agent.router.backends.items() if b is agent.router.active_backend),
@@ -2085,6 +2112,12 @@ async def agent_stream(req: AgentRunRequest):
 
     _empezar_parada("agente")
 
+    # LO QUE SE RECORTO SE DICE ANTES, NO DESPUES. Si de un log de 4.000 lineas
+    # el modelo solo vio 199, Alfa tiene que saberlo antes de creerse lo que
+    # lea, no al terminar de leerlo. Misma regla que en el chat.
+    if avisos_adj:
+        cola.put({"tipo": "adjuntos", "avisos": avisos_adj})
+
     def trabajar():
         # LOS PASOS QUE DE VERDAD SE DIERON. Este contador se guardaba sin
         # rellenar y TODO el historial del agente decia `steps: 0`, incluidas
@@ -2095,7 +2128,9 @@ async def agent_stream(req: AgentRunRequest):
         pasos = 0
         try:
             resultado = run_agent_loop(
-                instruction=req.instruction,
+                # `instruccion`, no `req.instruction`: lleva dentro lo que Alfa
+                # haya soltado en la ventana.
+                instruction=instruccion,
                 router=agent.router,
                 cwd=cwd,
                 max_steps=req.max_steps or 12,
