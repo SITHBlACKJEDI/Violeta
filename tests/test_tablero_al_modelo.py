@@ -55,7 +55,12 @@ class ElTableroQueLeeElModelo(unittest.TestCase):
         self.assertIn("55 en total", texto,
                       "corta la lista y no dice el total: el modelo afirmará "
                       "sobre 40 creyendo que las ha visto todas")
-        self.assertIn("15 mas", texto)
+        # Se comprueba el NÚMERO, no la frase. La redacción se mudó a
+        # `Herramienta.recorte()` para que las seis herramientas que recortan
+        # digan lo mismo de la misma forma, y una prueba atada a la frase
+        # literal se rompe en cada mejora de redacción sin que nada funcione
+        # peor. Lo que no puede cambiar es que diga cuántas se dejó.
+        self.assertIn("15", texto, "no dice cuántas tareas no enseña")
 
     def test_en_curso_no_se_presenta_como_pendiente(self):
         crear, mover = tareas.crear, tareas.mover

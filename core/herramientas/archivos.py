@@ -47,9 +47,8 @@ class FsList(Herramienta):
         # Una por linea y entre comillas: "APPS STUDIOS CURSO" es UNA carpeta,
         # y sin comillas el modelo la partio en tres.
         items = [f"{'[dir] ' if e['type'] == 'dir' else '[arc] '}\"{e['name']}\""
-                 for e in entries[:60]]
-        cola = f"\n... y {len(entries) - 60} mas" if len(entries) > 60 else ""
-        return cabecera + "\n" + "\n".join(items) + cola
+                 for e in entries]
+        return cabecera + "\n" + self.recorte(items, 60, "entradas")
 
     def resumen(self, resultado):
         r = _r(resultado)
@@ -107,8 +106,7 @@ class FsSearch(Herramienta):
     def para_modelo(self, resultado, tope=800):
         r = _r(resultado)
         results = r.get("results", [])
-        cola = f"\n... ({r.get('count', 0)} total)" if r.get("count", 0) > 20 else ""
-        return "\n".join(results[:20]) + cola
+        return self.recorte(results, 20, "coincidencias", r.get("count", 0))
 
     def resumen(self, resultado):
         return f"{_r(resultado).get('count', 0)} resultados"

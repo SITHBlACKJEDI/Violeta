@@ -47,9 +47,8 @@ class BiblioBuscar(Herramienta):
         if not recursos:
             return "(la biblioteca no tiene nada que encaje)"
         lineas = [f"- [{x.get('tipo')}] {x.get('titulo')}: {x.get('contenido','')[:120]}"
-                  for x in recursos[:10]]
-        extra = f"\n... ({r.get('total', 0)} en total)" if r.get("total", 0) > 10 else ""
-        return "\n".join(lineas) + extra
+                  for x in recursos]
+        return self.recorte(lineas, 10, "recursos", r.get("total", 0))
 
     def resumen(self, resultado):
         return f"{_r(resultado).get('total', 0)} recurso(s)"
@@ -104,11 +103,12 @@ class BitacoraVer(Herramienta):
         fallos = _r(resultado).get("fallos", [])
         if not fallos:
             return "(la bitacora esta limpia: no hay fallos anotados)"
-        return "\n".join(
+        lineas = [
             f"- [{f.get('donde') or '?'}] {f.get('que','')}"
             f"{' (x' + str(f['veces']) + ')' if f.get('veces', 1) > 1 else ''}"
             f"{': ' + f['causa'] if f.get('causa') else ''}"
-            for f in fallos[:10])
+            for f in fallos]
+        return self.recorte(lineas, 10, "fallos", _r(resultado).get("total", 0))
 
     def resumen(self, resultado):
         return f"{_r(resultado).get('total', 0)} fallo(s) anotado(s)"
@@ -159,15 +159,11 @@ class TareasVer(Herramienta):
             e = x.get("estado") or ("hecha" if x.get("hecha") else "por_hacer")
             return "[" + ESTADO_ETIQUETA.get(e, e) + "]"
 
-        lineas = [f"- {marca(x)} {x.get('texto','')}"
-                  for x in tareas[:self.TOPE_LINEAS]]
-        cortadas = len(tareas) - len(lineas)
-        if cortadas > 0:
-            # Decirlo SIEMPRE. Un recorte callado es peor que no mostrar nada:
-            # el modelo afirma sobre el total creyendo que lo ha visto entero.
-            lineas.append(f"(y {cortadas} mas que no caben aqui; el tablero "
-                          f"tiene {len(tareas)} en total)")
-        return "\n".join(lineas)
+        # La regla vive en Herramienta.recorte(): decirlo SIEMPRE. Aqui nacio,
+        # el 15 de septiembre, cuando Violeta dijo «los 15 siguen sin empezar»
+        # y habia 32.
+        return self.recorte([f"- {marca(x)} {x.get('texto','')}" for x in tareas],
+                            self.TOPE_LINEAS, "tareas")
 
     def resumen(self, resultado):
         return f"{_r(resultado).get('total', 0)} tarea(s)"

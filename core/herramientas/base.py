@@ -46,6 +46,36 @@ class Herramienta:
         cortos = ", ".join(f"{k}={str(v)[:30]}" for k, v in list(args.items())[:3])
         return f"{self.icono} {self.nombre}({cortos})"
 
+    @staticmethod
+    def recorte(lineas: list, tope: int, cosas: str = "", total: int = 0) -> str:
+        """Las primeras `tope` líneas, **diciendo siempre cuántas faltan**.
+
+        POR QUÉ ESTO ES UNA REGLA Y NO UN DETALLE — 15 de septiembre de 2026.
+
+        Alfa le preguntó al chat qué tareas tenía. Violeta contestó «los 15
+        siguen sin empezar» y eran **32**. No se lo inventó: `TareasVer`
+        cortaba a quince y no lo decía, así que el modelo creyó de verdad que
+        había quince. Le dimos media pizarra y le dejamos contarla entera.
+
+        Un recorte callado es peor que no enseñar nada. Sin la lista, el modelo
+        dice «no lo sé»; con media lista y sin aviso, **afirma sobre el total
+        con total seguridad**. Es la forma más cara de equivocarse que hay aquí,
+        porque suena igual que acertar.
+
+        Al revisarlo salió lo de siempre: de cinco herramientas que recortan,
+        tres lo decían —cada una con una frase distinta— y dos se lo callaban.
+        Por eso vive aquí y no en cada una: una regla se cumple, cinco copias se
+        separan en cuanto alguien toca una.
+        """
+        lineas = list(lineas)
+        if len(lineas) <= tope:
+            return "\n".join(lineas)
+        hay = total or len(lineas)
+        faltan = hay - tope
+        nombre = f" {cosas}" if cosas else ""
+        return "\n".join(lineas[:tope]) + (
+            f"\n(y {faltan}{nombre} más que no caben aquí; hay {hay} en total)")
+
     def para_modelo(self, resultado: dict, tope: int = 800) -> str:
         """Lo que lee el modelo para razonar sobre el resultado.
 

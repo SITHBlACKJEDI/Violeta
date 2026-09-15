@@ -148,8 +148,8 @@ class WebNoticias(Herramienta):
             return "(sin noticias)"
         # Solo titular y fecha: ocho URLs completas se comian el techo de
         # tokens del remate y la respuesta salia cortada a mitad.
-        return "\n".join(
-            f"- {x['titulo']} ({x.get('fecha', '')[:16]})" for x in ns[:5])
+        lineas = [f"- {x['titulo']} ({x.get('fecha', '')[:16]})" for x in ns]
+        return self.recorte(lineas, 5, "titulares", _r(resultado).get("total", 0))
 
     def resumen(self, resultado):
         return f"{_r(resultado).get('total', 0)} titular(es)"
