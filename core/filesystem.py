@@ -88,7 +88,27 @@ BINARY_EXTS = {
     ".pdf", ".zip", ".rar", ".7z", ".tar", ".gz",
     ".exe", ".dll", ".bin", ".so", ".dylib",
     ".mp4", ".mp3", ".wav", ".avi", ".mov",
+    # OFIMATICA, añadida el 2026-09-15. Faltaban, y el fallo no era que no se
+    # leyeran: era que SI se leian. Un .docx es un ZIP, asi que `is_binary`
+    # decia que no, `read_text(errors="replace")` no protestaba, y el modelo
+    # recibia 18.512 caracteres que empiezan por `PK\x03\x04...
+    # [Content_Types].xml` con `success: True` y ni un aviso.
+    #
+    # Eso es peor que no poder leerlos. Un modelo al que le dan 18 KB de basura
+    # sin decirle que es basura puede resumirla como si significara algo, y
+    # Alfa no tiene forma de saber que lo que esta leyendo es una alucinacion
+    # sobre ruido. Violeta le dijo «no puedo leer .docx», y era optimista.
+    ".docx", ".doc", ".docm", ".dotx",
+    ".xlsx", ".xls", ".xlsm", ".xlsb",
+    ".pptx", ".ppt", ".pptm", ".ppsx",
+    ".odt", ".ods", ".odp", ".epub",
+    # Y los que se colaban por el mismo agujero.
+    ".db", ".sqlite", ".sqlite3", ".pyc", ".pyd", ".class", ".jar",
+    ".woff", ".woff2", ".ttf", ".otf", ".psd", ".mkv", ".flac", ".ogg",
 }
+
+# Cuantos bytes se miran para decidir si es binario de verdad.
+_OLFATO = 4096
 
 
 def _normalize(path_str: str) -> Path:
@@ -114,7 +134,31 @@ def is_path_allowed(path_str: str) -> bool:
 
 
 def is_binary(path: Path) -> bool:
-    return path.suffix.lower() in BINARY_EXTS
+    """Binario por extensión, o binario porque lo dice el contenido.
+
+    LA LISTA SOLA NO BASTA, y esa es la lección del 15 de septiembre. Faltaban
+    los de ofimática y nadie lo notó porque el fallo no daba error: daba basura
+    con `success: True`. Una lista de extensiones SIEMPRE se queda corta —el día
+    que alguien suelte un `.blend`, un `.dwg` o un `.heic` volvemos a empezar—,
+    así que además se huele el archivo.
+
+    La señal es el byte cero. No aparece en texto de ninguna codificación viva
+    —ni UTF-8, ni UTF-16 con BOM que ya se detecta aparte, ni cp1252— y está en
+    la cabecera de prácticamente todo lo binario. Es la misma regla que usa
+    `git` para decidir si un archivo es binario, y lleva décadas funcionando.
+
+    Se miran 4 KB. Si un archivo esconde su primer NUL más allá del kilobyte
+    cuatro, es texto para lo que nos importa.
+    """
+    if path.suffix.lower() in BINARY_EXTS:
+        return True
+    try:
+        with open(path, "rb") as f:
+            cabeza = f.read(_OLFATO)
+    except OSError:
+        # Si no se puede ni abrir, que lo diga quien lee, no esta funcion.
+        return False
+    return b"\x00" in cabeza
 
 
 def list_dir(path_str: str, show_hidden: bool = False) -> dict:

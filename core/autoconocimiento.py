@@ -65,7 +65,7 @@ _FUENTES = {
 }
 
 TEMAS = ("dependencias", "botones", "vistas", "endpoints", "herramientas",
-         "modelos", "reglas", "estructura", "piezas", "todo")
+         "modelos", "reglas", "estructura", "piezas", "formatos", "todo")
 
 # La carpeta de modulos de la interfaz. No es un archivo suelto como los de
 # _FUENTES: se listan todos los que haya.
@@ -233,6 +233,57 @@ def modelos() -> dict:
         return {"llamacpp": [], "chat": "", "agente": ""}
 
 
+def formatos() -> dict:
+    """Qué archivos puede leer DE VERDAD, leído de donde se decide.
+
+    POR QUÉ EXISTE ESTE TEMA — 15 de septiembre de 2026.
+
+    Alfa le preguntó a Violeta qué formatos podía leer, pidiéndole
+    explícitamente que fuera sincera. Contestó con una lista larga y bien
+    presentada… sacada de conocimiento general sobre Python, no de su propio
+    código. Recitó nombres de librerías (`PyPDF2`, `Pillow`, `PyMuPDF`,
+    `python-docx`) que no aparecen en ninguna parte de este proyecto, y **no
+    usó `violeta_que_tengo`**, cuya descripción dice literalmente «úsala
+    SIEMPRE que te pregunten por ti; nunca lo supongas».
+
+    Sólo que aunque la hubiera usado, no había tema que contestara esto. Un
+    «no lo supongas» sin dónde mirarlo es una regla que no se puede cumplir.
+
+    Dos cosas dijo mal, y las dos importan:
+
+      · **Dijo que no podía leer `.docx`.** Era optimista: SÍ lo leía, y
+        recibía 18.512 caracteres de basura ZIP con `success: True`. Arreglado
+        el mismo día en `core/filesystem.py`.
+      · **Dijo que no puede «ver» imágenes.** La aplicación SÍ las manda —ver
+        `core/adjuntos.py`, base64 al campo `images`—. Quien no puede es el
+        modelo que lleva puesto. Es un límite distinto y se arregla distinto:
+        cargando un modelo con visión, no añadiendo una librería.
+
+    Todo lo que sigue se lee de `BINARY_EXTS`, de `core/adjuntos.py` y de las
+    capacidades del modelo vivo. Si mañana cambia el código, cambia esto.
+    """
+    fuera: dict = {"texto": [], "no_texto": [], "imagenes": False,
+                   "ve_imagenes": False, "modelo": "", "convertibles": []}
+    try:
+        from core.filesystem import BINARY_EXTS
+        fuera["no_texto"] = sorted(BINARY_EXTS)
+    except Exception:
+        pass
+    try:
+        from core.adjuntos import EXT_IMAGEN
+        fuera["imagenes"] = sorted(EXT_IMAGEN)
+    except Exception:
+        pass
+    try:
+        from core.cerebro import estado
+        e = estado()
+        fuera["modelo"] = e.get("chat", {}).get("modelo", "")
+        fuera["ve_imagenes"] = "vision" in (e.get("chat", {}).get("capacidades") or [])
+    except Exception:
+        pass
+    return fuera
+
+
 def reglas() -> list[str]:
     """Las nueve de SPEC §2, leídas del SPEC. Solo el título en negrita."""
     texto = _leer("spec")
@@ -327,6 +378,28 @@ def consultar(tema: str = "todo") -> str:
         d = dependencias()
         partes.append(f"DEPENDENCIAS ({len(d)}): " + ", ".join(d)
                       + ". Son las únicas; añadir una necesita un motivo escrito en SPEC §2.")
+
+    if tema in ("formatos", "todo"):
+        f = formatos()
+        partes.append(
+            "FORMATOS. Lo que LEO es cualquier archivo de TEXTO, sea cual sea "
+            "su extensión: código, .md, .txt, .json, .yaml, .xml, .csv, .sql, "
+            "logs y configuración. No hay lista blanca de extensiones de texto: "
+            "se lee todo lo que no sea binario.\n"
+            "Lo que NO leo, porque `core/filesystem.py` lo rechaza y devuelve "
+            "«[BINARIO · N bytes]» en vez de basura: "
+            + ", ".join(f["no_texto"]) + ". Y además cualquier archivo cuyos "
+            "primeros 4 KB lleven un byte cero, esté o no en esa lista.\n"
+            "DOS MATICES QUE NO HAY QUE CONFUNDIR. Primero: .docx, .xlsx y "
+            ".pptx son ZIP con XML dentro, así que SE PUEDEN convertir a "
+            "markdown sin ninguna librería de pago — está medido y decidido, "
+            "falta programarlo. Segundo: las IMÁGENES sí las manda esta "
+            "aplicación al modelo (core/adjuntos.py las pasa en base64 al "
+            "campo `images`); quien no las ve es el modelo que llevo puesto"
+            + (f" ({f['modelo']}, que no tiene visión). Eso se arregla cargando "
+               "un modelo con visión, NO añadiendo una librería."
+               if not f["ve_imagenes"] else ", y el de ahora SÍ las ve.")
+        )
 
     if tema in ("estructura", "todo"):
         partes.append("ESTRUCTURA: " + " ".join(estructura())
