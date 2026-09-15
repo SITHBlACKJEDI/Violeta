@@ -2758,8 +2758,8 @@ function botonVolverAbajo(mostrar, scroller) {
         b = document.createElement('button');
         b.id = id;
         b.className = 'volver-abajo';
-        b.title = 'Ir al final';
-        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg> sigue escribiendo';
+        b.title = 'Volver al último mensaje';
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg> <span class="va-txt">volver al final</span>';
         b.addEventListener('click', () => {
             // Aqui SI suave: es un gesto deliberado de Alfa, no el
             // seguimiento automatico.
@@ -2774,10 +2774,45 @@ function botonVolverAbajo(mostrar, scroller) {
     }
     if (b) {
         b.hidden = !mostrar;
+        // EL RÓTULO DEPENDE DE QUÉ ESTÁ PASANDO, y no es un adorno.
+        //
+        // Ponía siempre «sigue escribiendo», que describe UN caso: Violeta
+        // está generando y Alfa se ha ido hacia arriba. Pero el caso que él
+        // pidió el 15 de septiembre es el otro y es el más frecuente: subió a
+        // releer algo con la conversación quieta, y ahí «sigue escribiendo» no
+        // significa nada. Es volver al presente.
+        const txt = b.querySelector('.va-txt');
+        if (txt) {
+            txt.textContent = (typeof isProcessing !== 'undefined' && isProcessing)
+                ? 'sigue escribiendo' : 'volver al final';
+        }
         // Siempre el ultimo: si llegan lineas nuevas despues, el boton se
         // quedaria en medio de la conversacion.
         if (mostrar && b.nextSibling) cual.appendChild(b);
     }
+}
+
+// QUE APAREZCA TAMBIÉN AL SUBIR CON LA RUEDA, no sólo cuando llega texto.
+//
+// Hasta el 15 de septiembre de 2026 `botonVolverAbajo` sólo se llamaba desde
+// `irAbajo()`, y eso se dispara cuando LLEGA contenido nuevo. O sea que en el
+// caso de Alfa —subir a releer con la conversación parada— no aparecía nunca:
+// no llegaba nada que lo encendiera. Tenía botón y no había forma de verlo.
+//
+// El listener es `passive` y se desactiva solo entre cuadros: `scroll` dispara
+// decenas de veces por gesto y aquí se toca el DOM.
+function vigilarScroll(el) {
+    if (!el || el.dataset.vigilado) return;
+    el.dataset.vigilado = '1';
+    let pedido = false;
+    el.addEventListener('scroll', function () {
+        if (pedido) return;
+        pedido = true;
+        requestAnimationFrame(function () {
+            pedido = false;
+            botonVolverAbajo(!pegadoAbajo(el), el);
+        });
+    }, { passive: true });
 }
 
 // LA MARCA DE PARADA.
@@ -3232,3 +3267,8 @@ async function chatStream(cuerpo) {
     // que ve aqui tiene que ser el de verdad y no el de hace diez minutos.
     setInterval(mirar, 30000);
 })();
+
+// Los dos scrollers que tienen historial que releer: el chat y el terminal del
+// agente. Se engancha al final del archivo, cuando `cliOutput` ya existe.
+vigilarScroll(chatMessages);
+vigilarScroll(typeof cliOutput !== 'undefined' ? cliOutput : null);
