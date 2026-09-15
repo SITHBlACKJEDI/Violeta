@@ -358,6 +358,18 @@
                     <span class="cli-prompt" id="cli-prompt">Violeta@escarlatia</span>
                     <span class="cli-prompt-sep">$&gt;</span>
                     <input id="cli-input" class="cli-input" type="text" placeholder="Pídele algo en lenguaje natural · ej: 'lista los archivos del proyecto'" autocomplete="off" spellcheck="false">
+                    <!-- PARAR EL AGENTE. Llevaba días apuntado como «en curso»
+                         y no existía: el servidor sabía pararlo desde siempre
+                         —/api/parar acepta "agente" y el bucle mira la bandera
+                         en cada paso— pero no había con qué pedírselo.
+                         Sale sólo mientras trabaja: un botón de parar visible
+                         cuando no hay nada que parar es ruido, y el día que
+                         haga falta ya no se mira. -->
+                    <button id="cli-parar" class="cli-parar" type="button"
+                            title="Parar al agente (Esc)" hidden>
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                        <span>Parar</span>
+                    </button>
                 </div>
             </div>
         </main>

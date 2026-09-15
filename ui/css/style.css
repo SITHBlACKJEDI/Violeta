@@ -5759,3 +5759,40 @@ body::after {
     min-height: 0;
 }
 .app.solo-agente .cli-separador { display: none }
+
+/* ── PARAR EL AGENTE ─────────────────────────────────────────────────────
+   El botón que faltaba. `hidden` en el HTML y se enseña sólo mientras hay
+   una tanda corriendo: un botón de parar visible cuando no hay nada que
+   parar deja de leerse, y entonces el día que hace falta tampoco se ve.
+   Rojo y con texto: es lo único destructivo de esta fila y tiene que
+   distinguirse del resto sin leerlo. */
+.cli-parar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    margin-left: 10px;
+    padding: 5px 11px 5px 9px;
+    border: 1px solid rgba(255, 92, 92, 0.55);
+    border-radius: 7px;
+    background: rgba(255, 60, 60, 0.14);
+    color: #ff8a8a;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.cli-parar svg { width: 12px; height: 12px; }
+.cli-parar:hover {
+    background: rgba(255, 60, 60, 0.26);
+    border-color: rgba(255, 120, 120, 0.85);
+    color: #ffb3b3;
+}
+.cli-parar:active { transform: translateY(1px); }
+.cli-parar:disabled { opacity: 0.55; cursor: default; }
+/* `hidden` tiene que ganarle al `display:flex` de arriba, o el botón se
+   queda en pantalla siempre. Es el mismo despiste que nos costó seis reglas
+   muertas con `.nav-memoria`. */
+.cli-parar[hidden] { display: none; }

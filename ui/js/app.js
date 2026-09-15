@@ -2179,10 +2179,24 @@ async function comandoCli(linea) {
     catch (e) { cliPrint(`❌ ${e.message}`, 'cli-err'); }
 }
 
+// Enseña o esconde el botón de parar del terminal. Se llama SIEMPRE en
+// pareja: el `finally` de abajo lo apaga pase lo que pase —error, cancelación
+// o final normal—, porque un botón de parar que se queda encendido cuando ya
+// no hay nada corriendo es peor que no tenerlo: se pulsa, no pasa nada, y deja
+// de creerse.
+function agenteTrabajando(si) {
+    const b = document.getElementById('cli-parar');
+    if (!b) return;
+    b.hidden = !si;
+    b.disabled = false;
+    b.querySelector('span').textContent = 'Parar';
+}
+
 async function runAgentInstruction(instruction) {
     agentHistory.push(instruction);
     agentHistIdx = agentHistory.length;
     cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
+    agenteTrabajando(true);
 
     // Si el motor de agente está caído, ofrecer arrancarlo en vez de degradar
     // en silencio a un modelo peor.
@@ -2259,10 +2273,36 @@ async function runAgentInstruction(instruction) {
         matarLineaViva();
         cliPrint(`❌ Error: ${e.message}`, 'cli-err');
         avatarSet('error', 3000);
+    } finally {
+        // En `finally` y no al final del `try`: hay un `return` temprano
+        // cuando Alfa cancela una confirmación, y por ahí el botón se quedaría
+        // encendido para siempre.
+        agenteTrabajando(false);
     }
 }
 
 // === WIRE UP ===
+document.getElementById('cli-parar')?.addEventListener('click', async function () {
+    const b = this;
+    // Se avisa en el acto aunque el servidor tarde: entre pulsar y que el
+    // bucle mire la bandera puede pasar un paso entero, y sin esto parece que
+    // el botón no hizo nada. Lo mismo que aprendimos con el stop del chat.
+    b.disabled = true;
+    b.querySelector('span').textContent = 'Parando…';
+    cliPrint('⏸ Parando… el agente se detiene al terminar el paso que tiene entre manos.', 'cli-warn');
+    try {
+        await fetch('/api/parar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cual: 'agente' }),
+        });
+    } catch (e) {
+        cliPrint('❌ No pude avisar al servidor de que pare.', 'cli-err');
+        b.disabled = false;
+        b.querySelector('span').textContent = 'Parar';
+    }
+});
+
 btnToggleCli?.addEventListener('click', toggleCli);
 btnToggleCli?.setAttribute('aria-pressed', 'false');
 btnCliClose?.addEventListener('click', closeCli);
@@ -2286,7 +2326,17 @@ cliInput?.addEventListener('keydown', (e) => {
     } else if (e.key === 'ArrowDown') {
         if (agentHistIdx < agentHistory.length) { agentHistIdx++; cliInput.value = agentHistory[agentHistIdx] || ''; e.preventDefault(); }
     } else if (e.key === 'Escape') {
-        closeCli();
+        // Si está trabajando, Esc PARA; si no, cierra, que es lo de siempre.
+        // «Es la tecla que todo el mundo prueba primero» —lo escribimos para
+        // el chat y aquí no valía: cerrar el panel no para nada, el modelo
+        // sigue generando y el agente sigue escribiendo en el disco.
+        const parar = document.getElementById('cli-parar');
+        if (parar && !parar.hidden && !parar.disabled) {
+            e.preventDefault();
+            parar.click();
+        } else {
+            closeCli();
+        }
     } else if (e.key === 'l' && e.ctrlKey) {
         e.preventDefault();
         cliOutput.innerHTML = '';
