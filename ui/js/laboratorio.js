@@ -115,4 +115,24 @@
   // Se pinta al entrar en la vista, no al cargar la página: son varias
   // llamadas a stat() y una consulta al motor, y no hacen falta si nadie mira.
   document.getElementById('btn-laboratorio')?.addEventListener('click', pintar);
+
+  // «VOLVER A LEER» ESTABA MUERTO desde que se puso: el botón existía en el
+  // HTML y nadie lo escuchaba. Lo encontró la auditoría del 14 de septiembre
+  // vaciando el panel y pulsándolo: se quedó vacío.
+  //
+  // Es el fallo que más veces hemos visto esta semana y siempre del mismo
+  // modo: algo que PARECE que está. Un botón sin manejador no da error, no
+  // avisa, no se distingue de uno lento — sólo no hace nada.
+  document.getElementById('lab-refrescar')?.addEventListener('click', function () {
+    const b = document.getElementById('lab-refrescar');
+    // Y que se note que se pulsó: leer el disco y preguntarle al motor tarda
+    // un segundo largo, y un botón que no acusa el golpe se pulsa tres veces.
+    const antes = b.textContent;
+    b.textContent = 'Leyendo…';
+    b.disabled = true;
+    Promise.resolve(pintar()).finally(function () {
+      b.textContent = antes;
+      b.disabled = false;
+    });
+  });
 })();

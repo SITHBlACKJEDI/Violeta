@@ -1187,6 +1187,16 @@ async def delete_memory(category: str, index: int):
         "episode": agent.memory.delete_episode,
         "project": agent.memory.delete_project,
         "daily_log": agent.memory.delete_daily_log,
+        # FALTABA, y el metodo llevaba ahi desde siempre (core/memory.py:377).
+        # La interfaz ofrece la papelera en Personalidad como en las otras
+        # nueve categorias, se pulsaba, el servidor contestaba 400 y no pasaba
+        # nada. Lo encontro la auditoria del 14 de septiembre probando las
+        # ocho categorias una a una: siete a 200 y esta a 400.
+        #
+        # Y lo que lo hacia invisible: el PUT de editar SI la tenia en su
+        # lista. O sea que un rasgo de personalidad se podia cambiar pero no
+        # quitar, que es la clase de asimetria que nadie va a buscar.
+        "personality_evolution": agent.memory.delete_personality_evolution,
     }
     if category in operations:
         operations[category](index)
