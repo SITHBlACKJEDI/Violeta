@@ -44,7 +44,12 @@ import requests
 _POR_DEFECTO = Path(__file__).parent.parent / "data" / "reposo.json"
 # 127.0.0.1 y no "localhost": el nombre cuesta 2 segundos por peticion en
 # Windows. Ver la nota en core/cerebro.py y tests/test_localhost.py.
-OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+# La URL se normaliza en un solo sitio: `OLLAMA_HOST` en la maquina de Alfa
+# vale "0.0.0.0:11434" —sin esquema—, y con eso `requests` reventaba, el except
+# se lo tragaba, y este modulo creia que nunca habia ningun modelo cargado.
+# Ver core/red.py:base_ollama().
+from .red import base_ollama as _base_ollama
+OLLAMA = _base_ollama()
 ESPERA = 15
 
 

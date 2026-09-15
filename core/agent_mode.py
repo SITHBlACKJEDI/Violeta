@@ -561,6 +561,14 @@ def build_tools_block(cwd: str, native_tools: bool = False) -> str:
     lines.append("")
     lines.append(f"SANDBOX (paths permitidos): C:\\AI, C:\\DISCOPLUTON, C:\\Users\\USUARIO\\Documents")
     lines.append(f"DIRECTORIO DE TRABAJO ACTUAL (cwd): {cwd}")
+    # LA CARPETA DEL USUARIO, DICHA. No se puede adivinar, y adivinarla sale
+    # caro: el 15 de septiembre de 2026 Alfa vio al agente probar
+    # `C:/Users/Oscar/...` —dedujo la carpeta del NOMBRE de la persona— y gastó
+    # dos de siete pasos en un camino que no existe. El usuario de Windows aquí
+    # es USUARIO; que Alfa se llame Oscar no tiene nada que ver.
+    from .agent_prompt import HOGAR
+    lines.append(f"CARPETA PERSONAL DEL USUARIO: {HOGAR} — úsala tal cual; NO "
+                 f"la deduzcas del nombre de Alfa, no coinciden.")
     lines.append("")
 
     if native_tools:

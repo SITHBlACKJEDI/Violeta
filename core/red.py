@@ -100,3 +100,55 @@ def de_url(url: str, espera: float = ESPERA) -> bool:
         return True
     puerto = p.port or (443 if p.scheme == "https" else 80)
     return puerto_abierto("127.0.0.1", puerto, espera)
+
+
+def base_ollama() -> str:
+    """La URL de Ollama, salga como salga `OLLAMA_HOST` del entorno.
+
+    EL FALLO QUE TAPA ESTA FUNCIÓN — 15 de septiembre de 2026.
+
+    Dos módulos hacían lo mismo por su cuenta:
+
+        os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+
+    y eso da por hecho que si la variable existe trae esquema. En la máquina de
+    Alfa vale **`0.0.0.0:11434`**, sin `http://`, que es lo normal: esa variable
+    la lee Ollama para saber DÓNDE ESCUCHAR, no para que un cliente la use tal
+    cual.
+
+    Consecuencia, medida: `requests` reventaba con `InvalidSchema`, el `except`
+    se lo tragaba, y entonces
+
+      · `reposo.cargados()` devolvía **siempre** lista vacía — o sea que
+        Violeta creía que nunca había ningún modelo cargado
+      · `reposo._soltar()` devolvía **siempre** `False` — no podía descargar
+        un modelo de Ollama ni queriendo
+
+    Y de ahí colgaban dos cosas que parecían funcionar: el botón LIBERAR RAM
+    —que no soltaba nada de Ollama— y el `_recolocar()` de `core/sitio.py`, que
+    es justo la pieza que hace real el ×2,3 de velocidad que medimos ese mismo
+    día. Se midió a mano con la URL buena; dentro de la aplicación no hacía nada.
+
+    Dos arreglos, y el segundo importa tanto como el primero:
+
+      1. Si no trae esquema, se le pone `http://`.
+      2. `0.0.0.0` se cambia por `127.0.0.1`. Como destino de un cliente,
+         `0.0.0.0` significa «esta máquina» sólo por accidente en algunos
+         sistemas: es una dirección para ESCUCHAR en todas las interfaces, no
+         para llamar. Escribirla en una petición es pedir un fallo distinto en
+         cada sistema operativo.
+    """
+    import os
+    from urllib.parse import urlsplit
+
+    crudo = (os.environ.get("OLLAMA_HOST") or "").strip()
+    if not crudo:
+        return "http://127.0.0.1:11434"
+    if "://" not in crudo:
+        crudo = "http://" + crudo
+    partes = urlsplit(crudo)
+    host = partes.hostname or "127.0.0.1"
+    if host in ("0.0.0.0", "::", "[::]"):
+        host = "127.0.0.1"
+    puerto = partes.port or 11434
+    return f"{partes.scheme or 'http'}://{host}:{puerto}"

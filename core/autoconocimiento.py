@@ -222,15 +222,64 @@ def herramientas() -> list[str]:
 
 
 def modelos() -> dict:
+    """Los de llama.cpp Y los que Ollama tiene descargados.
+
+    HASTA EL 15 DE SEPTIEMBRE DE 2026 ESTO SÓLO SABÍA DE LLAMA.CPP, y por eso
+    Alfa vio al agente dar siete pasos para contestar «qué modelos de Ollama
+    tengo descargados»: `shell_run ollama list` (bloqueado por la whitelist),
+    `fs_list` a una carpeta inventada, un `python_run` que no encontró nada,
+    `where ollama`, un `--json` que no existe, un `python -c` que se rompía por
+    las comillas, y por fin un `subprocess` que funcionó.
+
+    Siete pasos, cuatro fallos y unos minutos — para una pregunta **sobre sí
+    misma**, que es justo lo que `violeta_que_tengo` existe para contestar de
+    una. No podía: aquí no estaba la respuesta.
+
+    Se pregunta a Ollama por HTTP y no llamando al ejecutable: no depende de la
+    whitelist del shell, ni de dónde esté instalado, ni de qué banderas soporte
+    esa versión —el agente probó `--json` y esa versión no lo tiene—.
+
+    Los de la nube se separan de los de verdad. Un modelo `:cloud` NO corre en
+    la máquina de Alfa, y confundirlos es contestar justo lo contrario de lo
+    que preguntó.
+    """
+    fuera = {"llamacpp": [], "ollama": [], "ollama_nube": [], "gb_ollama": 0.0,
+             "chat": "", "agente": ""}
     try:
         from core.motores import modelos_declarados
+        fuera["llamacpp"] = sorted(modelos_declarados())
+    except Exception:
+        pass
+    try:
         from core.cerebro import seleccion_activa
         sel = seleccion_activa()
-        return {"llamacpp": sorted(modelos_declarados()),
-                "chat": sel.get("chat_model", ""),
-                "agente": sel.get("agent_model", "")}
+        fuera["chat"] = sel.get("chat_model", "")
+        fuera["agente"] = sel.get("agent_model", "")
     except Exception:
-        return {"llamacpp": [], "chat": "", "agente": ""}
+        pass
+    try:
+        import requests
+
+        from .red import base_ollama
+        base = base_ollama()
+        r = requests.get(f"{base}/api/tags", timeout=4)
+        bytes_totales = 0
+        for m in (r.json().get("models") or []):
+            nombre = m.get("name", "")
+            tam = m.get("size") or 0
+            # Los de la nube llegan sin tamaño y con el tag marcado.
+            if not tam or nombre.endswith(":cloud") or "-cloud" in nombre:
+                fuera["ollama_nube"].append(nombre)
+            else:
+                fuera["ollama"].append({"nombre": nombre,
+                                        "gb": round(tam / 1e9, 1)})
+                bytes_totales += tam
+        fuera["ollama"].sort(key=lambda x: -x["gb"])
+        fuera["ollama_nube"].sort()
+        fuera["gb_ollama"] = round(bytes_totales / 1e9, 1)
+    except Exception:
+        pass
+    return fuera
 
 
 def formatos() -> dict:
@@ -441,9 +490,37 @@ def consultar(tema: str = "todo") -> str:
 
     if tema in ("modelos", "todo"):
         m = modelos()
-        partes.append("MODELOS por llama.cpp: " + (", ".join(m["llamacpp"]) or "ninguno declarado")
-                      + f". Puesto en chat: {m['chat'] or '?'}; en agente: {m['agente'] or '?'}."
-                        " La curva medida de cada uno está en la vista Laboratorio.")
+        t = ["MODELOS. Por llama.cpp: "
+             + (", ".join(m["llamacpp"]) or "ninguno declarado")
+             + f". Puesto en chat: {m['chat'] or '?'}; en agente: "
+               f"{m['agente'] or '?'}."]
+        if m["ollama"]:
+            t.append("DESCARGADOS EN OLLAMA, que son los que corren de verdad "
+                     f"en esta máquina ({len(m['ollama'])}, {m['gb_ollama']} GB "
+                     "en total): "
+                     + ", ".join(f"{x['nombre']} ({x['gb']} GB)"
+                                 for x in m["ollama"]) + ".")
+        if m["ollama_nube"]:
+            # Decirlo SIEMPRE que los haya. Un modelo `:cloud` aparece en la
+            # lista de Ollama igual que los demás y NO corre aquí; darlos por
+            # locales es contestar lo contrario de lo que se preguntó.
+            t.append(f"Y {len(m['ollama_nube'])} más que Ollama lista pero que "
+                     "NO están descargados: viven en su nube y no corren en "
+                     "esta máquina hasta hacerles `ollama pull`. Se reconocen "
+                     "porque el tamaño sale vacío y el tag acaba en `cloud`.")
+        # Sólo se manda a mirar la curva si hay curva. Decir «está en
+        # Laboratorio» de un modelo sin ficha es mandar a Alfa a una pantalla
+        # vacía; se lo dijo a él el 15 de septiembre de ornith, que no tiene.
+        try:
+            from core.ficha import de as _ficha
+            con = [x for x in (m["llamacpp"] + [y["nombre"] for y in m["ollama"]])
+                   if _ficha(x)]
+            if con:
+                t.append("Curva de velocidad medida (en la vista Laboratorio) "
+                         "hay de: " + ", ".join(con) + ". De los demás, no.")
+        except Exception:
+            pass
+        partes.append(" ".join(t))
 
     if tema in ("reglas", "todo"):
         r = reglas()

@@ -9,6 +9,13 @@ from .agent_mode import herramientas_todas
 from .filesystem import raices
 
 
+# La carpeta personal de verdad, preguntada al sistema y no deducida de nada.
+# Vive aquí y la usa el bloque del AGENTE (core/agent_mode.build_tools_block);
+# en el del chat no pinta nada —el chat no toca archivos— y ahí sólo costaría
+# tokens en cada mensaje. Se calcula una vez: no cambia mientras el proceso viva.
+HOGAR = str(__import__("pathlib").Path.home())
+
+
 def build_capabilities_block(cwd: str = "C:/AI/ESCARLATIA") -> str:
     """Genera el bloque de capacidades que Violeta asume como suyas.
     

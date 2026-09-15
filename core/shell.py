@@ -55,8 +55,37 @@ MAX_TIMEOUT = 300
 
 
 def parse_command(cmd_str: str) -> List[str]:
-    """Parsea comando respetando comillas. Devuelve lista de tokens."""
-    return shlex.split(cmd_str, posix=(sys.platform != "win32"))
+    """Parte el comando en tokens: sin comillas, y con las barras intactas.
+
+    AQUÍ HABÍA UN FALLO QUE PARECÍA UN ÉXITO, hasta el 15 de septiembre de 2026.
+
+    Estaba `shlex.split(cmd_str, posix=(sys.platform != "win32"))`, o sea
+    `posix=False` en Windows. Esa mitad es un instinto correcto: con
+    `posix=True` la barra invertida es un escape y `C:\\Users\\Alfa` llega
+    destrozado. Pero `posix=False` **deja las comillas pegadas al token**:
+
+        python -c "import os; print(2+2)"
+          posix=False  ->  ['python', '-c', '"import os; print(2+2)"']
+
+    Python recibe entonces `"import os; print(2+2)"` —con las comillas— que es
+    una cadena literal perfectamente válida. La evalúa, no imprime nada, y
+    **devuelve exit 0**. No hay error, no hay aviso: sale bien y no hace nada.
+
+    Lo encontró Alfa el 15 de septiembre mirando una tanda del agente. Violeta
+    intentó `python -c "..."`, le salió un error de sintaxis raro, y dedujo
+    —razonablemente y en falso— que la culpa era de las barras de Windows. La
+    culpa era de esta línea, y lleva aquí desde el principio: **cualquier
+    comando con un argumento entrecomillado estaba roto**, incluidos
+    `git commit -m "..."` y `findstr "dos palabras"`.
+
+    Se arregla pidiendo las dos cosas por separado, que se puede: `posix=True`
+    quita las comillas, y `escape = ''` hace que la barra invertida sea un
+    carácter más. Probado con los cinco casos que importan aquí.
+    """
+    lex = shlex.shlex(cmd_str, posix=True)
+    lex.whitespace_split = True
+    lex.escape = ""
+    return list(lex)
 
 
 def is_command_allowed(tokens: List[str]) -> bool:
