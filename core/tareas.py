@@ -50,6 +50,22 @@ ESTADOS_NOMBRE = {
     "en_revision": "En revisión",
     "hecha": "Hechas",
 }
+# `ESTADOS_NOMBRE` son rótulos de COLUMNA, y por eso "Hechas" va en plural: una
+# columna agrupa varias. Para hablar de UNA tarea hace falta otra palabra, o
+# sale «[hechas] Terminada», que no es castellano. Se separan aquí y no en el
+# sitio que las usa, para que no haya dos vocabularios sueltos por el código.
+#
+# «pendiente» se conserva para `por_hacer` a propósito: es lo que Alfa lee
+# desde siempre y lo que dicen las pruebas del agente. Lo que se arregla no es
+# esa palabra, sino que `en_curso` y `en_revision` también salieran así.
+ESTADO_ETIQUETA = {
+    "pila": "pila",
+    "por_hacer": "pendiente",
+    "en_curso": "en curso",
+    "en_revision": "en revisión",
+    "hecha": "hecha",
+}
+
 # Dónde cae una tarea que se apunta sin decir nada. No "pila": lo que apuntas
 # de pasada es algo que quieres hacer, no algo que archivas.
 ESTADO_INICIAL = "por_hacer"

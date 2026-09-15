@@ -130,12 +130,44 @@ class TareasVer(Herramienta):
     def para_humano(self, args):
         return "Ver el tablero de tareas"
 
+    # Alfa, 15 de septiembre: pregunto al chat que tareas tenia y Violeta le
+    # contesto «los 15 siguen sin empezar; no hay nada marcado como hecho o
+    # verificado». Las dos mitades de esa frase eran falsas, y las dos por
+    # culpa de las cuatro lineas que habia aqui:
+    #
+    #   1. `tareas[:15]` con 32 en el tablero. Cortaba 17 y NO lo decia, asi
+    #      que el modelo creia de verdad que habia 15. No se invento nada: le
+    #      dimos media pizarra y le dejamos contarla entera.
+    #   2. `marca` solo sabia decir [hecha] o [pendiente]. El tablero tiene
+    #      CINCO estados desde que dejo de ser una lista de la compra, y
+    #      `en_curso` y `en_revision` salian ambos como [pendiente]. Habia 4
+    #      en revision y 1 en curso: las cinco se presentaron como sin empezar.
+    #
+    # El patron es el de la auditoria otra vez: la pieza funciona, pero habla
+    # de un mundo mas pequeno que el real. Ahora el tope avisa cuando corta, y
+    # cada estado se dice con su nombre.
+    TOPE_LINEAS = 40
+
     def para_modelo(self, resultado, tope=800):
         tareas = _r(resultado).get("tareas", [])
         if not tareas:
             return "(el tablero esta vacio)"
-        marca = lambda x: "[hecha]" if x.get("hecha") else "[pendiente]"   # noqa: E731
-        return "\n".join(f"- {marca(x)} {x.get('texto','')}" for x in tareas[:15])
+
+        from ..tareas import ESTADO_ETIQUETA
+
+        def marca(x):
+            e = x.get("estado") or ("hecha" if x.get("hecha") else "por_hacer")
+            return "[" + ESTADO_ETIQUETA.get(e, e) + "]"
+
+        lineas = [f"- {marca(x)} {x.get('texto','')}"
+                  for x in tareas[:self.TOPE_LINEAS]]
+        cortadas = len(tareas) - len(lineas)
+        if cortadas > 0:
+            # Decirlo SIEMPRE. Un recorte callado es peor que no mostrar nada:
+            # el modelo afirma sobre el total creyendo que lo ha visto entero.
+            lineas.append(f"(y {cortadas} mas que no caben aqui; el tablero "
+                          f"tiene {len(tareas)} en total)")
+        return "\n".join(lineas)
 
     def resumen(self, resultado):
         return f"{_r(resultado).get('total', 0)} tarea(s)"

@@ -263,152 +263,234 @@ queda registrado. El detalle está en [PENDIENTE.md](PENDIENTE.md).
 
 ---
 
-## LO DE FUERA · cinco repos, dos programas, y qué entra
+## LA RUTA DE POTENCIACIÓN · de lo de fuera, lo que entra
 
-**15 de septiembre de 2026.** Alfa: *«necesito que hagamos una pausa y me
-ayudes a estudiar los siguientes repos si podemos integrar algo de ellos a
-Violeta… quiero tu opinión de cada uno»*.
+**15 de septiembre de 2026.** Alfa: *«toma todas las ideas que encajan en
+Violeta, y si son de pago pues nosotros mismos programaremos esos atributos…
+que pueda leer diferentes formatos y que pueda crear diferentes formatos de
+archivos… lo que veas que no nos sirve realmente, que sólo haría estorbo, no
+lo incluyas»*.
 
-De los cinco, **entra uno entero, dos entran como idea suelta, y dos no
-entran**. La vara de medir fue siempre la misma y no la elegí yo: cinco
-dependencias, local, gratis, y vendible el 2 de diciembre.
+Va en **cuatro fases y en este orden**, porque cada una necesita la anterior.
+No es una lista de deseos: es el orden en que se puede construir sin
+rehacer nada.
 
-### 49. ANYDOC ✅ decidido · **el único que entra de verdad**
-Rust con rueda de Python, MIT, de Firecrawl. Convierte Word, PowerPoint,
-Excel, OpenDocument, RTF, EPUB, CSV y PDF a markdown limpio.
+    FASE 0  que la máquina respire        ← sin esto lo demás va a 9 tok/s
+    FASE 1  que Violeta LEA cualquier cosa
+    FASE 2  que Violeta ESCRIBA cualquier cosa
+    FASE 3  el segundo cerebro (Obsidian)
+    FASE 4  que el agente pueda de verdad
 
-Medido en esta máquina, no leído:
+**Nada de lo que sigue es de pago y nada mete Node en el instalador.** Lo que
+en los repos originales costaba dinero o traía un runtime entero, aquí se
+programa en casa — y en el punto 65 ya está demostrado que se puede.
+
+---
+
+### FASE 0 · Que la máquina respire
+
+Medido hoy mientras Alfa esperaba nueve minutos por cuatro líneas.
+
+#### 58. Un modelo a la vez ⬜ · **lo primero de todo**
+`llama-server` con el modelo del agente tenía **12,88 GB de RAM** ocupados
+mientras Alfa usaba el **chat**. VRAM en 7.480 de 8.188 MiB. La tarjeta
+marcaba 98 % de uso con **56 W de 160**: eso no es calcular, es esperar
+memoria por PCIe.
+
+Resultado: **9,4 tok/s** en un 9B que en esa tarjeta debería dar 40-60.
+
+Que al cambiar de chat a agente (o al revés) el que no se usa **suelte la
+tarjeta**. `core/reposo.py` ya sabe parar llama-server; lo que falta es que
+alguien lo llame solo. Y que el globo que ya dice *«quedan 3,5 GB libres»*
+deje de ser un cartel y sea un botón que lo arregla.
+
+#### 59. Presupuesto de razonamiento ⬜
+La respuesta que tardó nueve minutos gastó **6.431 tokens de salida** para
+mostrar cuatro líneas. Todo lo demás fue razonamiento invisible, y el techo
+(`num_predict = 8192`) casi se alcanza.
+
+Hacen falta tres cosas: un tope de razonamiento **separado** del de respuesta;
+que al rozarlo corte y conteste con lo que tenga en vez de seguir; y que la
+barra diga **«razonando, 3.400 tokens»** en vez de «pensando», que no informa
+de nada.
+
+Y `TOK_S_LENTO = 15` está mal calibrado: su máquina real da 9,4 cuando pelea
+por memoria. El tiempo de espera sale de ahí.
+
+#### 60. El tablero completo ✅ · **hecho hoy**
+Alfa preguntó qué tareas tenía y Violeta contestó *«los 15 siguen sin
+empezar, no hay nada marcado como hecho o verificado»*. Había **32**, con 4 en
+revisión y 1 en curso. Las dos mitades de la frase eran falsas y ninguna la
+inventó el modelo: `TareasVer.para_modelo` cortaba a 15 **sin decirlo** y
+aplastaba los cinco estados a dos etiquetas.
+
+Arreglado: el tope avisa cuando corta y cada estado va por su nombre.
+Cuatro pruebas en `tests/test_tablero_al_modelo.py`.
+
+---
+
+### FASE 1 · Que Violeta LEA cualquier cosa
+
+#### 61. Leer .docx, .pdf, .xlsx, .pptx, .epub, .odt, .rtf, .csv ⬜
+Con **anydoc** (Rust con rueda de Python, MIT). Medido en esta máquina:
+rueda `cp310-abi3` —vale en su 3.14 **sin instalar Rust**—, **cero
+dependencias arrastradas**, 8 de 8 de sus archivos convertidos, un `.docx` de
+300 KB en 107 ms, un `.xlsx` de 1,4 MB en 261 ms.
+
+Y lo que decide: **con la red cortada convirtió igual**, incluido un PDF de
+9,2 MB. Corté los sockets, comprobé que el corte funcionaba, y siguió.
+
+Es la sexta dependencia. La defiendo porque hace una cosa, no arrastra árbol,
+es MIT y no llama a casa.
+
+> **Regla dura: el OCR de pago NO se activa nunca.** Existe
+> (`NeedsOcrError`, `HostedError`) y hay que pedirlo. Un PDF escaneado **se
+> avisa**, no se paga. Va escrito en el código, no en la documentación.
+
+#### 62. Trocear y buscar ⬜ · **la pieza clave de todo esto**
+Ese PDF de 9,2 MB dio **9,2 millones de caracteres**. El techo son 8.192
+tokens. Sin esto, el 61 es un botón que cuelga Violeta con el primer PDF
+gordo.
+
+Partir por títulos, guardar los trozos con su procedencia, y que el agente
+**pida el trozo que necesita** en vez de tragarse el archivo. Búsqueda por
+palabras primero (stdlib, sin modelo de embeddings, sin base de datos): con
+8 GB de tarjeta ocupada por el modelo, meter un segundo modelo para vectores
+es justo lo que no cabe.
+
+**El 63, el 69 y media FASE 3 dependen de esto.** Es el cimiento.
+
+#### 63. La Biblioteca se lo traga ⬜
+Soltar un `.pdf` en la Biblioteca y que quede convertido, troceado,
+buscable y citable — con el original intacto al lado. Hoy la Biblioteca lee
+`.md` y `.txt`, y el disco de Alfa está lleno de lo otro.
+
+---
+
+### FASE 2 · Que Violeta ESCRIBA cualquier cosa
+
+Aquí es donde «si es de pago lo programamos nosotros» deja de ser una frase.
+
+#### 64. El taller de formatos: `.md`, `.csv`, `.html`, `.json` ⬜
+Los que son texto. Un solo sitio, `core/formatos.py`, con la misma forma para
+todos: Violeta produce una estructura y el taller la escribe. Cero
+dependencias.
+
+#### 65. Escribir `.docx` y `.xlsx` de verdad ⬜ · **ya demostrado**
+Un `.docx` es un ZIP con XML dentro. `zipfile` es stdlib. **Lo probé hoy**:
+escribí un informe con títulos, acentos, eñes y comillas españolas, y una hoja
+de cálculo con números y texto — **1.183 y 1.768 bytes, sin una sola
+dependencia** — y se los di a leer a anydoc, que es un lector independiente
+y estricto. Los leyó enteros, la hoja con su tabla bien formada.
+
+O sea: la capacidad que en otras herramientas se paga, aquí son unas
+doscientas líneas nuestras. Falta `.pptx` (mismo mecanismo) y ponerle estilos.
+
+#### 66. Escribir `.pdf` ⬜
+El único que no es ZIP+XML, pero un PDF de texto con títulos, párrafos y
+tablas son unas trescientas líneas de stdlib. Sin `reportlab`, sin navegador
+headless, sin nada que instalar.
+
+#### 67. Diagramas ⬜ · la idea de **Archify**, sin Archify
+Lo bueno de Archify no es el código: es que **el modelo no dibuja**. Emite
+JSON con tipos y un compilador determinista lo convierte en SVG. Eso ya es lo
+nuestro — `[MEMORY:*]`, `[AGENTE]…[/AGENTE]`, `[ANIMO: x]` son ese patrón. Un
+modelo de 9B no da SVG fiable; `{"nodos": […], "flechas": […]}` sí sabe darlo.
+
+`core/diagramas.py` en stdlib: SVG es texto y Python escribe texto. Se pinta
+en el espacio de trabajo del centro, que ya existe, y se exporta con el 64.
+Del repo se mira **sólo cómo nombraron los campos**: ese diseño ya está hecho
+y es gratis.
+
+---
+
+### FASE 3 · El segundo cerebro (Obsidian)
+
+Alfa lo ha visto en vídeos y quiere probarlo. Antes de diseñar nada fui a
+mirar su disco, y lo que hay cambia el orden:
+
+**Su bóveda está vacía.** Obsidian instalado, una bóveda, `C:\AI\BUNKER`,
+con **un solo `.md`** — `Bienvenido.md`, 204 bytes, el de fábrica — y cuatro
+«Sin título» vacíos. Sin tocar desde el 13 de abril.
+
+Conectar no es lo difícil: una bóveda es una carpeta de `.md`, la Biblioteca
+ya lee carpetas y `data/carpetas.json` ya autoriza carpetas. **Lo que no hay
+es qué leer.** Por eso va al revés de como suena.
+
+#### 68. Violeta ESCRIBE en la bóveda ⬜ · **primero esto**
+Cada conversación que merezca la pena, cada habilidad creada, cada entrada de
+bitácora, cada informe: sale como `.md` con `---frontmatter---` y enlaces
+`[[así]]` dentro de `C:\AI\BUNKER`.
+
+La bóveda **se llena sola con trabajo real** en vez de a mano. Y es argumento
+de venta el 2 de diciembre: *escribe sus notas en tu Obsidian*.
+
+#### 69. Violeta LEE la bóveda ⬜
+Cuando haya algo dentro. Indexar con el 62, seguir los `[[enlaces]]`, y que
+**cite de qué nota sale** lo que dice. Sin la cita esto es un loro con más
+contexto.
+
+#### 70. El grafo como mapa de lo hecho ⬜
+Si el 68 escribe con enlaces bien puestos, la vista de grafo de Obsidian
+acaba siendo el mapa de todo lo que Violeta ha hecho — gratis, sin programar
+el grafo. Sólo hay que enlazar con cabeza.
+
+---
+
+### FASE 4 · Que el agente pueda de verdad
+
+#### 71. Gestionar el tablero entero ⬜ · **Alfa se topó con esto hoy**
+Violeta le dijo: *«para crear o eliminar tareas necesito tu confirmación»*.
+**`eliminar` no existe.** De 30 herramientas registradas sólo hay dos de
+tablero: `tareas_ver` y `tareas_crear`. No hay `tareas_mover`,
+`tareas_borrar`, `tareas_editar` ni `tareas_terminar`.
+
+Y da igual el modo: el chat delega en el agente con `[AGENTE]`, así que desde
+los dos se puede lo mismo — leer y crear. Lo demás no se puede desde ninguno.
+
+Faltan las cuatro, con permiso las destructivas. Es la tarea que Alfa ya tenía
+apuntada: *«Violeta gestiona el tablero: crear, editar, mover, borrar, tomar y
+ejecutar»*.
+
+#### 72. El agente edita en un `git worktree` ⬜ · lo único de **ORCA ADE**
+`git worktree add` es un comando y es la red de seguridad que le falta a A5 y
+A6: si el agente se equivoca editando, se tira la rama y no ha pasado nada.
+
+#### 73. Caída a otro motor ⬜ · lo único de **OmniRoute**
+Si el grande no contesta a tiempo, caer al pequeño **y decirlo**, en vez de
+devolver vacío. Treinta líneas en `motores.py`.
+
+---
+
+### LO QUE NO ENTRA, y por qué
+
+Alfa pidió que lo que sólo estorbe no se incluya. Esto es lo que dejo fuera,
+dicho con su motivo para no volver a discutirlo:
 
 | | |
 |---|---|
-| rueda | `cp310-abi3` — vale en 3.14 sin compilar, **sin Rust** |
-| dependencias que arrastra | **cero** |
-| convertidos | **8 de 8** de sus archivos reales |
-| .docx de 300 KB | 107 ms |
-| .xlsx de 1,4 MB | 261 ms |
-| con la red **cortada** | convirtió igual, incluido un PDF de 9,2 MB |
+| **OpenNotebook / SurfSense** | Sería un **tercer sitio** donde viven los hechos, junto a la memoria de Violeta y la bóveda. Tres sitios que se separan. Además quiere Postgres y SearXNG permanentes en Docker, peleando por unos 32 GB que hoy están a 2,4 libres. En su disco sólo hay un `postgresql.conf`: **no está instalado**. |
+| **OmniRoute como pasarela** | Reparte entre proveedores **de pago**. `motores.py` ya es eso para local. Sólo se salva la caída (73). |
+| **Agentes en paralelo (ORCA)** | Con 8 GB un modelo ya llena la tarjeta — hoy se ha visto lo que pasa con dos. Y en agosto se decidió: Violeta es un agente único. |
+| **Archify como dependencia** | Node en el instalador mata el ejecutable de un clic del 42. Se coge el patrón (67), no el repo. |
+| **OMARCHY** | Es una distro Arch + Hyprland; Violeta va en Windows. Cero código. |
+| **El OCR de pago de anydoc** | Hay dinero de por medio. Se avisa y no se paga. |
 
-Esa última fila es la que decide: `to_markdown` no sale a internet. El OCR de
-pago existe (`NeedsOcrError`, `HostedError`) pero hay que pedirlo. **Regla
-dura: nunca activarlo.** Un PDF escaneado se avisa, no se paga.
-
-Lo que arregla: la Biblioteca hoy lee `.md` y `.txt`. El disco de Alfa está
-lleno de `.docx` y `.pdf` que el agente **no puede abrir**.
-
-**El pero, y es serio:** ese PDF de 9,2 MB dio 9,2 millones de caracteres.
-El techo son 8.192 tokens. Convertir es lo fácil; **anydoc sin trocear y
-buscar no sirve de nada**. Va junto con el 50, o no va.
-
-### 50. Trocear y buscar lo convertido ⬜ · **no es opcional**
-Partir por títulos, guardar los trozos, y que el agente pida el trozo que
-necesita en vez de tragarse el archivo. Sin esto el 49 es un botón que cuelga
-Violeta con el primer PDF gordo.
-
-### 51. Diagramas: la idea de Archify, sin Archify ⬜
-Archify (Node, MIT) hace que el agente emita **JSON con tipos** y un
-compilador determinista dibuje el HTML/SVG. Exporta PNG, SVG, WebM.
-
-La idea es buena y ya es la nuestra: `[MEMORY:*]`, `[AGENTE]…[/AGENTE]`,
-`[ANIMO: x]` son exactamente eso. Un modelo de 8 GB no dibuja SVG fiable;
-emitir `{"nodos": […], "flechas": […]}` sí sabe.
-
-**No se coge el repo: se coge el patrón.** Un `core/diagramas.py` de stdlib
-que reciba ese JSON y escriba SVG. SVG es texto y Python escribe texto: cero
-dependencias, cero Node en el instalador de diciembre. Del repo se mira sólo
-**cómo nombraron los campos** — ese diseño ya está pensado y es gratis.
-Se pinta en el espacio de trabajo del centro, que ya existe.
-
-### 52. Caída a otro motor cuando el bueno no contesta ⬜
-Lo único de **OmniRoute** que vale aquí. El repo es una pasarela Node para
-repartir entre proveedores de pago: Violeta ya tiene eso en `motores.py` +
-`data/motores.json`, y no hay proveedores de pago.
-
-Pero el 11 de septiembre **2 de cada 3 respuestas salieron vacías** a los
-390 s. Si el motor grande no contesta a tiempo, caer al pequeño y decirlo, en
-vez de devolver nada. Treinta líneas en `motores.py`, no una dependencia.
-
-### 53. El agente edita en un `git worktree`, no en la carpeta viva ⬜
-Lo único de **ORCA ADE** (MIT, escritorio) que vale: aísla cada agente en su
-propio worktree de git.
-
-Lo de correr **agentes en paralelo no cabe**: con 8 GB de VRAM un modelo ya
-llena la tarjeta, y en agosto se decidió que Violeta es un agente único. Eso
-no se toca.
-
-Lo que sí: `git worktree add` es **un comando**, y es la red de seguridad que
-le falta a A5 y A6. Si el agente se equivoca editando, se tira la rama y no ha
-pasado nada. Violeta ya registra todo y ya usa git.
-
-### 54. OMARCHY: cero código, una lección de producto 📋
-Alfa acertó — es una distro Arch + Hyprland de DHH, y Violeta corre en
-Windows. No hay nada que copiar.
-
-Pero lo que vende Omarchy no es software: es **criterio ya tomado**. Un
-comando, todo configurado, elige tema y a trabajar. Es gratis y aun así tiene
-una comunidad enorme detrás.
-
-Eso apunta directo al 42, 45 y 46. **La competencia de Violeta no son otros
-agentes: son las dos horas que alguien pierde configurando Ollama.** Si el
-instalador mira la tarjeta, elige los modelos que caben y abre algo que ya
-funciona, ése es el movimiento de Omarchy.
-
-Y lo otro: Omarchy pone el **selector de temas** como titular. Los cinco
-estilos de terminal y el 21 (editor de pieles) no eran un capricho — un
-proyecto con comunidad masiva los vende como argumento principal.
+**De OMARCHY sí queda una cosa, y no es código.** Lo que vende Omarchy es
+*criterio ya tomado*: un comando, todo configurado, elige tema y a trabajar.
+Es gratis y tiene una comunidad enorme. Eso apunta directo al 42, 45 y 46:
+**la competencia de Violeta no son otros agentes, son las dos horas que
+alguien pierde configurando Ollama.** Y valida los cinco estilos de terminal y
+el editor de pieles (21): Omarchy pone el selector de temas como titular.
 
 ---
 
-## OBSIDIAN Y OPENNOTEBOOK · lo que hay de verdad en el disco
-
-Alfa: *«exploremos la posibilidad de conectar Violeta a Obsidian y a
-OpenNotebook, estos dos los tengo en mi PC»*. Fui a mirar antes de diseñar
-nada, y lo que encontré cambia el orden de las cosas.
-
-**Obsidian** está instalado, con **una** bóveda: `C:\AI\BUNKER`. Dentro hay
-**un solo `.md`** — `Bienvenido.md`, 204 bytes, el que trae Obsidian de
-fábrica — y cuatro «Sin título» vacíos. Sin tocar desde el 13 de abril.
-
-**OpenNotebook** en `C:/DISCOPLUTON/OpenNotebook` tiene `SurfSense/docker/`
-con un `postgresql.conf` y una carpeta `searxng`. **No hay compose, ni código,
-ni aplicación.** Es una descarga a medias: no está instalado.
-
-Conectar no es lo difícil. Una bóveda es una carpeta de `.md`, la Biblioteca
-ya lee carpetas y `data/carpetas.json` ya autoriza carpetas. Es una tarde.
-**Lo que no hay es qué leer.**
-
-### 55. Violeta ESCRIBE en la bóveda ⬜ · **primero esto**
-Al revés de como suena. Cada conversación que merezca la pena, cada habilidad
-creada, cada entrada de bitácora, sale como `.md` con enlaces `[[así]]` en
-`C:\AI\BUNKER`.
-
-Así la bóveda **se llena sola con trabajo real** en vez de a mano, y la vista
-de grafo acaba siendo el mapa de lo que Violeta ha hecho. Y es argumento de
-venta el 2 de diciembre: *escribe sus notas en tu Obsidian*.
-
-### 56. Y después la lee ⬜
-Cuando haya algo dentro: indexar la bóveda, seguir los `[[enlaces]]`, y que el
-agente cite de qué nota sale lo que dice. Con el 50 ya hecho, esto es poco más
-que apuntar la Biblioteca a esa carpeta.
-
-### 57. OpenNotebook 🧊 · **en remojo, y con motivo**
-SurfSense quiere Postgres con pgvector y SearXNG en Docker, permanentes.
-Docker está (29.3.1), pero esos contenedores pelean por los 32 GB con el
-modelo que ya ocupa la tarjeta.
-
-Y el problema de fondo no es la RAM: sería **un segundo sitio donde viven los
-hechos**, al lado de la memoria de Violeta. Dos sitios que se separan. Eso es
-justo lo que la regla de Alfa avisa. Si algún día hace falta búsqueda
-semántica, mejor dentro de Violeta que en una torre aparte.
-
----
-
-## Lo que encontré de paso
+### Lo que encontré de paso
 
 `docs$f.pdf`, en la raíz del repo, commit `fcfd5a0`. Son 59 KB de un
 *«No se encuentra el archivo — ERR_FILE_NOT_FOUND»* impreso a PDF desde el
 navegador. El `$f` del nombre es una variable de shell sin expandir: salió de
 un heredoc mío. Está versionado. **Hay que borrarlo.**
-
 
 ---
 
