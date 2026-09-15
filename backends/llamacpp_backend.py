@@ -26,6 +26,44 @@ def delta_openai(linea: bytes):
         return None
 
 
+def delta_razonamiento_openai(linea: bytes):
+    """Lo que el modelo está PENSANDO, que viaja en `reasoning_content`.
+
+    Mismo agujero que tenía Ollama y arreglado el mismo día, 15 de septiembre
+    de 2026: `delta_openai` sólo mira `delta.content`, así que **todo el
+    razonamiento se tiraba sin contarlo**. Durante los minutos que el modelo
+    pasa pensando, el stream no soltaba nada.
+
+    Y aquí duele más, porque el modelo que Alfa acaba de poner de defecto
+    —Qwen3.6-35B-A3B— razona muchísimo. Medido en su máquina:
+
+        «Di solo: hola»                 1.141 caracteres de razonamiento
+                                        para una respuesta de CUATRO
+        «cuatro líneas sobre el mar»    2.921 de razonamiento y la respuesta
+                                        VACÍA: 800 tokens no llegaron
+
+    Sin esto, la primera impresión de un modelo bueno es «va lento y a veces no
+    dice nada», y no es culpa del modelo.
+    """
+    if not linea:
+        return None
+    texto = (linea.decode("utf-8", "replace").strip()
+             if isinstance(linea, bytes) else linea.strip())
+    if not texto.startswith("data: "):
+        return None
+    cuerpo = texto[6:].strip()
+    if cuerpo == "[DONE]":
+        return None
+    try:
+        import json as _json
+        d = (_json.loads(cuerpo).get("choices") or [{}])[0].get("delta", {})
+        # `reasoning_content` es el nombre que usa llama.cpp con --jinja;
+        # algunos builds lo llaman `reasoning`. Se miran los dos.
+        return d.get("reasoning_content") or d.get("reasoning") or ""
+    except Exception:
+        return None
+
+
 def generate_openai_tools(agent_tools: list) -> list:
     """Genera tools en formato OpenAI a partir de AGENT_TOOLS.
 
@@ -74,6 +112,24 @@ from core.reposo import RespetaReposo
 # por esto: "Timeout: llama.cpp no respondio en 180s". 900 deja margen para
 # el techo entero a la mitad de esa velocidad.
 ESPERA_LARGA = 900
+
+# CUÁNTO SE LE DEJA PENSAR ANTES DE PEDIRLE QUE CONTESTE YA.
+#
+# El mismo techo que en `backends/ollama_backend.py`, y aquí hacía más falta
+# todavía. Medido el 15 de septiembre de 2026, nada más poner Qwen3.6-35B-A3B
+# de defecto por llama.cpp:
+#
+#     «Di solo: hola»              1.141 caracteres de razonamiento para una
+#                                  respuesta de CUATRO
+#     «cuatro líneas sobre el mar» 2.921 de razonamiento y la respuesta VACÍA:
+#                                  los 800 tokens no llegaron a la respuesta
+#
+# Un modelo bueno dando esa primera impresión —«va lento y a veces no dice
+# nada»— no es culpa del modelo: es que el presupuesto es UNO solo para pensar
+# y para responder, y aquí nadie lo separaba.
+#
+# NO corta una respuesta a medias: si ya empezó a responder, esto no se aplica.
+TECHO_RAZONAR = 1500
 
 
 class LlamacppBackend(RespetaReposo):
@@ -133,8 +189,59 @@ class LlamacppBackend(RespetaReposo):
             self._supports_chat = False
         return self._supports_chat
 
+    def _contesta_ya(self, cuerpo: dict, parar, cuentas, gastados: int):
+        """Se pasó pensando: se le vuelve a preguntar sin dejarle pensar.
+
+        Esto es lo que convierte el corte en algo útil. Cortar y ya sería
+        cambiar una espera larga por un silencio, que para Alfa es peor: al
+        menos esperando pasaba algo.
+
+        `enable_thinking: false` es como se le dice a un modelo Qwen por la API
+        de llama.cpp con `--jinja`. Y se manda ADEMÁS `/no_think` en el
+        mensaje, que es la vía que entienden los propios pesos de Qwen: si el
+        build no soporta la primera, la segunda sigue funcionando. Costar dos
+        líneas y cubrir dos caminos vale más que elegir bien uno.
+
+        UNA vez y sin recursión: dos reintentos encadenados multiplican la
+        espera que veníamos a quitar.
+        """
+        segundo = dict(cuerpo)
+        segundo["stream"] = True
+        segundo["max_tokens"] = 1024
+        segundo["chat_template_kwargs"] = {"enable_thinking": False}
+        mensajes = [dict(m) for m in segundo.get("messages", [])]
+        if mensajes:
+            mensajes[-1]["content"] = str(mensajes[-1].get("content", "")) + " /no_think"
+        segundo["messages"] = mensajes
+
+        resp = None
+        try:
+            resp = requests.post(f"{self.base_url}/v1/chat/completions",
+                                 json=segundo, timeout=300, stream=True)
+            resp.raise_for_status()
+            algo = False
+            for linea in resp.iter_lines():
+                if parar is not None and parar():
+                    break
+                trozo = delta_openai(linea)
+                if trozo:
+                    algo = True
+                    yield trozo
+            if not algo:
+                yield ("Me quedé dándole vueltas y no terminaba. Te lo digo en "
+                       "corto: vuelve a preguntármelo, o pídemelo más concreto.")
+        except Exception:
+            yield ("Me quedé dándole vueltas y no terminaba. Vuelve a "
+                   "preguntármelo, o pídemelo más concreto.")
+        finally:
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
-                        parar=None, cuentas=None):
+                        parar=None, cuentas=None, razonando=None):
         """Va soltando el texto según el modelo lo genera (SSE estilo OpenAI).
 
         `parar` es el botón de STOP, igual que en el backend de Ollama. El
@@ -155,6 +262,11 @@ class LlamacppBackend(RespetaReposo):
                    [{"role": "user", "content": prompt}]
         resp = None
         vigilante = None
+        # Lista y no bool: se escribe dentro del `try` y se lee en el `except`,
+        # y cortar el socket a propósito puede levantar la excepción antes de
+        # que el `break` llegue a ejecutarse. Si el `except` no sabe que el
+        # corte fue nuestro, le enseña a Alfa un error de red que no existe.
+        corte_nuestro = [False]
         try:
             cuerpo = {"model": self.model_path or "local", "messages": mensajes,
                       "temperature": temperature, "stream": True}
@@ -192,11 +304,29 @@ class LlamacppBackend(RespetaReposo):
                 vigilante = (_th.Thread(target=_vigilar, daemon=True), fin)
                 vigilante[0].start()
 
+            n_razon, respondio = 0, False
             for linea in resp.iter_lines():
                 if parar is not None and parar():
                     break
+
+                # Lo que piensa: no se enseña en el chat, pero se CUENTA y se
+                # avisa. Es lo único que se ve durante los minutos que pasa
+                # pensando; sin esto la barra se queda quieta y es
+                # indistinguible de estar colgada. Ver TECHO_RAZONAR.
+                piensa = delta_razonamiento_openai(linea)
+                if piensa:
+                    n_razon += 1
+                    if razonando and n_razon % 20 == 0:
+                        yield {"razonando": n_razon}
+                    if n_razon > TECHO_RAZONAR and not respondio:
+                        corte_nuestro[0] = True
+                        from core.cortar import cortar as _cortar
+                        _cortar(resp)
+                        break
+
                 trozo = delta_openai(linea)
                 if trozo:
+                    respondio = True
                     yield trozo
                 # El trozo con `usage` llega al final y no trae texto, asi que
                 # `delta_openai` lo descarta. Unas cuentas que fallan no valen
@@ -213,7 +343,14 @@ class LlamacppBackend(RespetaReposo):
                                 cuentas(de_llamacpp(d))
                     except Exception:
                         pass
+            if corte_nuestro[0]:
+                yield from self._contesta_ya(cuerpo, parar, cuentas, n_razon)
         except Exception as e:
+            if corte_nuestro[0]:
+                # El socket lo cortamos nosotros para frenar el razonamiento:
+                # la excepción es consecuencia de eso, no un fallo de red.
+                yield from self._contesta_ya(cuerpo, parar, cuentas, 0)
+                return
             # Si lo cerró el vigilante, no es un fallo: Alfa acaba de pedirlo.
             if parar is not None:
                 try:
