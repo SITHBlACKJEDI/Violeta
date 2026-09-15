@@ -2237,3 +2237,14 @@ async def canales_telegram_escuchar(req: CanalRequest):
     if r.get("success"):
         guardar({"activo": True})
     return {**r, **c.estado()}
+
+
+@app.get("/api/rutas")
+async def rutas_sugerir(q: str = "", tope: int = 20):
+    """Lo que encaja con lo que Alfa lleva escrito tras el `@`.
+
+    GET y no POST a proposito: se llama a cada tecla y no cambia nada. Asi el
+    navegador puede cachear y cancelar peticiones viejas sin efectos raros.
+    """
+    from core.rutas import sugerir
+    return sugerir(q, max(1, min(int(tope), 50)))
