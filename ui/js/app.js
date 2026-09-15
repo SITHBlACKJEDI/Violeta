@@ -557,6 +557,10 @@ async function sendMessage() {
     // El reloj de la barra de indicadores arranca AQUI, en el sitio donde
     // pasa, no adivinandolo del estado del avatar. Ver ui/js/indicadores.js.
     if (window.Indicadores) Indicadores.empezar();
+    // El cronometro de ESTA respuesta. La barra lleva un reloj en vivo, pero
+    // se reinicia con la siguiente; esto se queda escrito debajo de la
+    // burbuja, que es lo que permite comparar la de ahora con la de ayer.
+    const arrancoTurno = Date.now();
     if (window.Tablero) Tablero.fase('esperando');
 
     try {
@@ -689,6 +693,7 @@ async function sendMessage() {
     sendBtn.disabled = false;
     userInput.focus();
     if (window.Indicadores) Indicadores.terminar();
+    sellarTiempo(arrancoTurno);
     if (window.Tablero) Tablero.fase(null);
     // Y que los pensamientos miren: al acabar una vuelta es cuando mas
     // probable es que haya algo nuevo que decir.
@@ -2214,6 +2219,12 @@ async function runAgentInstruction(instruction) {
     agentHistIdx = agentHistory.length;
     cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
     agenteTrabajando(true);
+    // EL CRONOMETRO DE LA TANDA. Alfa lo pidio el 15 de septiembre: «una
+    // miniatura contando el tiempo en que dio la respuesta, para tener esa
+    // referencia». La barra de arriba ya lleva un reloj EN VIVO, pero se
+    // reinicia con la siguiente: lo que faltaba es que el numero se quede
+    // escrito junto a la respuesta, para poder comparar dos tandas de ayer.
+    const arrancoTanda = Date.now();
 
     // Si el motor de agente está caído, ofrecer arrancarlo en vez de degradar
     // en silencio a un modelo peor.
@@ -2265,7 +2276,7 @@ async function runAgentInstruction(instruction) {
             if (data.status !== 'needs_confirm') {
                 const pasos = data.steps_executed ?? 0;
                 const modelo = data.model_used || 'modelo desconocido';
-                cliPrint(`${marcaCli('fin')} Terminado · ${pasos} paso${pasos === 1 ? '' : 's'} · ${modelo}`, 'cli-dim');
+                cliPrint(`${marcaCli('fin')} Terminado · ${pasos} paso${pasos === 1 ? '' : 's'} · ${modelo} · ${relojCorto(Date.now() - arrancoTanda)}`, 'cli-dim');
                 return;
             }
 
@@ -2749,6 +2760,35 @@ let burbujaViva = null, colaChat = '', tecleoChat = null, textoChat = '';
 // Ahora: si estas abajo, te sigue; si has subido, te deja en paz y aparece un
 // boton para volver cuando quieras.
 const MARGEN_ABAJO = 60;
+
+// El tiempo, en la unidad que se lee de un vistazo. Segundos por debajo del
+// minuto («18 s»), minutos y segundos por encima («2:41»). Un «161 s» hay que
+// dividirlo mentalmente, y esto es una referencia para comparar, no un dato
+// que nadie vaya a sumar.
+// Deja el tiempo escrito en la ULTIMA burbuja de Violeta.
+//
+// Se busca al final y no se guarda una referencia a proposito: entre que
+// empieza el turno y termina pueden haber pasado un aviso de adjuntos, una
+// confirmacion o un error, y cualquiera de esos habria dejado la referencia
+// apuntando a la burbuja equivocada. La ultima que hay al acabar es, por
+// definicion, la que acaba de terminar.
+function sellarTiempo(desde) {
+    if (!desde) return;
+    const burbujas = document.querySelectorAll('#chat-messages .message.assistant');
+    const ultima = burbujas[burbujas.length - 1];
+    if (!ultima || ultima.querySelector('.msg-tiempo')) return;
+    const s = document.createElement('span');
+    s.className = 'msg-tiempo';
+    s.textContent = relojCorto(Date.now() - desde);
+    s.title = 'Lo que tardo esta respuesta, de punta a punta';
+    ultima.appendChild(s);
+}
+
+function relojCorto(ms) {
+    const s = Math.round(ms / 1000);
+    if (s < 60) return s + ' s';
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
 
 function pegadoAbajo(el) {
     return el.scrollHeight - el.scrollTop - el.clientHeight < MARGEN_ABAJO;

@@ -5875,3 +5875,23 @@ body::after {
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     min-width: 0;
 }
+
+/* ── EL TIEMPO DE CADA RESPUESTA ─────────────────────────────────────────
+   Alfa, 15 de septiembre: «una miniatura contando el tiempo en que dio la
+   respuesta, para tener esa referencia». Miniatura de verdad: abajo a la
+   derecha, tenue, y sin quitarle sitio al texto. Se lee cuando se busca y no
+   estorba cuando no. */
+.msg-tiempo {
+    display: block;
+    margin-top: 6px;
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    opacity: 0.65;
+    /* Los numeros no bailan de ancho al cambiar: sin esto, «9 s» y «11 s»
+       mueven el bloque entero cada vez. */
+    font-variant-numeric: tabular-nums;
+}
+.message.assistant:hover .msg-tiempo { opacity: 1; }
