@@ -1,0 +1,244 @@
+"""Hablarle a Violeta desde el móvil, por Telegram.
+
+POR QUÉ TELEGRAM Y NO OTRO — 15 de septiembre de 2026, pedido por Alfa.
+
+La API de bots es **HTTPS y nada más**: `requests` ya es dependencia, así que
+esto **no añade ninguna**. El token lo da @BotFather gratis en dos minutos y no
+hace falta registrar nada, ni verificar un número, ni una cuenta de empresa.
+WhatsApp pide las tres cosas y además se paga pasado un tramo; por eso hoy es
+Telegram y por eso el contrato vive en `core/canales/__init__.py`.
+
+CÓMO ESCUCHA: `getUpdates` con espera larga
+-------------------------------------------
+Telegram ofrece dos formas. Los *webhooks* son más elegantes y necesitan que el
+PC de Alfa sea alcanzable desde internet —IP pública, o un túnel, o abrir el
+router—. Nada de eso cabe en un producto local-first que tiene que funcionar el
+primer día sin configurar la red de nadie.
+
+El *long polling* es al revés: Violeta llama a Telegram y Telegram no contesta
+hasta que hay algo o pasan 30 segundos. Una conexión saliente, ningún puerto
+abierto, y el consumo es el de una petición cada medio minuto.
+
+LO QUE NO HACE, Y ES DELIBERADO
+-------------------------------
+**Un mensaje de Telegram va al CHAT, nunca al modo agente.** Detrás del agente
+hay `python_run` y `shell_run`. Un mensaje desde un móvil que pueda ejecutar
+código en el PC de Alfa no es una comodidad: es una puerta trasera. Si algún
+día se quiere, será una decisión aparte con su propio interruptor y su propia
+conversación.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+import requests
+
+from . import Canal, registrar
+
+API = "https://api.telegram.org"
+_POR_DEFECTO = Path(__file__).parent.parent.parent / "data" / "telegram.json"
+
+# Cuánto espera Telegram antes de contestar «no hay nada». Medio minuto es lo
+# que recomienda su documentación: más corto son llamadas de más para nada, y
+# más largo empieza a chocar con timeouts de red por el camino.
+ESPERA_LARGA = 30
+
+# Telegram corta los mensajes en 4096 caracteres. Se parte aquí, en trozos algo
+# menores, porque una respuesta larga de Violeta los pasa sin esfuerzo y la
+# alternativa es que Telegram devuelva un error y Alfa no reciba NADA.
+TOPE_MENSAJE = 3900
+
+
+def _ruta() -> Path:
+    base = os.environ.get("VIOLETA_DATA_DIR")
+    return Path(base) / "telegram.json" if base else _POR_DEFECTO
+
+
+def ajustes() -> dict:
+    """El token y quién puede hablar. Vive en `data/`, que no se versiona.
+
+    `permitidos` son ids numéricos de chat, no nombres de usuario: el nombre se
+    puede cambiar en Telegram en cualquier momento y el id no.
+    """
+    d = {"token": "", "permitidos": [], "activo": False, "desconocidos": []}
+    try:
+        d.update(json.loads(_ruta().read_text(encoding="utf-8")))
+    except Exception:
+        pass
+    return d
+
+
+def guardar(nuevos: dict) -> dict:
+    d = ajustes()
+    for k in ("token", "permitidos", "activo", "desconocidos"):
+        if k in nuevos:
+            d[k] = nuevos[k]
+    p = _ruta()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+    return d
+
+
+def _partir(texto: str, tope: int = TOPE_MENSAJE) -> list[str]:
+    """Trozos que Telegram acepte, cortando por líneas y no a machete.
+
+    Cortar a mitad de una palabra —o peor, a mitad de un bloque de código— hace
+    que una respuesta buena llegue ilegible. Se busca el último salto de línea
+    que quepa; si no hay ninguno en todo el trozo, entonces sí se corta seco,
+    porque un párrafo de 4.000 caracteres sin un salto no da más opciones.
+    """
+    texto = texto or ""
+    if len(texto) <= tope:
+        return [texto] if texto else []
+    trozos = []
+    while texto:
+        if len(texto) <= tope:
+            trozos.append(texto)
+            break
+        corte = texto.rfind("\n", 0, tope)
+        if corte < tope // 2:
+            corte = tope
+        trozos.append(texto[:corte])
+        texto = texto[corte:].lstrip("\n")
+    return trozos
+
+
+class Telegram(Canal):
+    nombre = "telegram"
+
+    def __init__(self):
+        self._hilo: threading.Thread | None = None
+        self._parar = threading.Event()
+        self._ultimo = 0
+        self._vivo = False
+        self._error = ""
+        self._recibidos = 0
+
+    # ------------------------------------------------------------- estado
+
+    def configurado(self) -> bool:
+        a = ajustes()
+        return bool(a.get("token")) and bool(a.get("permitidos"))
+
+    def estado(self) -> dict:
+        a = ajustes()
+        return {
+            "nombre": self.nombre,
+            "hay_token": bool(a.get("token")),
+            "permitidos": len(a.get("permitidos") or []),
+            "desconocidos": a.get("desconocidos") or [],
+            "escuchando": self._vivo,
+            "recibidos": self._recibidos,
+            "error": self._error,
+        }
+
+    # --------------------------------------------------------- la escucha
+
+    def arrancar(self, al_llegar) -> dict:
+        if self._vivo:
+            return {"success": True, "ya": True}
+        a = ajustes()
+        if not a.get("token"):
+            return {"success": False,
+                    "error": "Falta el token del bot. Te lo da @BotFather en "
+                             "Telegram, gratis, y se pega en Configuración."}
+        if not a.get("permitidos"):
+            return {"success": False,
+                    "error": "No hay ningún chat autorizado. Escríbele al bot "
+                             "una vez y su id aparecerá aquí para que lo "
+                             "autorices: un bot abierto lo puede usar "
+                             "cualquiera que dé con él."}
+        self._parar.clear()
+        self._error = ""
+        self._hilo = threading.Thread(target=self._escuchar, args=(al_llegar,),
+                                      daemon=True, name="telegram")
+        self._hilo.start()
+        return {"success": True}
+
+    def parar(self) -> dict:
+        self._parar.set()
+        self._vivo = False
+        return {"success": True}
+
+    def _escuchar(self, al_llegar) -> None:
+        self._vivo = True
+        try:
+            while not self._parar.is_set():
+                try:
+                    for quien, texto in self._pedir():
+                        if self._parar.is_set():
+                            break
+                        self._atender(quien, texto, al_llegar)
+                except Exception as e:
+                    # Nunca se sale del bucle por un fallo de red. El móvil de
+                    # Alfa se queda sin cobertura, el wifi se corta, Telegram
+                    # devuelve un 502: eso no puede apagar el canal para
+                    # siempre y obligarle a volver a la aplicación a
+                    # reactivarlo.
+                    self._error = f"{type(e).__name__}: {e}"[:160]
+                    self._parar.wait(5)
+        finally:
+            self._vivo = False
+
+    def _pedir(self):
+        """Los mensajes nuevos. Bloquea hasta 30 s si no hay ninguno."""
+        a = ajustes()
+        r = requests.get(
+            f"{API}/bot{a['token']}/getUpdates",
+            params={"offset": self._ultimo + 1, "timeout": ESPERA_LARGA,
+                    "allowed_updates": json.dumps(["message"])},
+            timeout=ESPERA_LARGA + 10)
+        r.raise_for_status()
+        self._error = ""
+        for u in (r.json().get("result") or []):
+            self._ultimo = max(self._ultimo, u.get("update_id", 0))
+            msg = u.get("message") or {}
+            texto = (msg.get("text") or "").strip()
+            quien = (msg.get("chat") or {}).get("id")
+            if texto and quien is not None:
+                yield quien, texto
+
+    def _atender(self, quien, texto, al_llegar) -> None:
+        a = ajustes()
+        permitidos = [str(x) for x in (a.get("permitidos") or [])]
+        if str(quien) not in permitidos:
+            # NO se contesta. Contestar —aunque sea «no estás autorizado»—
+            # confirma que el bot está vivo y que hay algo detrás decidiendo.
+            # Se apunta el id en local para que Alfa pueda autorizarlo si
+            # resulta que era él desde otro teléfono.
+            desconocidos = a.get("desconocidos") or []
+            if str(quien) not in [str(x) for x in desconocidos]:
+                guardar({"desconocidos": (desconocidos + [quien])[-10:]})
+            return
+        self._recibidos += 1
+        try:
+            respuesta = al_llegar(quien, texto)
+        except Exception as e:
+            respuesta = ("Me he encontrado un problema contestando eso. "
+                         f"({type(e).__name__})")
+        self.responder(quien, respuesta)
+
+    # --------------------------------------------------------- la respuesta
+
+    def responder(self, quien, texto: str) -> dict:
+        a = ajustes()
+        if not a.get("token") or not texto:
+            return {"success": False}
+        enviados = 0
+        for trozo in _partir(texto):
+            try:
+                requests.post(f"{API}/bot{a['token']}/sendMessage",
+                              json={"chat_id": quien, "text": trozo},
+                              timeout=20)
+                enviados += 1
+            except Exception as e:
+                self._error = f"al responder: {e}"[:160]
+                break
+        return {"success": enviados > 0, "trozos": enviados}
+
+
+registrar(Telegram())

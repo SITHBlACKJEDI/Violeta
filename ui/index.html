@@ -786,6 +786,36 @@
                     </button>
                 </div>
 
+                <!-- TELEGRAM. Alfa, 15 de septiembre: hablarle desde el movil.
+                     El token va a data/, que no se versiona, y NO vuelve por el
+                     endpoint: si volviera acabaria en cualquier captura de
+                     pantalla de esta ventana. -->
+                <div class="config-group" style="border-top:1px solid var(--border);
+                     padding-top:16px; margin-top:4px">
+                    <label style="font-size:12px; letter-spacing:.14em">TELEGRAM · HABLARLE DESDE EL MOVIL</label>
+                    <p class="modal-nota" style="margin:6px 0 12px">Un bot de
+                    Telegram es <strong>publico</strong>: cualquiera que de con
+                    el puede escribirle. Por eso solo contesta a los chats que
+                    autorices aqui, y a los demas no les dice ni que existe.
+                    Los mensajes van al <strong>chat</strong>, nunca al modo
+                    agente.</p>
+                    <div>
+                        <label for="tg-token">Token del bot <em style="font-style:normal;color:var(--text-dim)">te lo da @BotFather, gratis</em></label>
+                        <input type="password" id="tg-token" class="config-input"
+                               placeholder="1234567890:AA..." autocomplete="off" spellcheck="false">
+                    </div>
+                    <div style="margin-top:12px">
+                        <label for="tg-permitidos">Chats autorizados <em style="font-style:normal;color:var(--text-dim)">ids separados por comas</em></label>
+                        <input type="text" id="tg-permitidos" class="config-input"
+                               placeholder="todavia ninguno" autocomplete="off" spellcheck="false">
+                    </div>
+                    <p class="modal-nota" id="tg-desconocidos" style="margin:10px 0 0" hidden></p>
+                    <div style="display:flex; gap:10px; align-items:center; margin-top:12px">
+                        <button type="button" class="est-restaurar" id="tg-escuchar" style="margin:0">Empezar a escuchar</button>
+                        <span class="modal-nota" id="tg-estado" style="margin:0"></span>
+                    </div>
+                </div>
+
                 <button class="btn-save-config" id="btn-save-config">GUARDAR CONFIGURACION</button>
             </div>
 
@@ -1052,6 +1082,7 @@
     <script src="/js/vista_memoria.js?v=__VERSION__"></script>
     <script src="/js/paneles.js?v=__VERSION__"></script>
     <script src="/js/indicadores.js?v=__VERSION__"></script>
+    <script src="/js/telegram.js?v=__VERSION__"></script>
     <script src="/js/tablero.js?v=__VERSION__"></script>
     <script src="/js/pensamientos.js?v=__VERSION__"></script>
     <script src="/js/avatar.js?v=__VERSION__"></script>

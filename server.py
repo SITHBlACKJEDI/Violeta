@@ -2139,3 +2139,66 @@ async def health():
 app.mount("/css", StaticFiles(directory="ui/css"), name="css")
 app.mount("/js", StaticFiles(directory="ui/js"), name="js")
 app.mount("/assets", StaticFiles(directory="ui/assets"), name="assets")
+
+
+# ─────────────────────────────────────────────────── CANALES · Telegram
+#
+# Alfa, 15 de septiembre de 2026: hablarle a Violeta desde el movil. La API de
+# bots de Telegram es HTTPS y nada mas, asi que esto NO añade dependencias.
+#
+# Un canal habla con el CHAT y nunca con el modo agente: detras del agente hay
+# python_run y shell_run, y un mensaje desde un movil que pueda ejecutar codigo
+# en el PC de Alfa no es comodidad, es una puerta trasera. El detalle esta en
+# core/canales/__init__.py.
+
+class CanalRequest(BaseModel):
+    token: Optional[str] = None
+    permitidos: Optional[list] = None
+    activo: Optional[bool] = None
+
+
+def _contestar_desde_canal(quien, texto: str) -> str:
+    """Lo que Violeta responde a un mensaje que llega de fuera.
+
+    Va por `agent.chat()`, el mismo camino que la ventana: misma personalidad,
+    misma memoria, misma sesion. Si fuera otro camino, Violeta seria dos
+    Violetas distintas segun por donde le escribas, que es exactamente lo
+    contrario de lo que Alfa pidio con los proyectos.
+    """
+    r = agent.chat(texto)
+    if not r.get("success"):
+        return r.get("error") or "No he podido contestar a eso."
+    return r.get("content") or "(me quede sin nada que decir)"
+
+
+@app.get("/api/canales")
+async def canales_estado():
+    from core.canales import todos
+    return {"canales": [c.estado() for c in todos()]}
+
+
+@app.post("/api/canales/telegram")
+async def canales_telegram_guardar(req: CanalRequest):
+    from core.canales.telegram import guardar
+    cambios = {k: v for k, v in req.model_dump().items() if v is not None}
+    d = guardar(cambios)
+    # El token NO se devuelve. Lo que entra en data/ se queda en data/: si el
+    # endpoint lo repitiera, acabaria en el log del navegador y en cualquier
+    # captura de pantalla que Alfa haga de la configuracion.
+    return {"success": True, "hay_token": bool(d.get("token")),
+            "permitidos": d.get("permitidos") or [],
+            "desconocidos": d.get("desconocidos") or []}
+
+
+@app.post("/api/canales/telegram/escuchar")
+async def canales_telegram_escuchar(req: CanalRequest):
+    from core.canales import buscar
+    from core.canales.telegram import guardar
+    c = buscar("telegram")
+    if req.activo is False:
+        guardar({"activo": False})
+        return {**c.parar(), **c.estado()}
+    r = c.arrancar(_contestar_desde_canal)
+    if r.get("success"):
+        guardar({"activo": True})
+    return {**r, **c.estado()}
