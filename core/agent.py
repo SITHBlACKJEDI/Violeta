@@ -277,11 +277,63 @@ class VioletaAgent:
             "no tengo acceso", "sin acceso directo", "no puedo acceder",
             "no puedo ejecutar", "limitado a", "no tengo memoria", "limitación",
             "no tengo permiso", "sin permisos", "no está permitido",
+            # Los verbos que faltaban, encontrados el 15 de septiembre de 2026
+            # probando el guardián con «no puedo leer archivos PDF»: pasaba
+            # entero. La lista tenía «acceder» y «ejecutar» y ninguno de los
+            # cuatro que Violeta usa todos los días.
+            #
+            # Se añaden estos cuatro y no un «no puedo» a secas: eso se comería
+            # frases legítimas como «no puedo confirmar la fecha», que es
+            # honestidad y no una auto-limitación.
+            "no puedo leer", "no puedo escribir", "no puedo crear",
+            "no puedo borrar", "no soy capaz de",
         ]
         
         def _is_self_limiting(text: str) -> bool:
             text_lower = text.lower()
             return any(p in text_lower for p in AUTO_LIMIT_PATTERNS)
+
+        def _es_sobre_sus_herramientas(clave: str, valor: str) -> bool:
+            """Si lo que intenta guardar es un mapa de sus propias capacidades.
+
+            EL CASO — 15 de septiembre de 2026. Alfa le preguntó si podía crear,
+            editar y borrar tareas. Contestó a medias bien y a medias inventado
+            —dijo que editaba tareas con `fs_edit` y las borraba con
+            `fs_delete`, que son herramientas de ARCHIVOS— y acto seguido lo
+            guardó en memoria:
+
+                capacidad_tareas_alfa = «tareas_ver SIN permiso,
+                                         tareas_crear/EDIT/DELETE con permiso»
+
+            Eso es peor que contestar mal una vez. La memoria se le reinyecta
+            como contexto en cada mensaje, así que una capacidad mal apuntada
+            **se repite para siempre** y encima con la autoridad de venir de su
+            propia memoria. Y envejece sola: ese mismo día se le añadieron
+            `tareas_mover`, `tareas_editar` y `tareas_borrar`, y el apunte ya
+            era falso antes de que nadie lo leyera.
+
+            El guardián de al lado no lo cazaba, y hace bien: aquel es para
+            «no puedo hacer X», y esto no es una limitación sino un mapa
+            equivocado.
+
+            LA REGLA: sus capacidades NO SE GUARDAN, se consultan. Están en el
+            código y `violeta_que_tengo` las lee de ahí — es el módulo entero
+            de `core/autoconocimiento.py`, que existe precisamente porque «un
+            manual escrito a mano envejece en una semana».
+            """
+            texto = f"{clave} {valor}".lower()
+            señales = ("tareas_", "fs_", "web_", "biblio_", "skill_",
+                       "shell_run", "python_run", "violeta_que_tengo",
+                       "herramienta", "capacidad")
+            if not any(s in texto for s in señales):
+                return False
+            # Que NOMBRE una herramienta no basta: «Alfa quiere que use
+            # tareas_crear para la compra» es una preferencia suya y es
+            # legítima. Lo que se rechaza es el inventario: lo que puede o no
+            # puede hacer, y con o sin permiso.
+            inventario = ("puedo", "permiso", "sin pedir", "requiere",
+                          "capacidad", "acceso", "disponible", "activo")
+            return any(p in texto for p in inventario)
 
         try:
             if t == "save":
@@ -293,6 +345,16 @@ class VioletaAgent:
                         category="memory_ops",
                     )
                     return f"[memoria] RECHAZADO: no se guardan auto-limitaciones"
+                if _es_sobre_sus_herramientas(d.get("key", ""), value):
+                    self.memory.add_daily_log(
+                        f"rechazado inventario de capacidades: {value[:100]}",
+                        category="memory_ops",
+                    )
+                    return ("[memoria] RECHAZADO: tus capacidades no se "
+                            "guardan, se consultan con violeta_que_tengo. Un "
+                            "apunte de lo que puedes hacer envejece el día que "
+                            "se añade una herramienta, y se te reinyecta como "
+                            "si fuera verdad.")
                 cat = d.get("category", "").lower()
                 if cat == "fact":
                     self.memory.add_fact(d.get("key", "fact"), d.get("value", ""), user=user)
