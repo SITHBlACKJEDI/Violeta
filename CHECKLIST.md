@@ -263,6 +263,155 @@ queda registrado. El detalle está en [PENDIENTE.md](PENDIENTE.md).
 
 ---
 
+## LO DE FUERA · cinco repos, dos programas, y qué entra
+
+**15 de septiembre de 2026.** Alfa: *«necesito que hagamos una pausa y me
+ayudes a estudiar los siguientes repos si podemos integrar algo de ellos a
+Violeta… quiero tu opinión de cada uno»*.
+
+De los cinco, **entra uno entero, dos entran como idea suelta, y dos no
+entran**. La vara de medir fue siempre la misma y no la elegí yo: cinco
+dependencias, local, gratis, y vendible el 2 de diciembre.
+
+### 49. ANYDOC ✅ decidido · **el único que entra de verdad**
+Rust con rueda de Python, MIT, de Firecrawl. Convierte Word, PowerPoint,
+Excel, OpenDocument, RTF, EPUB, CSV y PDF a markdown limpio.
+
+Medido en esta máquina, no leído:
+
+| | |
+|---|---|
+| rueda | `cp310-abi3` — vale en 3.14 sin compilar, **sin Rust** |
+| dependencias que arrastra | **cero** |
+| convertidos | **8 de 8** de sus archivos reales |
+| .docx de 300 KB | 107 ms |
+| .xlsx de 1,4 MB | 261 ms |
+| con la red **cortada** | convirtió igual, incluido un PDF de 9,2 MB |
+
+Esa última fila es la que decide: `to_markdown` no sale a internet. El OCR de
+pago existe (`NeedsOcrError`, `HostedError`) pero hay que pedirlo. **Regla
+dura: nunca activarlo.** Un PDF escaneado se avisa, no se paga.
+
+Lo que arregla: la Biblioteca hoy lee `.md` y `.txt`. El disco de Alfa está
+lleno de `.docx` y `.pdf` que el agente **no puede abrir**.
+
+**El pero, y es serio:** ese PDF de 9,2 MB dio 9,2 millones de caracteres.
+El techo son 8.192 tokens. Convertir es lo fácil; **anydoc sin trocear y
+buscar no sirve de nada**. Va junto con el 50, o no va.
+
+### 50. Trocear y buscar lo convertido ⬜ · **no es opcional**
+Partir por títulos, guardar los trozos, y que el agente pida el trozo que
+necesita en vez de tragarse el archivo. Sin esto el 49 es un botón que cuelga
+Violeta con el primer PDF gordo.
+
+### 51. Diagramas: la idea de Archify, sin Archify ⬜
+Archify (Node, MIT) hace que el agente emita **JSON con tipos** y un
+compilador determinista dibuje el HTML/SVG. Exporta PNG, SVG, WebM.
+
+La idea es buena y ya es la nuestra: `[MEMORY:*]`, `[AGENTE]…[/AGENTE]`,
+`[ANIMO: x]` son exactamente eso. Un modelo de 8 GB no dibuja SVG fiable;
+emitir `{"nodos": […], "flechas": […]}` sí sabe.
+
+**No se coge el repo: se coge el patrón.** Un `core/diagramas.py` de stdlib
+que reciba ese JSON y escriba SVG. SVG es texto y Python escribe texto: cero
+dependencias, cero Node en el instalador de diciembre. Del repo se mira sólo
+**cómo nombraron los campos** — ese diseño ya está pensado y es gratis.
+Se pinta en el espacio de trabajo del centro, que ya existe.
+
+### 52. Caída a otro motor cuando el bueno no contesta ⬜
+Lo único de **OmniRoute** que vale aquí. El repo es una pasarela Node para
+repartir entre proveedores de pago: Violeta ya tiene eso en `motores.py` +
+`data/motores.json`, y no hay proveedores de pago.
+
+Pero el 11 de septiembre **2 de cada 3 respuestas salieron vacías** a los
+390 s. Si el motor grande no contesta a tiempo, caer al pequeño y decirlo, en
+vez de devolver nada. Treinta líneas en `motores.py`, no una dependencia.
+
+### 53. El agente edita en un `git worktree`, no en la carpeta viva ⬜
+Lo único de **ORCA ADE** (MIT, escritorio) que vale: aísla cada agente en su
+propio worktree de git.
+
+Lo de correr **agentes en paralelo no cabe**: con 8 GB de VRAM un modelo ya
+llena la tarjeta, y en agosto se decidió que Violeta es un agente único. Eso
+no se toca.
+
+Lo que sí: `git worktree add` es **un comando**, y es la red de seguridad que
+le falta a A5 y A6. Si el agente se equivoca editando, se tira la rama y no ha
+pasado nada. Violeta ya registra todo y ya usa git.
+
+### 54. OMARCHY: cero código, una lección de producto 📋
+Alfa acertó — es una distro Arch + Hyprland de DHH, y Violeta corre en
+Windows. No hay nada que copiar.
+
+Pero lo que vende Omarchy no es software: es **criterio ya tomado**. Un
+comando, todo configurado, elige tema y a trabajar. Es gratis y aun así tiene
+una comunidad enorme detrás.
+
+Eso apunta directo al 42, 45 y 46. **La competencia de Violeta no son otros
+agentes: son las dos horas que alguien pierde configurando Ollama.** Si el
+instalador mira la tarjeta, elige los modelos que caben y abre algo que ya
+funciona, ése es el movimiento de Omarchy.
+
+Y lo otro: Omarchy pone el **selector de temas** como titular. Los cinco
+estilos de terminal y el 21 (editor de pieles) no eran un capricho — un
+proyecto con comunidad masiva los vende como argumento principal.
+
+---
+
+## OBSIDIAN Y OPENNOTEBOOK · lo que hay de verdad en el disco
+
+Alfa: *«exploremos la posibilidad de conectar Violeta a Obsidian y a
+OpenNotebook, estos dos los tengo en mi PC»*. Fui a mirar antes de diseñar
+nada, y lo que encontré cambia el orden de las cosas.
+
+**Obsidian** está instalado, con **una** bóveda: `C:\AI\BUNKER`. Dentro hay
+**un solo `.md`** — `Bienvenido.md`, 204 bytes, el que trae Obsidian de
+fábrica — y cuatro «Sin título» vacíos. Sin tocar desde el 13 de abril.
+
+**OpenNotebook** en `C:/DISCOPLUTON/OpenNotebook` tiene `SurfSense/docker/`
+con un `postgresql.conf` y una carpeta `searxng`. **No hay compose, ni código,
+ni aplicación.** Es una descarga a medias: no está instalado.
+
+Conectar no es lo difícil. Una bóveda es una carpeta de `.md`, la Biblioteca
+ya lee carpetas y `data/carpetas.json` ya autoriza carpetas. Es una tarde.
+**Lo que no hay es qué leer.**
+
+### 55. Violeta ESCRIBE en la bóveda ⬜ · **primero esto**
+Al revés de como suena. Cada conversación que merezca la pena, cada habilidad
+creada, cada entrada de bitácora, sale como `.md` con enlaces `[[así]]` en
+`C:\AI\BUNKER`.
+
+Así la bóveda **se llena sola con trabajo real** en vez de a mano, y la vista
+de grafo acaba siendo el mapa de lo que Violeta ha hecho. Y es argumento de
+venta el 2 de diciembre: *escribe sus notas en tu Obsidian*.
+
+### 56. Y después la lee ⬜
+Cuando haya algo dentro: indexar la bóveda, seguir los `[[enlaces]]`, y que el
+agente cite de qué nota sale lo que dice. Con el 50 ya hecho, esto es poco más
+que apuntar la Biblioteca a esa carpeta.
+
+### 57. OpenNotebook 🧊 · **en remojo, y con motivo**
+SurfSense quiere Postgres con pgvector y SearXNG en Docker, permanentes.
+Docker está (29.3.1), pero esos contenedores pelean por los 32 GB con el
+modelo que ya ocupa la tarjeta.
+
+Y el problema de fondo no es la RAM: sería **un segundo sitio donde viven los
+hechos**, al lado de la memoria de Violeta. Dos sitios que se separan. Eso es
+justo lo que la regla de Alfa avisa. Si algún día hace falta búsqueda
+semántica, mejor dentro de Violeta que en una torre aparte.
+
+---
+
+## Lo que encontré de paso
+
+`docs$f.pdf`, en la raíz del repo, commit `fcfd5a0`. Son 59 KB de un
+*«No se encuentra el archivo — ERR_FILE_NOT_FOUND»* impreso a PDF desde el
+navegador. El `$f` del nombre es una variable de shell sin expandir: salió de
+un heredoc mío. Está versionado. **Hay que borrarlo.**
+
+
+---
+
 ## EN REMOJO · ni malas ni descartadas
 
 - Mercado de pieles entre usuarios
@@ -271,6 +420,7 @@ queda registrado. El detalle está en [PENDIENTE.md](PENDIENTE.md).
 - Que se reprograme sin supervisión — **no antes de que 29 y 30 estén**
 - Multiagente — decidido en agosto: Violeta es un agente único
 - Qwen3.8 — no cabe en 8 GB, y el motivo está medido en [IDEAS 3.63](IDEAS.md)
+- OpenNotebook / SurfSense — el porqué, en el 57
 
 ---
 
