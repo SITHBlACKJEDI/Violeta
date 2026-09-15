@@ -376,6 +376,26 @@ class VioletaAgent:
         # El carril del chat queda marcado como en marcha: asi el boton de
         # parar sabe que hay algo que parar, y una parada vieja no mata esta.
         from .parar import empezar as _empezar, parado as _parado, terminar as _terminar
+
+        # ANTES de marcar el carril: si los dos cerebros no caben, soltar el
+        # del agente mientras esté quieto. El 15 de septiembre los dos estaban
+        # cargados y Alfa esperó nueve minutos por cuatro líneas, con la
+        # tarjeta al 98 % y 56 W de 160: no calculaba, esperaba memoria.
+        # `hacer_sitio` no toca nada si el agente está contestando ni si se
+        # acaba de usar; el porqué de cada decisión está en core/sitio.py.
+        try:
+            from .sitio import hacer_sitio
+            _hueco = hacer_sitio("chat")
+            if _hueco.get("solto"):
+                from .avisos import poner
+                # `ident` fijo: esto puede pasar muchas veces en una sesión y
+                # no debe apilar doce avisos iguales.
+                poner(_hueco["aviso"], "info", ident="sitio")
+        except Exception:
+            # Hacer sitio es una mejora, nunca un requisito: si falla, el chat
+            # tiene que seguir funcionando igual, sólo que más lento.
+            pass
+
         _empezar("chat")
         # Lista de un elemento y no un bool, porque lo escribe la funcion de
         # dentro y Python no deja reasignar una variable del cierre sin esto.

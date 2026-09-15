@@ -63,6 +63,32 @@ def terminar(cual: str = "chat") -> None:
     with _LOCK:
         _EN_MARCHA.pop(cual, None)
         _PARADAS.pop(cual, None)
+        _ULTIMO_USO[cual] = time.time()
+
+
+# Cuándo se usó por última vez cada carril. Lo necesita `core/sitio.py` para
+# no soltar un modelo que Alfa acaba de usar: soltar un 35B cuesta una recarga
+# entera, así que hay que distinguir «lleva un rato quieto» de «lo está usando
+# alternando». Sin esta marca sólo se sabe qué corre AHORA, y con eso se
+# tomaría la decisión más cara posible.
+_ULTIMO_USO: dict[str, float] = {}
+
+
+def ocupado(cual: str) -> bool:
+    """Si ese carril está contestando en este momento."""
+    with _LOCK:
+        return cual in _EN_MARCHA
+
+
+def quieto_desde(cual: str) -> float | None:
+    """Segundos desde que ese carril terminó. `None` si no se ha usado nunca
+    en esta sesión —y entonces se puede soltar sin miedo— y 0.0 si está
+    corriendo ahora."""
+    with _LOCK:
+        if cual in _EN_MARCHA:
+            return 0.0
+        cuando = _ULTIMO_USO.get(cual)
+        return None if cuando is None else time.time() - cuando
 
 
 def pedir(cual: str = "") -> dict:
@@ -95,3 +121,4 @@ def olvidar() -> None:
     with _LOCK:
         _PARADAS.clear()
         _EN_MARCHA.clear()
+        _ULTIMO_USO.clear()

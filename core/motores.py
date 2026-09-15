@@ -279,15 +279,33 @@ def _lanzar(ejecutable: str, args: list) -> None:
     )
 
 
+def _salida(args: list, timeout: int = 10) -> str:
+    """Lo que escriba ese comando, en texto, pase lo que pase.
+
+    NO se usa `text=True`: decodifica con la configuracion regional y en un
+    Windows en espanol `netstat` y `tasklist` escriben cp850. Python lo lee
+    como UTF-8, el hilo lector de subprocess lanza UnicodeDecodeError —que no
+    se propaga, solo se imprime— y `.stdout` vuelve como None. El fallo
+    aparecia despues, lejos, como un AttributeError al llamar `.splitlines()`
+    sobre None, y tumbaba `parar()` antes de que pudiera intentar su plan B.
+
+    Aqui se capturan BYTES y se decodifica con `errors="replace"`. De esa
+    salida solo se leen PIDs y nombres de proceso, que son ASCII: un acento
+    roto en una cabecera no puede impedir apagar un motor.
+    """
+    try:
+        r = subprocess.run(
+            args, capture_output=True, timeout=timeout,
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
+        )
+        return (r.stdout or b"").decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+
 def _pid_en_puerto(puerto: int) -> int | None:
     """Quién escucha en ese puerto. `netstat` está en todo Windows; psutil no."""
-    try:
-        salida = subprocess.run(
-            ["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True,
-            timeout=10, creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
-        ).stdout
-    except Exception:
-        return None
+    salida = _salida(["netstat", "-ano", "-p", "TCP"])
     for linea in salida.splitlines():
         partes = linea.split()
         if len(partes) >= 5 and partes[3].upper() == "LISTENING":
@@ -304,14 +322,8 @@ def _pid_por_imagen(imagen: str) -> int | None:
     """Un proceso suyo que ya no escucha en ningun puerto: el zombi."""
     if not imagen:
         return None
-    try:
-        salida = subprocess.run(
-            ["tasklist", "/FI", f"IMAGENAME eq {imagen}", "/FO", "CSV", "/NH"],
-            capture_output=True, text=True, timeout=10,
-            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
-        ).stdout.strip()
-    except Exception:
-        return None
+    salida = _salida(
+        ["tasklist", "/FI", f"IMAGENAME eq {imagen}", "/FO", "CSV", "/NH"]).strip()
     for linea in salida.splitlines():
         partes = [p.strip('"') for p in linea.split('","')]
         if len(partes) >= 2 and partes[0].lower() == imagen.lower():
@@ -327,13 +339,11 @@ def _arbol(imagen: str) -> list[tuple[int, int]]:
     if not imagen:
         return []
     try:
-        salida = subprocess.run(
+        salida = _salida(
             ["powershell", "-NoProfile", "-Command",
              f"Get-CimInstance Win32_Process -Filter \"Name='{imagen}'\" | "
              "ForEach-Object { \"$($_.ProcessId),$($_.ParentProcessId)\" }"],
-            capture_output=True, text=True, timeout=20,
-            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
-        ).stdout
+            timeout=20)
     except Exception:
         return []
     arbol = []
@@ -414,14 +424,8 @@ def _matar(pid: int, nombre: str, clave: str, motor: dict,
 
 def _imagen_de(pid: int) -> str:
     """El nombre del ejecutable de un PID, para no matar a quien no es."""
-    try:
-        salida = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-            capture_output=True, text=True, timeout=10,
-            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
-        ).stdout.strip()
-    except Exception:
-        return ""
+    salida = _salida(
+        ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"]).strip()
     return salida.split(",")[0].strip('"') if "," in salida else ""
 
 

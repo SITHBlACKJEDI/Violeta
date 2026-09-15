@@ -2070,6 +2070,19 @@ async def agent_stream(req: AgentRunRequest):
     cola: "queue.Queue" = queue.Queue()
 
     from core.parar import empezar as _empezar_parada, terminar as _terminar_parada
+
+    # El mismo hueco que hace el chat, en la otra dirección: si no caben los
+    # dos, soltar el modelo del chat mientras esté quieto. Un 35B que arranca
+    # con la RAM llena tarda minutos en cargar. Ver core/sitio.py.
+    try:
+        from core.sitio import hacer_sitio
+        _hueco = hacer_sitio("agente")
+        if _hueco.get("solto"):
+            from core.avisos import poner as _poner_aviso
+            _poner_aviso(_hueco["aviso"], "info", ident="sitio")
+    except Exception:
+        pass
+
     _empezar_parada("agente")
 
     def trabajar():

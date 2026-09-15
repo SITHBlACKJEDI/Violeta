@@ -386,6 +386,52 @@ def diagnostico() -> dict:
     }
 
 
+def seleccion_guardada() -> dict:
+    """El par que Alfa ELIGIÓ, sin la mudanza de emergencia aplicada encima.
+
+    `seleccion_activa()` puede devolver un chat mudado a llama.cpp cuando no
+    caben los dos. Eso está bien para servir, y está MAL para decidir qué
+    soltar: `core/sitio.py` preguntaba por los dos carriles, veía el mismo
+    servidor en ambos —porque la mudanza ya había ocurrido— y concluía que no
+    había sitio que hacer. La solución de emergencia le quitaba el turno a la
+    buena.
+
+    Aquí está lo que hay guardado y nada más. Vacío si no hay archivo.
+    """
+    try:
+        import json
+        return json.loads(_ruta_seleccion().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _mudar_si_no_caben(par: dict) -> dict:
+    """Si no caben los dos, el chat se muda al runtime que ya tiene su modelo.
+
+    Repartir la memoria entre dos runtimes que no se hablan hace que cada
+    mensaje pague una carga completa: 62 s frente a 16 s, medido el 2 de
+    septiembre de 2026.
+
+    Esto es el ÚLTIMO recurso, no el primero. Antes de llegar aquí,
+    `core/sitio.py` intenta soltar el cerebro que no se está usando, que es
+    mejor porque le deja a Alfa el modelo que eligió. Mudarlo le cambia el
+    modelo por debajo, y eso sólo se hace cuando no queda otra: cuando el otro
+    carril está ocupado o se acaba de usar y no se puede soltar.
+
+    Sólo si llama.cpp está VIVO. Mudar el chat a un servidor apagado deja a
+    Alfa sin chat: el agente puede esperar a que arranque, una conversación no.
+    """
+    if par.get("agent_backend") != "llamacpp" or par.get("agente_apagado"):
+        return par
+    d = diagnostico()
+    if d["caben"]:
+        return par
+    return {**par,
+            "chat_backend": "llamacpp",
+            "chat_model": par["agent_model"],
+            "chat_mudado": d["motivo"]}
+
+
 def seleccion_activa() -> dict:
     """El par chat/agente que rige AHORA. La unica fuente de verdad.
 
@@ -411,8 +457,20 @@ def seleccion_activa() -> dict:
         pass
 
     if par_valido(guardado.get("agent_backend"), guardado.get("agent_model")):
-        _ULTIMA = (time.monotonic(), dict(guardado))
-        return guardado
+        # AQUÍ ESTABA EL AGUJERO, hasta el 15 de septiembre de 2026.
+        #
+        # Este `return` salía cuarenta líneas por encima de la comprobación de
+        # memoria, así que la regla de «un runtime a la vez» —medida el 2 de
+        # septiembre, 62 s contra 16 s— sólo se aplicaba cuando NO había nada
+        # guardado. Es decir: nunca, para cualquiera que haya elegido sus
+        # modelos en la interfaz, que es lo primero que hace todo el mundo.
+        #
+        # Alfa esperó nueve minutos por cuatro líneas con los dos cargados. El
+        # aviso se calculaba, se le enseñaba en pantalla, y no actuaba nadie.
+        # La pieza estaba hecha y no estaba enchufada.
+        par = _mudar_si_no_caben(dict(guardado))
+        _ULTIMA = (time.monotonic(), dict(par))
+        return par
 
     # SIN NADA GUARDADO, MANDA LO DECLARADO. NO UN NOMBRE ESCRITO AQUI.
     #
@@ -453,14 +511,7 @@ def seleccion_activa() -> dict:
     # Solo si llama.cpp esta VIVO. Mudar el chat a un servidor apagado deja a
     # Alfa sin chat: el agente puede esperar a que arranque, una conversacion
     # no.
-    if agente["agent_backend"] == "llamacpp" and not agente.get("agente_apagado"):
-        d = diagnostico()
-        if not d["caben"]:
-            chat = {"chat_backend": "llamacpp",
-                    "chat_model": agente["agent_model"],
-                    "chat_mudado": d["motivo"]}
-
-    par = {**chat, **agente}
+    par = _mudar_si_no_caben({**chat, **agente})
     _ULTIMA = (time.monotonic(), dict(par))
     return par
 
