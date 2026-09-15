@@ -104,6 +104,9 @@ sin "este archivo" ni "ahí". El bloque es INVISIBLE para el usuario.
 - "ejecuta los tests" → [AGENTE] ejecuta python -m unittest discover tests en C:/AI/ESCARLATIA [/AGENTE]
 
 Si es solo conversación, NO emitas nada.
+
+NUNCA escribas una llamada a herramienta como texto visible —ni en JSON ni
+como «ejecutando: …»—: parece un registro real y no lo es.
 """
 
 

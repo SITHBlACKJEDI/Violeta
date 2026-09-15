@@ -20,6 +20,69 @@ REPETICIONES_MAX = 3
 TOPE_TURNO = 400
 
 
+def quitar_llamadas_inventadas(texto: str) -> tuple[str, int]:
+    """Quita los JSON de «llamada a herramienta» que el modelo se inventa.
+
+    EL CASO — 15 de septiembre de 2026. Alfa le preguntó a Violeta qué modelos
+    tenía. Antes de contestar le enseñó esto:
+
+        {"tool": "violeta_que_tengo", "command": "list_models",
+         "parameters": {"ollama": true, "llama_cpp": true}}
+
+    **Esa llamada no existe.** La herramienta sólo acepta `{"tema": "modelos"}`,
+    no hay `command` ni `parameters`. Y lo peor: el contenido de la respuesta
+    SÍ era correcto, o sea que la herramienta se ejecutó de verdad. Lo que
+    enseñó encima era una traza inventada, el modelo imitando cómo cree que se
+    invoca a sí mismo —lo ha visto mil veces en otros sistemas—.
+
+    Un error visible se arregla. Esto es peor: **parece registro real**. Alfa
+    lee un JSON con pinta de log y no tiene forma de saber que es decorado.
+
+    POR QUÉ SE CORTA AQUÍ Y NO SÓLO EN EL PROMPT. Pedirlo en el prompt es un
+    consejo; esto es la única parte que se puede hacer cumplir. Es lo mismo que
+    ya se hace con `[MEMORY:*]` y `[AGENTE]`, que tampoco se fía de que el
+    modelo se acuerde de no enseñarlos.
+
+    LA REGLA ES ESTRECHA A PROPÓSITO, porque cortar de más sería peor: sólo se
+    quita un bloque JSON cuyo `tool`/`action`/`name`/`function` sea **el nombre
+    exacto de una herramienta registrada**. Un JSON cualquiera, un ejemplo que
+    Alfa haya pedido, o una lista `[1, 2, 3]` no se tocan. Si mañana alguien
+    pide «enséñame el JSON de fs_read» se lo comerá, y ése es el precio; entre
+    perder un ejemplo raro y enseñar trazas falsas todos los días, prefiero lo
+    primero.
+
+    Devuelve el texto y CUÁNTAS quitó, para poder medirlo: saber cada cuánto
+    pasa es la mitad de arreglarlo del todo.
+    """
+    if not texto or "{" not in texto:
+        return texto, 0
+    try:
+        from .agent_mode import herramientas_todas
+        nombres = {t["name"] for t in herramientas_todas()}
+    except Exception:
+        return texto, 0
+    if not nombres:
+        return texto, 0
+
+    # Un objeto JSON, dentro de una valla de código o suelto, que nombre a una
+    # herramienta nuestra en la clave que sea de las cuatro que usan los
+    # modelos para esto.
+    patron = re.compile(
+        r"(?:```(?:json)?\s*)?"
+        r"\{[^{}]*\"(?:tool|action|name|function)\"\s*:\s*\"(" +
+        "|".join(re.escape(n) for n in sorted(nombres, key=len, reverse=True)) +
+        r")\"(?:[^{}]|\{[^{}]*\})*\}"
+        r"(?:\s*```)?",
+        re.DOTALL)
+    limpio, n = patron.subn("", texto)
+    if not n:
+        return texto, 0
+    # Las vallas vacías que puedan quedar, y los huecos de tres saltos.
+    limpio = re.sub(r"```(?:json)?\s*```", "", limpio)
+    limpio = re.sub(r"\n{3,}", "\n\n", limpio)
+    return limpio.strip(), n
+
+
 def limpiar_pensamiento(texto: str) -> str:
     """Quita el razonamiento del modelo del texto que ve Alfa.
 
@@ -656,6 +719,19 @@ class VioletaAgent:
             # en la sesión, porque de la sesión sale el historial que se le
             # vuelve a meter al modelo, y ahí es donde empieza a rumiar.
             raw_content = limpiar_pensamiento(result["content"])
+            # Y fuera las llamadas a herramienta que se invente. Van con el
+            # razonamiento y por el mismo motivo: si se quedan, se guardan en
+            # la sesión, y el historial se le reinyecta al modelo como ejemplo
+            # de cómo habla. Una traza falsa aprendida es una que va a repetir.
+            raw_content, _inventadas = quitar_llamadas_inventadas(raw_content)
+            if _inventadas:
+                try:
+                    from .bitacora import anotar
+                    anotar(f"se invento {_inventadas} llamada(s) a herramienta "
+                           f"en el chat y las enseño como si fueran reales",
+                           donde="chat")
+                except Exception:
+                    pass
             # Parsear bloques [MEMORY:*] ejecutándolos en backend
             clean_content, actions = self._parse_memory_blocks(raw_content)
             clean_content, animo = self._parse_animo(clean_content)
