@@ -12,6 +12,149 @@ aquí está el recuento completo, sin que haya que abrir tres sitios.
 
     ⬜ sin empezar   🔶 a medias   🧊 en remojo   ✅ hecho hoy
 
+## LA COLA · las 20 siguientes, en orden
+
+**15 de septiembre de 2026, por la noche.** Alfa: *«dame el checklist de las
+siguientes 20 tareas que programaremos para saber qué es lo que estamos
+haciendo y qué es lo que haremos en las próximas horas»*.
+
+Van en orden de ejecución, no de importancia. El criterio, en tres reglas:
+
+1. **Primero lo que está a medias.** Hay una tarea marcada «en curso» que no lo
+   está y cuatro «en revisión» sin cerrar. Empezar cosas nuevas encima de eso
+   es cómo se acumulan diez cosas al 80 %.
+2. **Después lo que hace mentir a Violeta.** Un fallo que se ve se arregla; uno
+   que suena seguro y es falso, no.
+3. **Y luego, por dependencia.** Nada que necesite algo que aún no existe.
+
+Las horas son de trabajo mío, medidas contra lo que han costado cosas
+parecidas esta semana. Las cuatro primeras caben en una sesión.
+
+### YA HECHO HOY · para saber contra qué se compara
+
+| | | |
+|---|---|---|
+| ✅ | **60** El tablero completo al modelo | decía «los 15 sin empezar» de 32 |
+| ✅ | **58** Un solo cerebro cargado | 13,4 GB devueltos · ×2,3 de velocidad |
+| ✅ | **59** Techo de razonamiento | 6.431 tokens para cuatro líneas |
+
+---
+
+### BLOQUE 1 · lo que está a medias (≈ 3 h)
+
+**1. Botón de parar el modo agente** · 30 min · *está marcado «en curso» y no
+existe*
+Comprobado hoy: `/api/parar` acepta `"agente"`, `agent_mode` mira la bandera en
+cada paso y `server.py` registra el carril. **El backend está entero.** Lo único
+que falta es el botón. Es la tarea más barata de toda la lista y lleva días
+puesta como si estuviera empezada.
+
+**2. Las cuatro herramientas de tablero** · 1,5 h · *mover, borrar, editar,
+terminar*
+Hoy sólo hay `tareas_ver` y `tareas_crear` de 30 herramientas. Violeta le dijo
+a Alfa que podía «crear o eliminar tareas con confirmación» y **eliminar no
+existe**. Permiso en las destructivas. Da igual el modo: el chat delega en el
+agente con `[AGENTE]`, así que desde los dos se podrá lo mismo.
+
+**3. Que lo adjuntado llegue también en modo agente** · 45 min
+`_con_adjuntos` existe y funciona en el chat. Cerrar la que lleva en «en
+revisión» y comprobar el camino del agente.
+
+### BLOQUE 2 · lo que hace que Violeta mienta (≈ 2 h)
+
+**4. El JSON inventado de las llamadas a herramientas** · 45 min · **nuevo, de
+hoy**
+Violeta imprimió `{"command": "list_models", "parameters": {…}}`. Esa llamada
+**no existe**: la herramienta sólo acepta `{"tema": "modelos"}`. El contenido de
+la respuesta era correcto —la herramienta sí se ejecutó—, así que lo que enseñó
+encima era una traza **inventada por el modelo imitándose a sí misma**. Eso es
+peor que un error visible: parece registro real. O se enseña la llamada de
+verdad, o no se enseña ninguna.
+
+**5. Que no afirme sobre lo que no ha mirado** · 1 h
+El mismo patrón que el tablero recortado, generalizado. Toda herramienta que
+devuelva una lista tiene que decir si la cortó. Una regla, no quince parches.
+
+**6. Ficha medida de `ornith-1.5-35b`** · 20 min de trabajo, minutos de máquina
+No tiene ficha: el chat cae a un valor a ciegas. Y Violeta le dijo a Alfa que
+«la curva de cada uno está en Laboratorio» — de ornith no hay ninguna.
+
+### BLOQUE 3 · Telegram (≈ 3 h)
+
+**7. El conector como interfaz** · 45 min
+`recibir`, `responder`, `adjuntar`. Se escribe primero para que WhatsApp
+—y lo que venga— sea un archivo nuevo y no reabrir el chat entero.
+
+**8. Telegram funcionando** · 2 h
+API de bots por HTTPS, long polling con `getUpdates`, token gratis de
+@BotFather. **No añade dependencias**: `requests` ya está.
+
+**9. El candado del `chat_id`** · 30 min · **no es opcional**
+Atado al `chat_id` de Alfa y a nadie más. Detrás de ese bot hay `python_run` y
+`shell_run`: un bot abierto es una puerta a su PC. El token a `data/`, que no
+se versiona. **Esto no se separa del 8: sale junto o no sale.**
+
+### BLOQUE 4 · darle ojos y manos al agente (≈ 3 h)
+
+**10. Arrastrar y soltar en la ventana del agente** · 1 h
+Medido: el `drop` es de documento, pero los archivos acaban en la caja del
+**chat**. El agente tiene la suya y no recibe nada.
+
+**11. El arroba `@`** · 2 h
+No existe en ninguna parte de la interfaz. Autocompletado de la carpeta de
+trabajo y las autorizadas. **Adjuntar sube el contenido; `@` señala una ruta** y
+deja que el agente decida si la lee entera, la trocea o sólo mira el nombre.
+
+### BLOQUE 5 · afilar el agente, que es donde está el trabajo (≈ 6 h)
+
+Aquí empieza lo que Alfa dijo que era la prioridad de verdad. Todo esto ya
+estaba planeado como A1-A5.
+
+**12. A1 · Calificación del agente por dimensión** · 1,5 h
+Planificación, memoria entre pasos, rectificación, verificación, coste. **Una
+nota por dimensión, no una global**: no se mejora lo que no se mide por partes.
+
+**13. A2 · Plan explícito antes de actuar** · 1,5 h
+
+**14. A3 · Memoria entre pasos** · 1,5 h · *el paso 7 no sabe qué hizo el 3*
+
+**15. A4 · Rectificar** · 1 h · *que un paso fallido cambie el plan*
+
+**16. A5 · Verificación que EJECUTA** · 1,5 h
+No «parece correcto»: correrlo y leer lo que sale.
+
+### BLOQUE 6 · que lea y escriba de todo (≈ 6 h)
+
+**17. anydoc** · 1 h · *ya medido y decidido*
+Rueda `cp310-abi3`, cero dependencias arrastradas, 8 de 8 archivos suyos, y con
+la red cortada convierte igual. **El OCR de pago no se activa nunca.**
+
+**18. Trocear y buscar** · 3 h · **la pieza de la que cuelga lo demás**
+Un PDF suyo dio 9,2 millones de caracteres contra un techo de 8.192 tokens. Sin
+esto, el 17 es un botón que la cuelga. De aquí dependen la Biblioteca y leer la
+bóveda.
+
+**19. El taller de formatos y el `.docx`/`.xlsx`** · 2 h · *ya demostrado*
+Probado hoy: informe y hoja de cálculo escritos sólo con `zipfile` y
+`xml.sax.saxutils`, leídos de vuelta por un lector independiente.
+
+**20. Violeta escribe en la bóveda de Obsidian** · 2 h
+Cada conversación, habilidad y bitácora como `.md` con `[[enlaces]]`. Su bóveda
+tiene **un** archivo: se llena sola con trabajo real en vez de a mano.
+
+---
+
+### Lo que queda JUSTO detrás, para que no parezca olvidado
+
+Leer la bóveda (21) · calendario propio (22) · DimensionV y Pensamiento (23-24)
+· worktree del agente (25) · caída a otro motor (26) · `.pdf` y diagramas
+(27-28) · compactación de contexto (29) · VRAM en la barra (30).
+
+**Y lo que NO está en ninguna lista, a propósito:** empaquetar con Electron o
+Tauri. Violeta es un servidor local con interfaz web; para diciembre basta con
+que un doble clic arranque el servidor y abra el navegador.
+
+
 ---
 
 ## LA TANDA DEL AGENTE · lo siguiente, y lo más grande
