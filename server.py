@@ -2135,6 +2135,11 @@ async def agent_stream(req: AgentRunRequest):
 
     _empezar_parada("agente")
 
+    # El trabajo de campo, tambien en el agente: el ensayo de Alfa compara los
+    # dos modos, y con solo el chat la mitad del uso real quedaria fuera.
+    import time as _t
+    _arranco_ag = _t.monotonic()
+
     # LO QUE SE RECORTO SE DICE ANTES, NO DESPUES. Si de un log de 4.000 lineas
     # el modelo solo vio 199, Alfa tiene que saberlo antes de creerse lo que
     # lea, no al terminar de leerlo. Misma regla que en el chat.
@@ -2171,6 +2176,22 @@ async def agent_stream(req: AgentRunRequest):
             cola.put({"tipo": "error", "error": str(e)})
         finally:
             append_history_entry(req.instruction, cwd, steps=pasos)
+            try:
+                from core.campo import apuntar as _apuntar
+                from core.cerebro import seleccion_activa as _sel
+                _s = _sel()
+                _resp = (resultado or {}).get("respuesta") or ""
+                _apuntar(modelo=_s.get("agent_model", ""),
+                         backend=_s.get("agent_backend", ""),
+                         modo="agente",
+                         total_ms=int((_t.monotonic() - _arranco_ag) * 1000),
+                         hasta_1a_ms=int((_t.monotonic() - _arranco_ag) * 1000),
+                         caracteres=len(str(_resp)),
+                         salida_tok=pasos,
+                         vacia=not str(_resp).strip(),
+                         etiqueta=f"{pasos} pasos")
+            except Exception:
+                pass
             _terminar_parada("agente")
             cola.put(None)
 
@@ -2271,3 +2292,23 @@ async def rutas_sugerir(q: str = "", tope: int = 20):
     """
     from core.rutas import sugerir
     return sugerir(q, max(1, min(int(tope), 50)))
+
+
+@app.get("/api/campo")
+async def campo_resumen(desde: str = ""):
+    """El trabajo de campo: como va cada modelo, con MEDIANAS.
+
+    Alfa monto un ensayo de tres dias por modelo. Esto es lo que lo hace
+    comparable sin que tenga que apuntar nada a mano. Ver core/campo.py.
+    """
+    from core.campo import resumen
+    return resumen(desde)
+
+
+@app.get("/api/campo/filas")
+async def campo_filas(desde: str = "", modelo: str = "", modo: str = "",
+                      tope: int = 200):
+    """Las filas en crudo, por si Alfa quiere mirarlas o sacarlas a una hoja."""
+    from core.campo import leer
+    filas = leer(desde=desde, modelo=modelo, modo=modo)
+    return {"total": len(filas), "filas": filas[-max(1, min(tope, 2000)):]}

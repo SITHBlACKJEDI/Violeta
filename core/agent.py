@@ -498,6 +498,15 @@ class VioletaAgent:
         # proxima vuelta contara una conversacion que no ocurrio.
         user_message, _imgs, _avisos_adj = self._con_adjuntos(user_message, adjuntos)
 
+        # EL TRABAJO DE CAMPO. Alfa monto un ensayo de tres dias por modelo, y
+        # el unico modo de que salgan datos sin agujeros es que se recojan
+        # solos: acordarse de apuntar el tiempo de cada respuesta falla justo
+        # las veces que uno esta concentrado trabajando, que son las que mejor
+        # representan el uso real. Ver core/campo.py.
+        import time as _t
+        _arranco = _t.monotonic()
+        _primera = [None]
+
         # El carril del chat queda marcado como en marcha: asi el boton de
         # parar sabe que hay algo que parar, y una parada vieja no mata esta.
         from .parar import empezar as _empezar, parado as _parado, terminar as _terminar
@@ -603,6 +612,12 @@ class VioletaAgent:
                     razonando_tokens[0] = trozo.get("razonando", 0)
                     yield {"tipo": "razonando", "tokens": razonando_tokens[0]}
                     continue
+                if _primera[0] is None:
+                    # La medida que decide: lo que se percibe como «rapido» no
+                    # es la velocidad por token, es cuanto tarda en empezar a
+                    # hablar. Medido el 15-sep: el MISMO modelo tardo de 4,9 a
+                    # 66,9 s segun la pregunta.
+                    _primera[0] = _t.monotonic() - _arranco
                 # El stop, entre trozo y trozo. Aqui si se puede cortar en
                 # seco: lo que se pierde es texto a medio escribir, no un
                 # archivo a medio escribir.
@@ -736,6 +751,30 @@ class VioletaAgent:
         # Las cuentas del motor van en el cierre, no en `resultado`: `chat()`
         # no las conoce —no es quien transmitio— y meterselas ahi obligaria a
         # que las llevara el camino no-streaming, donde no existen.
+        try:
+            from .campo import apuntar as _apuntar
+            from .cerebro import seleccion_activa as _sel
+            _s = _sel()
+            _c = cuentas_motor[0] or {}
+            _visible = resultado.get("content") or ""
+            _apuntar(
+                modelo=_s.get("chat_model", ""),
+                backend=_s.get("chat_backend", ""),
+                modo="chat",
+                hasta_1a_ms=int((_primera[0] or (_t.monotonic() - _arranco)) * 1000),
+                total_ms=int((_t.monotonic() - _arranco) * 1000),
+                razonando=razonando_tokens[0],
+                prompt_tok=_c.get("prompt"),
+                salida_tok=_c.get("salida"),
+                tok_s=_c.get("tok_s"),
+                caracteres=len(_visible),
+                # Una respuesta vacia es el numero que mas duele y el que menos
+                # se mira. Se apunta aparte para poder contarlo.
+                vacia=not _visible.strip(),
+                parado=bool(parado_por_alfa[0]),
+            )
+        except Exception:
+            pass
         yield {"tipo": "fin", **resultado, "cuentas": cuentas_motor[0]}
 
     def chat(self, user_message: str, temperature: float = 0.7,
