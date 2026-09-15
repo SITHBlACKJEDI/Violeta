@@ -1026,7 +1026,30 @@ async def save_model_selections(req: ModelSelectionsRequest):
         olvidar()
     except Exception:
         pass
-    return {"success": True}
+
+    # UN SOLO MODELO CARGADO. Se hace AQUI, al elegir, y no al ir a responder.
+    #
+    # El 15 de septiembre de 2026 Alfa CONGELO el ordenador eligiendo un 35B
+    # con otro ya cargado: dos de 35B son unos 40 GB de RAM en una maquina de
+    # 32, y la velocidad se hundio de 24 tok/s a 2,29. core/sitio.py ya suelta
+    # el que no se usa, pero actua al responder — y para entonces el ordenador
+    # ya esta de rodillas. El unico momento util es este.
+    #
+    # Se suelta lo que haya ANTES de cargar nada, se espera a que la memoria
+    # vuelva de verdad, y no se contesta hasta que el nuevo responde. Ver
+    # core/exclusivo.py, que explica por que las tres esperas hacen falta.
+    cambio = {}
+    try:
+        from core.exclusivo import cambiar_a
+        destino = data.get("chat_model") or data.get("agent_model") or ""
+        back = data.get("chat_backend") or data.get("agent_backend") or ""
+        if destino:
+            cambio = cambiar_a(back, destino)
+    except Exception as e:
+        # Guardar la eleccion SIEMPRE funciona aunque el cambio falle: si no,
+        # un motor que no arranca dejaria a Alfa sin poder ni elegir.
+        cambio = {"success": False, "error": str(e)[:160]}
+    return {"success": True, "cambio": cambio}
 
 
 @app.get("/api/personality")

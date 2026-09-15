@@ -406,8 +406,19 @@ def _matar(pid: int, nombre: str, clave: str, motor: dict,
     olvidar()
 
     # Soltar 16 GB no es instantáneo. Se comprueba, no se supone.
+    #
+    # ERAN 4 SEGUNDOS (10 × 0,4) y no bastan, medido el 15 de septiembre: un
+    # 35B tarda más en irse, y quien llama a esto arranca el siguiente en
+    # cuanto le decimos que sí. Así se llega a dos modelos en memoria y a un
+    # ordenador congelado.
+    #
+    # Y hasta ese mismo día la comprobación ni siquiera miraba: `_imagen_de`
+    # estaba rota en un Windows en español —`tasklist` escribe cp850, Python lo
+    # leía como UTF-8— y devolvía SIEMPRE cadena vacía, que aquí significa «ese
+    # PID ya no existe». O sea que este bucle salía en la primera vuelta,
+    # siempre, dijera lo que dijera el sistema.
     import time
-    for _ in range(10):
+    for _ in range(75):
         time.sleep(0.4)
         if _imagen_de(pid) == "":
             sueltos = _barrer_huerfanos(motor)
