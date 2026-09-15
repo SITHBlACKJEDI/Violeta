@@ -494,6 +494,108 @@ un heredoc mío. Está versionado. **Hay que borrarlo.**
 
 ---
 
+## LO AGÉNTICO PRIMERO · la tanda de la tarde del 15
+
+Alfa: *«prioriza la arquitectura agéntica… siento que ahí está la mayoría del
+trabajo»*. De acuerdo, y con una corrección sobre el empaquetado que él mismo
+pidió que dijera si la tenía.
+
+### 74. Arrastrar y soltar en la ventana del modo agente ⬜ · **alta**
+Funciona en el chat y **no en el agente**, y está medido por qué: el `drop` de
+`ui/js/barra.js` es de documento, pero `anadir()` mete los archivos en
+`#user-input` / `.input-wrapper`, que es la caja del **chat**. El terminal del
+agente tiene la suya y no recibe nada.
+
+### 75. El arroba `@` para señalar archivos y carpetas ⬜ · **alta**
+**Hoy no existe en ninguna parte de la interfaz**, ni en el chat ni en el
+agente. Escribir `@` y que salga un autocompletado de la carpeta de trabajo y
+de las autorizadas en `data/carpetas.json`.
+
+Y una distinción que hay que respetar al construirlo: **adjuntar sube el
+contenido; `@` señala una ruta**. No son la misma cosa y no deben acabar en el
+mismo sitio — con `@` el agente decide si lo lee entero, lo trocea o sólo mira
+el nombre.
+
+### 76. Telegram ⬜ · **alta, y se puede hoy**
+La API de bots es HTTPS y nada más: `requests` ya es dependencia, así que
+**no añade ninguna**. Long polling con `getUpdates`, token gratis de
+@BotFather.
+
+> **Condición de seguridad, no opcional: atado al `chat_id` de Alfa y a nadie
+> más.** Un bot abierto es una puerta a su PC con `python_run` y `shell_run`
+> detrás. El token va a `data/`, que no se versiona.
+
+### 77. La puerta abierta a WhatsApp ⬜
+Necesita la Cloud API de Meta: cuenta de empresa, verificación de número y se
+paga pasado un tramo. Hoy no toca. Lo que sí toca hoy es escribir Telegram
+como **una implementación de un `canal`** —recibir, responder, adjuntar— para
+que añadir WhatsApp sea escribir un archivo y no reabrir el chat entero.
+
+### 78. Calendario propio dentro de Violeta ⬜
+Primero el suyo, en `data/`, con su herramienta de agente (ver, crear, mover,
+borrar), igual que el tablero. Sin cuenta, sin OAuth y sin internet: funciona
+el primer día y se puede vender el 2 de diciembre sin depender de nadie.
+
+### 79. Y después sincronizarlo con Google Calendar ⬜
+La API es gratis pero pide OAuth: pantalla de consentimiento, `client_id` y un
+navegador de por medio. **Va encima del 78, no en su lugar**: sincronizar, no
+depender. Queda por mirar si un `.ics` publicado llega sin OAuth.
+
+### 80. El botón de DimensionV ⬜
+Sólo la puerta: el botón debajo de Memoria y el panel vacío en el espacio de
+trabajo del centro. Lo de dentro ya está diseñado en
+[IDEAS 3.61](IDEAS.md) y no cambia.
+
+### 81. El botón PENSAMIENTO ⬜ · **panel nuevo**
+Alfa: *«que explore pensamientos y vaya reflexionando sobre esos pensamientos
+y converse consigo misma… donde yo la pueda activar y desactivar e ir mirando
+qué cosas piensa»*.
+
+Es **lo contrario de la burbuja** del panel derecho, y por eso son dos cosas y
+no una: la burbuja habla cuando hay una condición medible y se calla si no
+la hay. Esto lo enciende Alfa a propósito y se queda mirando.
+
+Cinco requisitos, y el último es el que importa:
+interruptor visible · cada vuelta se ve mientras pasa · se puede parar en
+seco · queda escrito · **y no corre si está apagado**, que no se coma la
+tarjeta a escondidas — hoy sabemos lo que cuesta un modelo de más.
+
+### 82. CEREBRO, dentro de DimensionV 🔶 · **estudiado, y acotado**
+La idea de Alfa: además de la red del modelo, **una segunda red acumulativa**
+que Violeta se construye con su propia experiencia.
+
+En lenguaje técnico eso son **tres cosas distintas**, y sólo una cabe hoy:
+
+| | Qué es de verdad | ¿Cabe? |
+|---|---|---|
+| **LoRA / QLoRA** sobre sus conversaciones | Literalmente la idea: pesos nuevos entrenados sobre el modelo congelado | **No hoy.** Arrastra PyTorch + peft + transformers (varios GB) y no entra en 8 GB con el modelo cargado |
+| **Memoria por recuperación** | Lo que hacen de verdad los productos que dicen «aprende de ti» | **Sí** — es la tarea 62, trocear y buscar |
+| **Una red PEQUEÑA sobre UNA decisión** | Entrenada con su propio historial, unos cientos de líneas | **Sí, y es la buena** |
+
+El tercero es el único que es **de verdad una segunda red** y además cabe. Y
+ya existe la decisión por donde empezar, porque ya la estamos midiendo:
+*«medir cuántas veces de diez el modelo elige la herramienta correcta»*.
+
+Con eso hay ejemplos de sobra —cada paso del agente es uno— y hay una
+**etiqueta objetiva**: la herramienta funcionó o no. Eso es lo que separa
+aprender de acumular texto.
+
+### 83. Empaquetado: ni Electron ni Tauri por ahora ⬜ · **y una opción mejor**
+Alfa lo pidió aparcado y estoy de acuerdo. Pero pidió también que dijera si
+tenía algo mejor, y lo tengo:
+
+**Violeta es un servidor local con interfaz web.** Para vender el 2 de
+diciembre no hace falta empaquetar un escritorio: hace falta que **al hacer
+doble clic arranque el servidor y se abra el navegador**. Eso es Python
+embebido y un lanzador, no un runtime entero — y no cambia ni una línea de lo
+que ya funciona.
+
+Tauri se queda apuntado para cuando se quiera una ventana propia sin barra de
+navegador. Entonces envuelve lo mismo, y no habremos tirado nada.
+
+
+---
+
 ## EN REMOJO · ni malas ni descartadas
 
 - Mercado de pieles entre usuarios
@@ -503,6 +605,7 @@ un heredoc mío. Está versionado. **Hay que borrarlo.**
 - Multiagente — decidido en agosto: Violeta es un agente único
 - Qwen3.8 — no cabe en 8 GB, y el motivo está medido en [IDEAS 3.63](IDEAS.md)
 - OpenNotebook / SurfSense — el porqué, en el 57
+- Tauri / Electron — aparcado a propósito; la alternativa está en el 83
 
 ---
 
