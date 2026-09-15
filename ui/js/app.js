@@ -2873,6 +2873,11 @@ async function chatStream(cuerpo) {
                     primerTexto = false;
                 }
                 colaChat += ev.fragmento;
+            } else if (ev.tipo === 'razonando') {
+                // Lo único que llega mientras el modelo piensa. No es texto y
+                // no entra en la burbuja: va a la barra, para que se vea que
+                // está viva y cuánto lleva. Ver backends/ollama_backend.py.
+                if (window.Indicadores) Indicadores.pensando(ev.tokens);
             } else if (ev.tipo === 'adjuntos') {
                 // LO QUE SE RECORTO SE DICE ANTES DE LA RESPUESTA, no despues.
                 // Si de un log de 4.000 lineas el modelo solo vio 199, Alfa

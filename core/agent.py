@@ -406,6 +406,10 @@ class VioletaAgent:
         # `~75 gastados`. Ver core/cuentas.py.
         from .cuentas import vacias as _cuentas_vacias
         cuentas_motor = [_cuentas_vacias()]
+        # Lista de un elemento por lo mismo que `parado_por_alfa`: lo escribe
+        # el generador de dentro y Python no deja reasignar una variable del
+        # cierre sin esto.
+        razonando_tokens = [0]
 
         backend = getattr(self.router, "active_backend", None)
         if not hasattr(backend, "generate_stream"):
@@ -454,7 +458,26 @@ class VioletaAgent:
             # no las acepte se queda sin contador, no sin voz.
             if "cuentas" in _acepta:
                 _kw["cuentas"] = lambda c: cuentas_motor.__setitem__(0, c)
+            # Cuántos tokens lleva PENSANDO. Hasta hoy nadie lo leía: el
+            # razonamiento viaja en su propio campo y `delta_ollama` sólo mira
+            # `response`, así que durante los minutos que el modelo pasa
+            # pensando el stream no soltaba nada y la barra decía «pensando»
+            # sin moverse. Medido el 15 de septiembre: la respuesta no empezaba
+            # hasta los 17,7 s en una pregunta corriente, y en el caso que le
+            # costó nueve minutos a Alfa fueron 6.431 tokens invisibles.
+            if "razonando" in _acepta:
+                _kw["razonando"] = True
             for trozo in backend.generate_stream(user_message, system, temperature, **_kw):
+                # Aviso de que está RAZONANDO, no texto. Sale como diccionario
+                # precisamente para que no pueda acabar en el chat: se convierte
+                # en un evento para la barra y se sigue. Es lo único que se ve
+                # durante los minutos que el modelo pasa pensando; sin esto, la
+                # barra decía «pensando» sin moverse y era indistinguible de
+                # estar colgada.
+                if isinstance(trozo, dict):
+                    razonando_tokens[0] = trozo.get("razonando", 0)
+                    yield {"tipo": "razonando", "tokens": razonando_tokens[0]}
+                    continue
                 # El stop, entre trozo y trozo. Aqui si se puede cortar en
                 # seco: lo que se pierde es texto a medio escribir, no un
                 # archivo a medio escribir.

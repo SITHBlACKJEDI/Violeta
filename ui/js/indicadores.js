@@ -59,6 +59,12 @@
         return m + ' min ' + Math.round(s - m * 60) + ' s';
     }
 
+    // Cuantos tokens lleva PENSANDO esta vuelta. Llega por el stream desde
+    // backends/ollama_backend.py. Hasta el 15 de septiembre de 2026 esto no
+    // existia y la barra ponia «Pensando» sin moverse: Alfa espero nueve
+    // minutos sin forma de distinguir eso de estar colgada.
+    let razonando = 0;
+
     function trozos() {
         const t = [];
 
@@ -70,10 +76,20 @@
                 // El nombre cambia con el tiempo a proposito: a los tres
                 // segundos «leyendo lo que le diste» es informacion, y a los
                 // treinta lo que hace falta saber es que sigue viva.
-                const cual = ms < 3000 ? 'Arrancando'
+                // Si esta razonando, el numero manda sobre el nombre: un
+                // contador que sube dice «viva y trabajando» mucho mejor que
+                // cualquier palabra quieta.
+                const cual = razonando ? 'Razonando'
+                    : ms < 3000 ? 'Arrancando'
                     : ms < 15000 ? 'Leyendo lo que le diste'
                     : 'Pensando';
-                t.push({ k: 'fase', txt: cual + ' · ' + reloj(ms), tono: 'trabajando' });
+                const cola = razonando ? ' · ' + miles(razonando) + ' tok' : '';
+                t.push({ k: 'fase', txt: cual + ' · ' + reloj(ms) + cola,
+                         tono: 'trabajando',
+                         tit: razonando
+                             ? 'Tokens que lleva pensando antes de escribir '
+                               + 'nada. Al pasar de 1.500 se le pide que '
+                               + 'conteste ya.' : '' });
             } else {
                 t.push({ k: 'fase', txt: 'Escribiendo · ' + reloj(ms), tono: 'trabajando' });
             }
@@ -151,13 +167,21 @@
 
     // ─── Lo que le cuenta app.js ─────────────────────────────────────────
     function empezar() {
+        razonando = 0;
         fase = 'esperando';
         desde = Date.now();
         if (!tictac) tictac = setInterval(pintar, 250);
         pintar();
     }
 
+    function pensando(tokens) {
+        razonando = tokens || 0;
+        pintar();
+    }
+
     function primerToken() {
+        // Ya escribe: el contador de razonamiento deja de mandar.
+        razonando = 0;
         if (fase !== 'esperando') return;
         fase = 'escribiendo';
         desde = Date.now();
@@ -198,6 +222,6 @@
         pintar();
     });
 
-    window.Indicadores = { empezar, primerToken, terminar, pintar,
+    window.Indicadores = { empezar, primerToken, pensando, terminar, pintar,
                            minutos: function () { return msDeModelo / MINUTO; } };
 })();

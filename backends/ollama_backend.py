@@ -22,6 +22,30 @@ def delta_ollama(linea: bytes):
         return None
 
 
+def delta_razonamiento(linea: bytes):
+    """Lo que el modelo está PENSANDO, que viaja en un campo aparte.
+
+    Hasta el 15 de septiembre de 2026 esto no lo leía nadie: `delta_ollama`
+    sólo mira `response`, así que todo el razonamiento se tiraba sin contarlo.
+    Consecuencia: durante los minutos que el modelo pasa pensando el stream no
+    suelta NADA, y Alfa ve «pensando…» sin una sola señal de vida.
+
+    Medido ese día con omnicoder-9b y una pregunta corriente: 569 trozos de
+    `thinking` empezando a los 3,5 s, y la respuesta sin empezar hasta los
+    17,7 s. Catorce segundos en blanco. En el caso que le costó nueve minutos
+    fueron 6.431 tokens de salida, casi todos de aquí, y ninguno se veía.
+
+    Un trozo ≈ un token: esa misma vuelta dio 569 + 537 trozos y `eval_count`
+    salió 1.126. Por eso contar trozos sirve para contar tokens.
+    """
+    if not linea:
+        return None
+    try:
+        return json.loads(linea).get("thinking", "")
+    except Exception:
+        return None
+
+
 # Techo de tokens por respuesta. NO es un ajuste de calidad: es un freno.
 # Medido el 2026-09-01 contra el modelo real: sin techo, una vuelta se comio
 # 1500 tokens y devolvio CERO caracteres —todo se fue en un bloque de
@@ -68,6 +92,23 @@ def delta_ollama(linea: bytes):
 # VISIBLE y cortable —la barra de indicadores dice en que fase esta y el boton
 # de parar funciona desde el primer token— y porque 2 de cada 3 respuestas
 # vacias no es un caso peor: es la aplicacion sin funcionar.
+# CUÁNTO SE LE DEJA PENSAR ANTES DE PEDIRLE QUE CONTESTE YA.
+#
+# Distinto del techo de abajo, y ésa es toda la novedad: `num_predict` es UN
+# solo presupuesto para pensar Y para responder, así que un modelo razonador
+# puede gastárselo entero pensando y devolver la respuesta VACÍA. Pasó el
+# 2026-09-03, y volvió a pasar el 15 de septiembre: Alfa esperó nueve minutos
+# y recibió cuatro líneas. 6.431 tokens de salida, de los cuales la respuesta
+# visible eran unos ochenta.
+#
+# 1.500 tokens son unos 38 segundos a 39 tok/s en la 4060 Ti. Una cadena de
+# razonamiento útil cabe de sobra; la espiral de la que no sale, no.
+#
+# NO corta una respuesta a medias: si ya ha empezado a responder, esto no se
+# aplica. Sólo actúa cuando lleva 1.500 tokens pensando y aún no ha dicho ni
+# una palabra, que es exactamente el caso que deja esperando sin nada.
+TECHO_RAZONAR = 1500
+
 TECHO_TOKENS = 8192
 
 # El historial se le inyecta al modelo como transcripcion literal
@@ -122,7 +163,23 @@ TECHO_AGENTE = 16384
 # timeout a los 120 justo en los casos que el techo nuevo venia a salvar
 # —medido ese dia: respuestas buenas de 192 y 389 segundos—. El arreglo habria
 # cambiado un fallo por otro.
-TOK_S_LENTO = 15      # lo que da un modelo modesto en una maquina normal
+# MEDIDO en la 4060 Ti el 15 de septiembre de 2026, con omnicoder-9b:
+#
+#     la tarjeta para el sola, contexto 4.096 y 8.192     43,7 tok/s
+#     "                       contexto 16.384             39,5
+#     "                       contexto 32.768 (89% GPU)   35,1
+#     peleando con el modelo del agente cargado            9,4
+#
+# El 15 estaba puesto a ojo, y resulto ser OPTIMISTA: el suelo real de esta
+# maquina es 9,4, no 15. Un suelo por encima del real acorta la espera y mata
+# peticiones legitimas, que es el fallo mas caro de los dos —una respuesta
+# buena perdida no se recupera, un minuto de mas si—. Se baja a 10.
+#
+# Esto ya no manda tanto como mandaba: desde hoy TECHO_RAZONAR corta la
+# espiral de razonamiento, que era lo que agotaba el presupuesto entero. Esta
+# espera vuelve a ser lo que deberia haber sido siempre: el ultimo freno, no
+# el unico.
+TOK_S_LENTO = 10
 MARGEN = 1.6          # para la carga del modelo y la lectura del prompt
 
 def _espera(techo: int) -> int:
@@ -260,7 +317,7 @@ class OllamaBackend(RespetaReposo):
             self.base_url = base_url.rstrip("/")
 
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
-                        parar=None, cuentas=None):
+                        parar=None, cuentas=None, razonando=None):
         """Va soltando el texto según el modelo lo genera.
 
         Es un generador: quien lo consume decide a qué ritmo lo enseña. El
@@ -297,6 +354,11 @@ class OllamaBackend(RespetaReposo):
         url = f"{self.base_url}/api/generate"
         resp = None
         vigilante = None
+        # Lista y no bool: se escribe dentro del `try` y se lee en el `except`,
+        # y cortar el socket a propósito puede levantar la excepción antes de
+        # que el `break` llegue a ejecutarse. Si el `except` no sabe que el
+        # corte fue nuestro, le enseña a Alfa un error de red que no existe.
+        corte_nuestro = [False]
         try:
             cuerpo = _cuerpo(self.model, prompt, system, temperature, stream=True)
             resp = requests.post(url, json=cuerpo, timeout=300, stream=True)
@@ -332,11 +394,42 @@ class OllamaBackend(RespetaReposo):
                 vigilante = (_th.Thread(target=_vigilar, daemon=True), fin)
                 vigilante[0].start()
 
+            n_razon, respondio = 0, False
             for linea in resp.iter_lines():
                 if parar is not None and parar():
                     break
+
+                # Lo que piensa: no se enseña en el chat, pero se CUENTA y se
+                # avisa, para que la barra pueda decir «razonando, 1.200» en
+                # lugar de un «pensando» quieto que no informa de nada.
+                piensa = delta_razonamiento(linea)
+                if piensa:
+                    n_razon += 1
+                    # SE EMITE POR EL PROPIO STREAM, no por un callback.
+                    #
+                    # Un callback no vale aquí y tiene su motivo: mientras el
+                    # modelo piensa, este generador no suelta NADA, así que el
+                    # `for` de quien lo consume no llega a ejecutar su cuerpo.
+                    # Un aviso que sólo se puede leer entre trozos no sirve
+                    # justo en el rato en el que hace falta, que es el que no
+                    # tiene trozos.
+                    #
+                    # Va como diccionario y no como texto para que no se pueda
+                    # colar en el chat por accidente: quien consume distingue
+                    # por tipo, y quien no pidió `razonando` no recibe ninguno.
+                    #
+                    # Cada 20 y no cada uno: son cientos por respuesta.
+                    if razonando and n_razon % 20 == 0:
+                        yield {"razonando": n_razon}
+                    if n_razon > TECHO_RAZONAR and not respondio:
+                        corte_nuestro[0] = True
+                        from core.cortar import cortar as _cortar
+                        _cortar(resp)
+                        break
+
                 trozo = delta_ollama(linea)
                 if trozo:
+                    respondio = True
                     yield trozo
                 # La ultima linea trae `done: true` y con ella los contadores.
                 # Nunca puede tumbar la generacion: el texto ya esta entregado
@@ -349,7 +442,14 @@ class OllamaBackend(RespetaReposo):
                             cuentas(de_ollama(d))
                     except Exception:
                         pass
+            if corte_nuestro[0]:
+                yield from self._contesta_ya(cuerpo, url, parar, cuentas, n_razon)
         except Exception as e:
+            if corte_nuestro[0]:
+                # El socket lo cortamos nosotros para frenar el razonamiento.
+                # La excepción es consecuencia de eso, no un fallo de red.
+                yield from self._contesta_ya(cuerpo, url, parar, cuentas, 0)
+                return
             # Si el vigilante cerró la respuesta, la excepción es ESPERADA y no
             # se le enseña a Alfa como un fallo: él acaba de pedir que pare.
             if parar is not None:
@@ -362,6 +462,69 @@ class OllamaBackend(RespetaReposo):
         finally:
             if vigilante is not None:
                 vigilante[1].set()
+            if resp is not None:
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+
+    def _contesta_ya(self, cuerpo: dict, url: str, parar, cuentas, gastados: int):
+        """Se pasó pensando: se le vuelve a preguntar, pero sin dejarle pensar.
+
+        Esto es lo que convierte el corte en algo útil. Cortar y ya sería
+        cambiar una espera larga por un silencio, que para Alfa es peor: al
+        menos esperando pasaba algo.
+
+        UNA vez y sin recursión. Si tampoco contesta así, contesta lo que haya
+        y se acaba: dos reintentos encadenados multiplican la espera que
+        veníamos a quitar.
+
+        `think: False` no le quita al modelo la costumbre de razonar, sólo las
+        etiquetas —eso se aprendió el 2026-09-01 y está escrito más arriba—,
+        pero con `num_predict` corto ya no le da tiempo a irse por las ramas: el
+        presupuesto se acaba y tiene que decir algo.
+        """
+        segundo = dict(cuerpo)
+        segundo["think"] = False
+        opciones = dict(segundo.get("options") or {})
+        # Sitio de sobra para una respuesta normal (unos 500 tokens) y ni uno
+        # más: el objetivo es que conteste, no que vuelva a pensárselo.
+        opciones["num_predict"] = 1024
+        segundo["options"] = opciones
+
+        resp = None
+        try:
+            resp = requests.post(url, json=segundo, timeout=300, stream=True)
+            resp.raise_for_status()
+            algo = False
+            for linea in resp.iter_lines():
+                if parar is not None and parar():
+                    break
+                trozo = delta_ollama(linea)
+                if trozo:
+                    algo = True
+                    yield trozo
+                if cuentas is not None and linea:
+                    try:
+                        d = json.loads(linea)
+                        if d.get("done"):
+                            from core.cuentas import de_ollama
+                            c = de_ollama(d)
+                            # Los tokens del primer intento no desaparecen
+                            # porque no se vieran: se pagaron. Sumarlos es lo
+                            # que hace que el contador de contexto no mienta.
+                            if isinstance(c, dict) and gastados:
+                                c["salida"] = (c.get("salida") or 0) + gastados
+                            cuentas(c)
+                    except Exception:
+                        pass
+            if not algo:
+                yield ("Me quedé dándole vueltas y no terminaba. Te lo digo en "
+                       "corto: vuelve a preguntármelo, o pídemelo más concreto.")
+        except Exception:
+            yield ("Me quedé dándole vueltas y no terminaba. Vuelve a "
+                   "preguntármelo, o pídemelo más concreto.")
+        finally:
             if resp is not None:
                 try:
                     resp.close()
