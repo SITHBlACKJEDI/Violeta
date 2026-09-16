@@ -196,3 +196,61 @@ def cambiar_a(backend: str, modelo: str) -> dict:
     # arrancar, y forzarlo aquí costaría la carga dos veces.
     return {"success": True, "modelo": modelo, "backend": backend, **detalle,
             "mensaje": f"Sólo {modelo} en memoria."}
+
+
+# --- Que esté vivo cuando se le va a hablar -------------------------------
+# 16 de septiembre de 2026. Alfa encendió el ordenador, abrió Violeta y
+# preguntó algo. Lo que leyó fue esto:
+#
+#     [error de conexión con llama.cpp: HTTPConnectionPool(host='127.0.0.1',
+#      port=8080): Max retries exceeded ... [WinError 10061]]
+#
+# No estaba rota: llama-server simplemente no estaba encendido. Y **nadie lo
+# encendía**. `cambiar_a()` arranca el motor, pero sólo la llama el selector de
+# modelos, o sea sólo cuando Alfa CAMBIA de modelo. Si ya estaba elegido —
+# porque es lo que había ayer — no se cambia nada y no arranca nadie.
+#
+# Dos caminos llevan al mismo sitio:
+#   · arrancar el ordenador: el motor no está, la elección guardada sí.
+#   · salir del reposo: `dormir()` MATA llama-server y `despertar()` sólo
+#     quitaba la bandera. Volvía «despierta» contra un puerto muerto.
+#
+# Ollama no aparece aquí porque no hace falta: es un servicio de Windows y
+# carga el modelo en la primera petición. llama-server es un proceso que
+# lanzamos nosotros; si no lo lanzamos, no existe.
+
+LOCK = __import__("threading").Lock()
+
+
+def asegurar(backend: str = "llamacpp") -> dict:
+    """El motor, en marcha. Barato si ya lo está, y sin arrancarlo dos veces.
+
+    Se llama antes de CADA petición, así que el caso normal —ya está vivo—
+    tiene que costar casi nada: es un GET a `/v1/models` con dos segundos de
+    paciencia y se acabó.
+
+    El candado no es adorno: el chat y Telegram pueden pedir a la vez, y dos
+    `arrancar` simultáneos son dos llama-server peleándose por el puerto 8080.
+    """
+    if (backend or "").strip() != "llamacpp":
+        return {"success": True, "no_hace_falta": True}
+
+    from .motores import _responde, arrancar, estado
+
+    url = (estado("llamacpp") or {}).get("salud", "")
+    if _responde(url, timeout=2):
+        return {"success": True, "ya_estaba": True}
+
+    with LOCK:
+        # Otra petición pudo arrancarlo mientras se esperaba el candado.
+        if _responde(url, timeout=2):
+            return {"success": True, "ya_estaba": True}
+
+        r = arrancar("llamacpp")
+        if not r.get("success"):
+            return {"success": False, "error": r.get("error", "No pude arrancar llama.cpp.")}
+        if not _esperar_salud(url):
+            return {"success": False,
+                    "error": f"Arranqué llama.cpp y no contestó en {ESPERA_SALUD} "
+                             f"segundos. Mira data/servidor.log."}
+        return {"success": True, "arrancado": True}

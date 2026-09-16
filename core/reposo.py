@@ -184,9 +184,33 @@ def dormir(motivo: str = "") -> dict:
 
 
 def despertar() -> dict:
+    """Quitar la bandera Y devolver lo que el reposo se llevó.
+
+    16 de septiembre de 2026: esto era una línea, y por eso Alfa leyó un
+    `WinError 10061` justo después de despertarla. `dormir()` MATA llama-server
+    —es un proceso que lanzamos nosotros, no un servicio— y despertar sólo
+    ponía `dormida: False`. Violeta volvía «despierta» apuntando a un puerto
+    vacío, y el primer mensaje se estrellaba.
+
+    Se arranca aquí, y no en el primer mensaje, porque así los treinta segundos
+    de carga pasan mientras Alfa escribe. `arrancar` vuelve en cuanto lanza el
+    proceso: no bloquea al que pulsó el botón. Y si aun así el primer mensaje
+    llega antes, `exclusivo.asegurar()` lo espera, que es su trabajo.
+    """
     _guardar({"dormida": False, "desde": datetime.now().isoformat()})
+    vueltos = []
+    try:
+        from .motores import arrancar, listar
+        for clave in listar():
+            r = arrancar(clave)
+            if r.get("success") and not r.get("ya_estaba"):
+                vueltos.append(clave)
+    except Exception:
+        # Despertar NUNCA falla por esto. Que no arranque un motor es molesto;
+        # quedarse dormida sin poder despertar es estar rota.
+        pass
     return {"success": True, "dormida": False, **memoria(),
-            "modelos": cargados()}
+            "modelos": cargados(), "motores_arrancados": vueltos}
 
 
 AVISO = ("Estoy en reposo: he soltado los modelos para dejarte libre la RAM y "

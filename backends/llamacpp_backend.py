@@ -184,10 +184,40 @@ class LlamacppBackend(RespetaReposo):
             return self._supports_chat
         try:
             resp = requests.get(f"{self.base_url}/v1/models", timeout=5)
-            self._supports_chat = resp.status_code == 200
+            if resp.status_code == 200:
+                self._supports_chat = True
         except Exception:
-            self._supports_chat = False
-        return self._supports_chat
+            # NO se cachea el fallo. Un motor apagado no es un motor que no
+            # sepa hablar OpenAI: si se guardara aquí un `False`, arrancarlo
+            # después no serviría de nada y Violeta seguiría creyendo que este
+            # llama.cpp no tiene `/v1/chat/completions` hasta reiniciarla.
+            pass
+        return bool(self._supports_chat)
+
+    def _asegurar_motor(self) -> dict:
+        """Que llama-server esté encendido antes de hablarle.
+
+        Va AQUÍ, en el backend, y no en cada endpoint, por la misma razón que
+        el candado del reposo vive en un mixin: los guardias repartidos por
+        endpoints se olvidan. Ya pasó dos veces con el reposo. Aquí lo heredan
+        el chat, el modo agente, Telegram y lo que venga después.
+
+        Si el motor no arranca, el error que sale es en castellano y dice qué
+        hacer. Un `WinError 10061` no le dice a nadie que se le apagó un
+        proceso.
+        """
+        try:
+            from core.exclusivo import asegurar
+            r = asegurar("llamacpp")
+        except Exception as e:                       # pragma: no cover
+            return {"success": False,
+                    "error": f"\n[no pude comprobar si llama.cpp está en marcha: {e}]"}
+        if r.get("success"):
+            return r
+        return {"success": False,
+                "error": "\n[llama.cpp no está en marcha y no he podido arrancarlo. "
+                         + str(r.get("error", "")).strip()
+                         + " Puedes encenderlo desde el panel de Motores.]"}
 
     def _contesta_ya(self, cuerpo: dict, parar, cuentas, gastados: int):
         """Se pasó pensando: se le vuelve a preguntar sin dejarle pensar.
@@ -257,6 +287,10 @@ class LlamacppBackend(RespetaReposo):
         if self._en_reposo():
             from core.reposo import AVISO
             yield AVISO
+            return
+        listo = self._asegurar_motor()
+        if not listo.get("success"):
+            yield listo["error"]
             return
         mensajes = ([{"role": "system", "content": system}] if system else []) + \
                    [{"role": "user", "content": prompt}]
@@ -386,6 +420,10 @@ class LlamacppBackend(RespetaReposo):
                  grammar: str = None) -> dict:
         if self._en_reposo():
             return self._aviso_reposo()
+        listo = self._asegurar_motor()
+        if not listo.get("success"):
+            return {"success": False, "error": listo["error"].strip(),
+                    "content": listo["error"].strip()}
         if self._supports_chat_endpoint():
             return self._generate_chat(prompt, system, temperature, grammar)
         return self._generate_completion(prompt, system, temperature)
@@ -448,6 +486,12 @@ class LlamacppBackend(RespetaReposo):
         Returns:
             dict con content (texto del modelo) y tool_calls (lista de llamadas a tools)
         """
+        if self._en_reposo():
+            return self._aviso_reposo()
+        # Antes de decirle a Alfa que arranque el motor, intentarlo. Este era
+        # el camino del modo agente, y el consejo de «arranca el motor» estaba
+        # bien salvo por un detalle: Violeta sabe arrancarlo sola.
+        self._asegurar_motor()
         if not self._supports_chat_endpoint():
             # Este mensaje decia "llama.cpp no soporta /v1/chat/completions", y
             # el 2026-09-01 mando a buscar un problema de compatibilidad cuando

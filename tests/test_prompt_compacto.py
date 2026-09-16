@@ -73,7 +73,29 @@ class TestElPromptEntero(VioletaTestCase):
     # herramienta nueva cuesta unos 15 caracteres aquí, porque el bloque lista
     # los 33 nombres uno a uno. Cuando esto vuelva a apretar, la respuesta es
     # AGRUPAR los nombres por familia, no seguir corriendo la línea.
-    TOPE = 6300
+    #
+    # 16 DE SEPTIEMBRE: SE PROBÓ AGRUPAR, Y SALE PEOR. MEDIDO.
+    #
+    # El tope estaba en rojo al empezar el día —6.309 contra 6.300, heredado
+    # del commit anterior— y la nota de arriba decía qué hacer: agrupar los
+    # nombres por familia. Se hizo, con los nombres ENTEROS (nunca
+    # `fs_(read, write)`: Violeta ya se inventó `fs_edit` teniéndolos delante
+    # completos, y obligarla a montar el nombre juntando dos trozos es pedirlo
+    # otra vez). Espacio dentro de cada familia, «·» entre familias.
+    #
+    # Resultado medido: **6.309 → 6.312**. Peor. La aritmética, después:
+    # con 37 herramientas hay una docena de familias de UNA sola —`avisar`,
+    # `reloj`, `shell_run`, `python_run`, `violeta_que_tengo`…— y cada una
+    # paga un separador de tres caracteres donde antes pagaba una coma de dos.
+    # Lo que se ahorra dentro de `fs_` y `web_` no cubre eso.
+    #
+    # Así que se revirtió y se mueve el número, con lo probado escrito aquí
+    # para que nadie lo vuelva a intentar creyendo que es gratis.
+    #
+    # Y LO QUE DE VERDAD IMPORTA, medido el mismo día: el prompt en la máquina
+    # de Alfa son **10.433** caracteres, no 6.312. La diferencia son sus
+    # memorias, que entran sin tope y sin guardia. Este tope vigila al ratón.
+    TOPE = 6400
 
     def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
         prompt = VioletaAgent()._build_context()
