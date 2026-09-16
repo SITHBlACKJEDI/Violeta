@@ -568,6 +568,19 @@
                 <div class="avatar-container">
                     <canvas id="avatar-canvas" aria-label="Avatar de Violeta"></canvas>
                 </div>
+                <!-- EL MARCADOR DE VELOCIDAD. Alfa, 16 de septiembre: «por
+                     fuera de la dimension del avatar, debajo del margen
+                     inferior, esquina derecha, formato numerico muy elegante
+                     tipo letra digital, algo que represente velocidad de un
+                     tablero digital».
+                     Estaba DENTRO del dibujo y competia con la rejilla: hubo
+                     que ponerle un fondo oscuro detras para que no parpadease
+                     al pasarle una linea por debajo. Eso ya era la señal de
+                     que estaba en el sitio equivocado. -->
+                <div class="marcador" id="marcador-velocidad" hidden>
+                    <span class="marcador-n" id="marcador-n">0,0</span><span
+                          class="marcador-u">tok/s</span>
+                </div>
                 <div class="avatar-name">VIOLETA</div>
                 <!-- UN SOLO LED, no dos. Alfa, 11 de septiembre: «veo dos
                      led al lado de pensando debajo del avatar, uno funciona,
@@ -601,6 +614,26 @@
                      Esto suelta los modelos y deja de cargarlos, pero la
                      aplicacion sigue en pie: el tablero, la biblioteca y la
                      memoria no necesitan un modelo para funcionar. -->
+                <!-- RELOJ, CRONOMETRO Y ALARMAS. Alfa, 16 de septiembre.
+                     Son tres cosas distintas: la hora la sabe el navegador, el
+                     cronometro vive mientras la pestaña este abierta, y las
+                     alarmas viven en el servidor porque una alarma que se
+                     pierde al cerrar una ventana no es una alarma. -->
+                <div class="reloj-caja" id="reloj-caja">
+                    <div class="reloj-fila">
+                        <span class="reloj-hora" id="reloj-hora">--:--</span>
+                        <span class="crono" id="crono-valor">0:00</span>
+                        <button type="button" class="crono-btn" id="crono-play"
+                                title="Cronometro: arrancar o parar">&#9654;</button>
+                        <button type="button" class="crono-btn" id="crono-cero"
+                                title="Poner el cronometro a cero">&#8634;</button>
+                    </div>
+                    <input type="text" id="alarma-nueva" class="alarma-nueva"
+                           placeholder="alarma: «sacar la pizza en 20 minutos»"
+                           autocomplete="off" spellcheck="false">
+                    <div class="alarmas-lista" id="alarmas-lista"></div>
+                </div>
+
                 <button class="btn-reposo" id="btn-reposo"
                         aria-pressed="false"
                         title="Suelta los modelos y libera la RAM y la GPU">
@@ -1085,6 +1118,8 @@
     <script src="/js/telegram.js?v=__VERSION__"></script>
     <script src="/js/adjuntos_agente.js?v=__VERSION__"></script>
     <script src="/js/arroba.js?v=__VERSION__"></script>
+    <script src="/js/avisar.js?v=__VERSION__"></script>
+    <script src="/js/reloj.js?v=__VERSION__"></script>
     <script src="/js/tablero.js?v=__VERSION__"></script>
     <script src="/js/pensamientos.js?v=__VERSION__"></script>
     <script src="/js/avatar.js?v=__VERSION__"></script>

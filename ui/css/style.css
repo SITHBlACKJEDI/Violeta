@@ -5895,3 +5895,108 @@ body::after {
     font-variant-numeric: tabular-nums;
 }
 .message.assistant:hover .msg-tiempo { opacity: 1; }
+
+/* ── RELOJ, CRONOMETRO Y ALARMAS ─────────────────────────────────────────
+   Alfa, 16 de septiembre. Encima del boton de liberar RAM, en el panel
+   derecho: es donde ya mira los numeros de la maquina. */
+.reloj-caja {
+    display: flex; flex-direction: column; gap: 7px;
+    padding: 9px 11px;
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--bg-secondary);
+    flex: none;
+}
+.reloj-fila { display: flex; align-items: baseline; gap: 8px; }
+/* La hora grande y el cronometro al lado: se distinguen de un vistazo sin
+   necesidad de rotulos que ocupen sitio. */
+.reloj-hora {
+    font-family: var(--font-mono);
+    font-size: 20px; font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+.crono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--accent-secondary);
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+.crono-btn {
+    flex: none;
+    border: 1px solid var(--border); border-radius: 5px;
+    background: none; color: var(--text-secondary);
+    font-size: 10px; line-height: 1;
+    padding: 3px 6px; cursor: pointer;
+}
+.crono-btn:hover { background: var(--bg-active); color: var(--text-primary); }
+.alarma-nueva {
+    width: 100%;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg-primary); color: var(--text-primary);
+    font-family: var(--font-mono); font-size: 10.5px;
+    padding: 5px 8px;
+}
+.alarma-nueva::placeholder { color: var(--text-dim); }
+.alarmas-lista { display: flex; flex-direction: column; gap: 3px; }
+.reloj-vacio { color: var(--text-dim); font-size: 10px; font-family: var(--font-mono); }
+.alarma {
+    display: flex; align-items: center; gap: 7px;
+    font-family: var(--font-mono); font-size: 10.5px;
+}
+.alarma-h { color: var(--accent-secondary); flex: none; font-variant-numeric: tabular-nums; }
+.alarma-t {
+    color: var(--text-secondary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.alarma-x {
+    margin-left: auto; flex: none;
+    border: none; background: none; cursor: pointer;
+    color: var(--text-dim); font-size: 13px; line-height: 1; padding: 0 2px;
+}
+.alarma-x:hover { color: #ff8a8a; }
+
+/* ── EL MARCADOR DE VELOCIDAD ────────────────────────────────────────────
+   Alfa, 16 de septiembre: «formato numerico muy elegante tipo letra digital,
+   algo que represente velocidad de un tablero digital». Debajo del margen
+   inferior del avatar, a la derecha.
+
+   Estaba DENTRO del canvas y competia con la rejilla en movimiento: hubo que
+   ponerle un fondo oscuro detras para que no parpadease cada vez que le pasaba
+   una linea por debajo. Eso ya era la señal de que estaba mal colocado. */
+.marcador {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 4px;
+    margin: -2px 14px 4px 0;
+    line-height: 1;
+}
+.marcador[hidden] { display: none !important; }
+.marcador-n {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--accent-secondary);
+    /* Que los digitos NO bailen de ancho: sin esto el marcador se mueve solo
+       cada vez que pasa de 9,9 a 10,1, y un salpicadero que baila no se lee. */
+    font-variant-numeric: tabular-nums;
+    /* El brillo es lo que lo hace parecer un display y no un numero suelto. */
+    text-shadow: 0 0 9px color-mix(in srgb, var(--accent-secondary) 55%, transparent);
+    transition: color .3s, text-shadow .3s;
+}
+.marcador-u {
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+/* Rapido, normal y lento. Los umbrales salen de lo medido en la 4060 Ti: por
+   encima de 30 tok/s va suelta, por debajo de 12 se nota la espera. */
+.marcador.rapido .marcador-n { color: #7dffb0; text-shadow: 0 0 10px rgba(125,255,176,.5); }
+.marcador.lento  .marcador-n { color: #ffcf7d; text-shadow: 0 0 10px rgba(255,207,125,.5); }

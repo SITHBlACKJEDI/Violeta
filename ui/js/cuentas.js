@@ -63,3 +63,44 @@
 
     window.VioletaCuentas = { poner: poner, leer: leer, alLlegar: alLlegar };
 })();
+
+/* ── EL MARCADOR DE VELOCIDAD ─────────────────────────────────────────────
+   Vive aqui y no en avatar.js porque el dato es de aqui: `cuentas.js` es quien
+   sabe los tok/s de verdad —los que cuenta el motor— y ya avisa a quien se
+   suscriba. Ponerlo en el avatar obligaria a que el avatar supiera de cuentas.
+
+   Alfa, 16 de septiembre: lo quiso FUERA del dibujo. Estaba dentro y competia
+   con la rejilla en movimiento; hubo que ponerle un fondo oscuro detras para
+   que no parpadease, que ya era la señal de que estaba mal colocado. */
+(function marcador() {
+    'use strict';
+    const caja = document.getElementById('marcador-velocidad');
+    const num = document.getElementById('marcador-n');
+    if (!caja || !num) return;
+
+    // Los umbrales salen de lo medido en la 4060 Ti: por encima de 30 tok/s va
+    // suelta, por debajo de 12 la espera se nota.
+    const RAPIDO = 30;
+    const LENTO = 12;
+
+    function pintar() {
+        const c = window.VioletaCuentas && VioletaCuentas.leer('chat');
+        if (!c || !c.tokS) {
+            // Sin dato NO se enseña un cero. Un marcador a cero dice «parada»,
+            // y lo que pasa es que todavia no se sabe: son cosas distintas y
+            // enseñar la equivocada es peor que no enseñar nada.
+            caja.hidden = true;
+            return;
+        }
+        caja.hidden = false;
+        num.textContent = String(c.tokS).replace('.', ',');
+        caja.classList.toggle('rapido', c.tokS >= RAPIDO);
+        caja.classList.toggle('lento', c.tokS < LENTO);
+        caja.title = 'Velocidad de la ultima respuesta, contada por el motor';
+    }
+
+    if (window.VioletaCuentas && VioletaCuentas.alLlegar) {
+        VioletaCuentas.alLlegar(pintar);
+    }
+    pintar();
+})();

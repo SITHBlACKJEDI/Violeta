@@ -394,6 +394,11 @@ class OllamaBackend(RespetaReposo):
                 vigilante = (_th.Thread(target=_vigilar, daemon=True), fin)
                 vigilante[0].start()
 
+            # `razonando` puede venir como True —usa el techo de siempre— o
+            # como un numero, que ES el techo. Asi el chat pide uno corto y el
+            # agente el largo sin añadir otro parametro a una firma que ya
+            # tiene cinco.
+            _techo = razonando if isinstance(razonando, int) and not isinstance(razonando, bool) else TECHO_RAZONAR
             n_razon, respondio = 0, False
             for linea in resp.iter_lines():
                 if parar is not None and parar():
@@ -421,7 +426,16 @@ class OllamaBackend(RespetaReposo):
                     # Cada 20 y no cada uno: son cientos por respuesta.
                     if razonando and n_razon % 20 == 0:
                         yield {"razonando": n_razon}
-                    if n_razon > TECHO_RAZONAR and not respondio:
+                    # EL TECHO DEPENDE DE PARA QUE SE PIDA, y eso es lo que
+                    # cambia el 16 de septiembre. `razonando` ya no es solo
+                    # «avisame»: si viene un numero, ES el techo.
+                    #
+                    # Medido el 15: el tiempo hasta la primera palabra sigue al
+                    # numero de tokens razonados en las SEIS filas de la tabla.
+                    # Mil quinientos para escribir cuatro lineas sobre el mar
+                    # son 53 segundos. El chat es conversacion y no los
+                    # necesita; el agente resolviendo una tarea, puede que si.
+                    if n_razon > _techo and not respondio:
                         corte_nuestro[0] = True
                         from core.cortar import cortar as _cortar
                         _cortar(resp)

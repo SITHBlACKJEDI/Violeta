@@ -2277,6 +2277,12 @@ async function runAgentInstruction(instruction) {
                 const pasos = data.steps_executed ?? 0;
                 const modelo = data.model_used || 'modelo desconocido';
                 cliPrint(`${marcaCli('fin')} Terminado · ${pasos} paso${pasos === 1 ? '' : 's'} · ${modelo} · ${relojCorto(Date.now() - arrancoTanda)}`, 'cli-dim');
+                // Y en el escritorio, si Alfa esta en otra ventana. Doce pasos
+                // son minutos y nadie se queda mirando: sin esto, una tanda que
+                // termina no se entera nadie hasta que vuelve a mirar.
+                document.dispatchEvent(new CustomEvent('violeta:agente-fin', {
+                    detail: { pasos, tiempo: relojCorto(Date.now() - arrancoTanda) },
+                }));
                 return;
             }
 
@@ -2285,6 +2291,11 @@ async function runAgentInstruction(instruction) {
             if (pendiente?.motivo) cliPrint(`${marcaCli('plan')} ${pendiente.motivo}`, 'cli-dim');
             previewPendingStep(step);
             avatarSet('ejecutando');   // esperando tu OK — NO volver a reposo
+            // Si Alfa no esta delante, la tanda se queda congelada esperando
+            // un clic que nadie va a dar.
+            document.dispatchEvent(new CustomEvent('violeta:agente-pregunta', {
+                detail: { que: step.human },
+            }));
             const approved = await cliConfirm(`Violeta quiere: ${step.human}`);
             if (!approved) {
                 cliPrint('⛔ Cancelado. No se ejecutó nada.', 'cli-warn');

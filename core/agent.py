@@ -15,6 +15,11 @@ from .agent_mode import run_agent_loop, load_agent_state
 HUELLA = 120
 REPETICIONES_MAX = 3
 
+# Cuantos tokens se le dejan PENSAR al chat antes de pedirle que conteste ya.
+# Los backends traen 1.500 de defecto, que es el del agente; el chat pide este.
+# Ver el comentario largo donde se usa.
+TECHO_RAZONAR_CHAT = 500
+
 # Cuanto de cada turno pasado se le recuerda al modelo. Suficiente para
 # saber de que ibais; poco para que una respuesta mala se vuelva un patron.
 TOPE_TURNO = 400
@@ -600,7 +605,23 @@ class VioletaAgent:
             # hasta los 17,7 s en una pregunta corriente, y en el caso que le
             # costó nueve minutos a Alfa fueron 6.431 tokens invisibles.
             if "razonando" in _acepta:
-                _kw["razonando"] = True
+                # EL CHAT PIDE UN TECHO CORTO, y el numero sale de lo medido el
+                # 15 de septiembre, no del gusto. El tiempo hasta la primera
+                # palabra sigue al razonamiento en las seis filas de la tabla:
+                #
+                #     57 tokens ->  4,9 s        676 -> 36,7 s
+                #    207        ->  7,9 s      1.311 -> 53,6 s
+                #    411        -> 23,0 s      1.314 -> 66,9 s
+                #
+                # Mil quinientos para escribir cuatro lineas sobre el mar son
+                # 53 segundos de espera antes de la primera palabra. El chat es
+                # conversacion: 500 son unos 20 segundos en el peor caso, y una
+                # cadena de razonamiento util cabe de sobra.
+                #
+                # El AGENTE se queda con los 1.500: resolver una tarea de
+                # verdad si puede necesitar deliberar, y ahi Alfa esta viendo
+                # pasos por el terminal en vez de una pantalla quieta.
+                _kw["razonando"] = TECHO_RAZONAR_CHAT
             for trozo in backend.generate_stream(user_message, system, temperature, **_kw):
                 # Aviso de que está RAZONANDO, no texto. Sale como diccionario
                 # precisamente para que no pueda acabar en el chat: se convierte

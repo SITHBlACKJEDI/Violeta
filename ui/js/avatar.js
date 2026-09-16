@@ -259,7 +259,19 @@
       cx.beginPath(); cx.moveTo(CX + i * 18, hy); cx.lineTo(CX + i * 170, H); cx.stroke();
     }
     cx.restore();
-    cifraDelSuelo();
+    // LA CIFRA SE MUDO FUERA, el 16 de septiembre. Alfa: «creo que me gusta
+    // pero vendria mejor por fuera de la dimension del avatar, debajo del
+    // margen inferior, en un formato numerico muy elegante tipo letra digital,
+    // algo que represente velocidad de un tablero digital».
+    //
+    // Tenia razon y ademas se nota al hacerlo: el numero competia con la
+    // rejilla —hubo que ponerle un fondo oscuro detras para que no parpadease
+    // cada vez que le pasaba una linea— y eso ya era la señal de que estaba en
+    // el sitio equivocado. Fuera no compite con nada y se lee de un vistazo.
+    //
+    // La BARRITA del velocimetro se queda dentro: esa si pertenece al dibujo,
+    // es el suelo-carretera y solo tiene sentido sobre la rejilla.
+    barraDelSuelo();
   }
 
   // EL VELOCIMETRO DE LA REJILLA.
@@ -277,7 +289,7 @@
   // ritmo la rejilla va a su paso tranquilo y aqui no hay numero, que es lo
   // honesto — moverse sin cifra dice «trabajando», moverse CON cifra dice «a
   // esto».
-  function cifraDelSuelo() {
+  function barraDelSuelo() {
     const c = window.VioletaCuentas && VioletaCuentas.leer('chat');
     if (!c || !c.tokS) return;
     cx.save();
@@ -290,20 +302,9 @@
     cx.font = '600 19px ui-monospace, monospace';
     cx.textAlign = 'right';
     cx.textBaseline = 'alphabetic';
-    const txt = String(c.tokS).replace('.', ',') + ' tok/s';
     const k = Math.max(0, Math.min(1, c.tokS / TOK_S_LLENO));
     const x = W - 18, y = H - 26;
-    const an = cx.measureText(txt).width;
-
-    // Un fondo oscuro detras: sobre la rejilla en movimiento, un numero suelto
-    // parpadea cada vez que le pasa una linea por debajo.
-    cx.globalAlpha = 0.55;
-    cx.fillStyle = '#05060d';
-    cx.fillRect(x - an - 7, y - 20, an + 14, 27);
-
-    cx.globalAlpha = 0.92;
-    cx.fillStyle = act.color;
-    cx.fillText(txt, x, y);
+    const an = 96;
 
     // LA ESCALA, que es lo que convierte el numero en un velocimetro. Alfa:
     // «no se si la velocidad es simplemente efecto visual o si esta marcando

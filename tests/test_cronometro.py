@@ -88,5 +88,64 @@ class SeLeeDeUnVistazo(unittest.TestCase):
         self.assertIn("text-align: right", bloque)
 
 
+
+class ElMarcadorDeVelocidad(unittest.TestCase):
+    """Alfa, 16 de septiembre: los tok/s FUERA del avatar.
+
+    Estaban DENTRO del canvas, y competían con la rejilla en movimiento: hubo
+    que ponerles un fondo oscuro detrás para que no parpadearan cada vez que
+    les pasaba una línea por debajo. Eso ya era la señal de que estaban en el
+    sitio equivocado — una pieza que necesita defenderse del fondo es una pieza
+    que no va en ese fondo.
+
+    La BARRITA del velocímetro se queda dentro: ésa sí pertenece al dibujo, es
+    el suelo-carretera y sólo tiene sentido sobre la rejilla.
+    """
+
+    def setUp(self):
+        self.html = (RAIZ / "ui" / "index.html").read_text(encoding="utf-8")
+        self.css = (RAIZ / "ui" / "css" / "style.css").read_text(encoding="utf-8")
+        self.cuentas = (RAIZ / "ui" / "js" / "cuentas.js").read_text(encoding="utf-8")
+        self.avatar = (RAIZ / "ui" / "js" / "avatar.js").read_text(encoding="utf-8")
+
+    def test_esta_fuera_del_canvas(self):
+        i = self.html.index('id="avatar-canvas"')
+        j = self.html.index('id="marcador-velocidad"')
+        self.assertLess(i, j, "sigue dentro del dibujo")
+        self.assertIn("</div>", self.html[i:j], "no salió del contenedor")
+
+    def test_el_avatar_ya_no_dibuja_la_cifra(self):
+        self.assertNotIn("cifraDelSuelo", self.avatar)
+        self.assertNotIn("' tok/s'", self.avatar)
+
+    def test_pero_la_barrita_del_velocimetro_se_queda(self):
+        # Ésa sí pertenece al dibujo: es el suelo-carretera.
+        self.assertIn("barraDelSuelo", self.avatar)
+
+    def test_los_digitos_no_bailan_de_ancho(self):
+        # Sin esto el marcador se mueve solo al pasar de 9,9 a 10,1, y un
+        # salpicadero que baila no se lee.
+        i = self.css.index(".marcador-n {")
+        self.assertIn("tabular-nums", self.css[i:i + 700])
+
+    def test_tiene_pinta_de_display_y_no_de_numero_suelto(self):
+        # «Formato numérico muy elegante tipo letra digital», dijo Alfa.
+        i = self.css.index(".marcador-n {")
+        bloque = self.css[i:i + 700]
+        self.assertIn("text-shadow", bloque, "sin brillo no parece un display")
+        self.assertIn("monospace", bloque)
+
+    def test_SIN_DATO_no_enseña_un_cero(self):
+        # Un marcador a cero dice «parada»; lo que pasa es que todavía no se
+        # sabe. Son cosas distintas y enseñar la equivocada es peor que no
+        # enseñar nada.
+        i = self.cuentas.index("function marcador")
+        bloque = self.cuentas[i:i + 1600]
+        self.assertIn("caja.hidden = true", bloque)
+
+    def test_el_dato_sale_de_las_cuentas_DEL_MOTOR(self):
+        self.assertIn("VioletaCuentas.leer('chat')", self.cuentas)
+        self.assertIn("alLlegar", self.cuentas)
+
 if __name__ == "__main__":
     unittest.main()

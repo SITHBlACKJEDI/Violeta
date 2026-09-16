@@ -2347,3 +2347,43 @@ async def documentos_buscar(req: DocumentoRequest):
 async def documentos_olvidar(ruta: str = ""):
     from core.documentos import olvidar
     return olvidar(ruta)
+
+
+class AlarmaRequest(BaseModel):
+    texto: Optional[str] = None
+    para: Optional[str] = None
+    segundos: Optional[float] = None
+
+
+@app.get("/api/alarmas")
+async def alarmas_listar(todas: bool = False):
+    from core.alarmas import listar
+    return listar(incluir_sonadas=todas)
+
+
+@app.post("/api/alarmas")
+async def alarmas_poner(req: AlarmaRequest):
+    from core.alarmas import poner
+    r = poner(req.texto or "", req.para or "", req.segundos or 0)
+    if not r.get("success"):
+        raise HTTPException(status_code=400, detail=r.get("error"))
+    return r
+
+
+@app.delete("/api/alarmas/{ident}")
+async def alarmas_quitar(ident: str):
+    from core.alarmas import quitar
+    return quitar(ident)
+
+
+@app.get("/api/alarmas/vencidas")
+async def alarmas_vencidas():
+    """Las que han sonado y nadie ha visto. Lo pregunta el navegador.
+
+    Vigila el NAVEGADOR y no el servidor, a proposito: el servidor no puede
+    avisar a nadie —no levanta un toast de Windows sin dependencias— y el
+    navegador si. La consecuencia buena: una alarma que vence con Violeta
+    cerrada no se pierde, salta en cuanto se abre. Tarde, pero salta.
+    """
+    from core.alarmas import vencidas
+    return vencidas()
