@@ -33,10 +33,32 @@ class TestLaFichaEsLaRealidad(unittest.TestCase):
         esperadas = [re.split(r"[<>=!~\[; ]", l, 1)[0].lower() for l in lineas if l]
         self.assertEqual(auto.dependencias(), esperadas)
 
-    def test_CINCO_DEPENDENCIAS_Y_LA_FICHA_LO_DICE(self):
+    # LAS DEPENDENCIAS, UNA POR UNA Y NO CONTADAS.
+    #
+    # Esto comprobaba `len(...) == 5`, y el 16 de septiembre de 2026 se rompió
+    # al entrar `firecrawl-anydoc` — que estaba decidida, medida y justificada
+    # en SPEC §2.7. La prueba hizo su trabajo: avisó.
+    #
+    # Pero al arreglarla salió que el número era la guardia equivocada. Con un
+    # `len()`, quitar `aiohttp` y meter `pandas` pasa desapercibido, y eso es
+    # exactamente lo que la regla existe para impedir. La lista nombrada caza
+    # las dos cosas: que entre una nueva Y que se cambie una por otra.
+    #
+    # Si mañana entra una séptima, esta prueba falla, y falla bien: obliga a
+    # escribir su motivo aquí y en el SPEC antes de seguir.
+    PERMITIDAS = ["fastapi", "uvicorn", "requests", "pydantic", "aiohttp",
+                  "firecrawl-anydoc"]
+
+    def test_LAS_DEPENDENCIAS_SON_EXACTAMENTE_ESTAS(self):
         """La regla 7 del SPEC, y el fallo exacto de aquella noche."""
-        self.assertEqual(len(auto.dependencias()), 5)
-        self.assertIn("5 dependencias y ni una más", auto.ficha_corta())
+        self.assertEqual(auto.dependencias(), self.PERMITIDAS)
+
+    def test_y_la_ficha_dice_cuantas_son_sin_que_nadie_las_cuente(self):
+        # El número sale de `requirements.txt`, no de una constante: una ficha
+        # escrita a mano envejece el día que cambia el archivo, que es justo
+        # contra lo que existe este módulo entero.
+        self.assertIn(f"{len(self.PERMITIDAS)} dependencias y ni una más",
+                      auto.ficha_corta())
 
     def test_las_vistas_son_las_del_html(self):
         html = (RAIZ / "ui" / "index.html").read_text(encoding="utf-8")
@@ -82,7 +104,11 @@ class TestLaFichaEsLaRealidad(unittest.TestCase):
         r = auto.reglas()
         self.assertEqual(len(r), 9)
         self.assertEqual(r[0], "Local primero")
-        self.assertEqual(r[6], "Cinco dependencias")
+        # La regla 7 se renombro el 16-sep al entrar la sexta dependencia.
+        # Se comprueba que SIGUE SIENDO la de las dependencias, no su texto
+        # exacto: atar una prueba a la redaccion de una regla la rompe en cada
+        # mejora de redaccion sin que nada funcione peor.
+        self.assertIn("dependencias", r[6].lower())
         for x in r:
             self.assertFalse(x.endswith("."), f"punto final de más: {x!r}")
 
@@ -132,8 +158,9 @@ class TestConsultar(unittest.TestCase):
 
     def test_todo_incluye_las_reglas_y_las_dependencias(self):
         t = auto.consultar("todo")
-        self.assertIn("DEPENDENCIAS (5)", t)
-        self.assertIn("Cinco dependencias", t)
+        # El numero sale del archivo: si entra una septima, cambia solo.
+        self.assertRegex(t, r"DEPENDENCIAS \(\d+\):")
+        self.assertIn("dependencias", t.lower())
         self.assertIn("violeta_que_tengo", t)   # aparece en HERRAMIENTAS
 
 
@@ -150,7 +177,7 @@ class TestLaHerramienta(unittest.TestCase):
         h = buscar("violeta_que_tengo")
         r = h.ejecutar({"tema": "reglas"}, str(RAIZ))
         self.assertTrue(r["success"])
-        self.assertIn("Cinco dependencias", r["detalle"])
+        self.assertIn("dependencias", r["detalle"].lower())
 
     def test_un_tema_malo_falla_sin_lanzar(self):
         from core.herramientas import buscar
@@ -162,7 +189,7 @@ class TestLaHerramienta(unittest.TestCase):
         from core.prompts import build_system_prompt
         p = build_system_prompt(include_tools=False, include_agent=False)
         self.assertIn("QUÉ ERES", p)
-        self.assertIn("5 dependencias", p)
+        self.assertRegex(p, r"\d+ dependencias y ni una m")
 
     def test_la_ficha_va_ANTES_de_la_personalidad(self):
         """Lo estático delante de lo variable, para que llama.cpp lo cachee."""

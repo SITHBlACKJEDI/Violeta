@@ -2312,3 +2312,38 @@ async def campo_filas(desde: str = "", modelo: str = "", modo: str = "",
     from core.campo import leer
     filas = leer(desde=desde, modelo=modelo, modo=modo)
     return {"total": len(filas), "filas": filas[-max(1, min(tope, 2000)):]}
+
+
+class DocumentoRequest(BaseModel):
+    ruta: Optional[str] = None
+    consulta: Optional[str] = None
+    documento: Optional[str] = None
+
+
+@app.get("/api/documentos")
+async def documentos_lista():
+    """Que documentos hay leidos y buscables."""
+    from core.documentos import documentos
+    return {"documentos": documentos()}
+
+
+@app.post("/api/documentos")
+async def documentos_guardar(req: DocumentoRequest):
+    """Convierte un documento, lo trocea y lo deja listo para buscar."""
+    from core.documentos import guardar
+    r = guardar(req.ruta or "")
+    if not r.get("success"):
+        raise HTTPException(status_code=400, detail=r.get("error"))
+    return r
+
+
+@app.post("/api/documentos/buscar")
+async def documentos_buscar(req: DocumentoRequest):
+    from core.documentos import buscar
+    return buscar(req.consulta or "", 8, req.documento or "")
+
+
+@app.delete("/api/documentos")
+async def documentos_olvidar(ruta: str = ""):
+    from core.documentos import olvidar
+    return olvidar(ruta)

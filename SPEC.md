@@ -53,8 +53,31 @@ que rompa una de ellas no entra, por buena que sea.
    aplica al código de Violeta y a sus propias pruebas.
 6. **Deja rastro.** Todo fallo va a la bitácora. El usuario no es el único
    detector de averías.
-7. **Cinco dependencias.** fastapi, uvicorn, requests, pydantic, aiohttp. Una
-   nueva necesita un motivo escrito aquí.
+7. **Seis dependencias, y la sexta con su motivo escrito.** fastapi, uvicorn,
+   requests, pydantic, aiohttp — y `firecrawl-anydoc`, añadida el 2026-09-15.
+
+   El número no es lo que se defiende: lo que se defiende es que **cada una
+   pase un listón, y que el listón esté medido en esta máquina**. El de la
+   sexta, entero:
+
+   | | |
+   |---|---|
+   | rueda `cp310-abi3` | vale en Python 3.14 **sin instalar Rust** |
+   | dependencias que arrastra | **cero** |
+   | convertidos | 8 de 8 de los archivos reales de Alfa |
+   | `.docx` de 300 KB · `.xlsx` de 1,4 MB | 107 ms · 261 ms |
+   | **con la red cortada** | convirtió igual, incluido un PDF de 9,2 MB |
+
+   Esa última fila es la que la ganó: se cortaron los sockets, **se comprobó
+   que el corte funcionaba**, y siguió trabajando. No sale a internet.
+
+   Y va con una regla dura: `anydoc` puede mandar un PDF escaneado a un OCR de
+   pago. **No se activa nunca.** Un PDF sin texto se avisa. Está escrito en
+   `core/documentos.py` y no sólo aquí, porque las reglas que viven en un
+   documento se rompen solas.
+
+   Una séptima necesita el mismo listón: medida aquí, sin árbol de
+   dependencias, y sin salir a la red.
 8. **Los datos del usuario no salen del repositorio de datos.** `data/` no se
    versiona. Las pruebas usan su propia carpeta. Siempre.
 9. **Español.** Interfaz, mensajes, errores, código comentado. Un usuario
