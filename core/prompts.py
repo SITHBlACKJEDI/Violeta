@@ -110,6 +110,50 @@ como «ejecutando: …»—: parece un registro real y no lo es.
 """
 
 
+_DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+_MESES = ("", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+          "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def bloque_reloj() -> str:
+    """Qué hora es y qué hay en el tablero, ahora, para el chat.
+
+    16 de septiembre de 2026, 23:42. Se le preguntó al chat la hora y las
+    tareas pendientes: «Son las 16:30 y tienes 1 tarea pendiente». Eran las
+    23:42 y había 97. El saludo de la MISMA pantalla decía 97: lo sabía al
+    saludar y lo inventó al contestar, porque `linea_pendientes()` sólo entraba
+    en el saludo y en todo el prompt no había ni un `datetime`.
+
+    Un modelo al que se le pregunta la hora sin tenerla delante no dice «no lo
+    sé»: dice una hora. Esto no es una limitación del modelo, es un hueco del
+    prompt, y es la versión más barata del fallo que más ha salido esta
+    semana: contestar sobre el estado de la máquina de memoria en vez de
+    mirarlo.
+
+    Corto a propósito: va en CADA mensaje. Sin el texto de la primera tarea,
+    que lo puede pedir por herramienta si hace falta.
+    """
+    from datetime import datetime
+    ahora = datetime.now()
+    fecha = (f"{_DIAS[ahora.weekday()]} {ahora.day} de {_MESES[ahora.month]} "
+             f"de {ahora.year}, {ahora:%H:%M}")
+    try:
+        from .tareas import resumen
+        n = int(resumen().get("pendientes", 0) or 0)
+    except Exception:
+        n = -1
+    if n < 0:
+        tablero = "no pude leer el tablero"
+    elif n == 0:
+        tablero = "sin tareas pendientes"
+    elif n == 1:
+        tablero = "1 tarea pendiente"
+    else:
+        tablero = f"{n} tareas pendientes"
+    return ("RELOJ Y TABLERO (dato real; no lo adivines):\n"
+            f"  Hoy es {fecha}. Tablero: {tablero}.")
+
+
 def build_system_prompt(
     personality_context: str = "",
     memory_context: str = "",
@@ -206,5 +250,15 @@ def build_system_prompt(
         # ir pegada a él, no a doscientas líneas de distancia.
         parts.append("CONVERSACIÓN YA EMPEZADA (no vuelvas a saludar: sigue "
                      f"desde aquí):\n{conversation}")
+
+    # EL RELOJ VA EL ÚLTIMO, y no es descuido. Cambia cada minuto: puesto
+    # delante, invalidaría la caché de prefijo de llama.cpp en cada mensaje y
+    # los segundos hasta la primera letra se irían a procesar el prompt entero
+    # otra vez. Al final, sólo se reprocesa esta línea. Si falla, el chat
+    # sigue: sin reloj se contesta peor, sin chat no se contesta.
+    try:
+        parts.append(bloque_reloj())
+    except Exception:
+        pass
 
     return "\n\n".join(parts)

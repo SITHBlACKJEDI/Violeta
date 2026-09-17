@@ -152,6 +152,59 @@ def _de_llamacpp(modelo: str) -> dict:
     """
     if not _llamacpp_vivo():
         raise ConnectionError("llama-server no esta escuchando en el 8080")
+
+    # PRIMERO `/v1/models`, que es gratis y dice si el modelo esta CARGADO.
+    #
+    # 16 de septiembre de 2026, 23:54: se reinicio Violeta y a los cuatro
+    # segundos, sin ningun chat, el router levanto un hijo cargando 20 GB.
+    # Reproducido a las 23:59 con UNA llamada a /api/cerebro: 9,9 s y el
+    # modelo cargado. La causa era la peticion de abajo —`/props?model=X`—
+    # porque en modo router, para contestar por un modelo, el router tiene
+    # que levantar al hijo que lo tiene. Un sondeo de la interfaz pagaba los
+    # 20 GB que por diseño (server.py) se pagan en el PRIMER MENSAJE.
+    #
+    # Asi que si el router dice `unloaded`, no se le pregunta nada por ese
+    # modelo: la ficha sale del preset y del meta, y se marca provisional
+    # para que `describir` no la cachee. Un servidor clasico no trae `status`
+    # y se le pregunta como siempre.
+    maximo = 0
+    tamano = ""
+    cargado = None            # None = no se sabe (servidor clasico)
+    try:
+        m = requests.get(f"{LLAMACPP}/v1/models", timeout=ESPERA).json()
+        entradas = m.get("data") or [{}]
+        mio = next((e for e in entradas if e.get("id") == modelo), entradas[0])
+        meta = mio.get("meta") or {}
+        maximo = meta.get("n_ctx_train") or 0
+        params = meta.get("n_params") or 0
+        if params:
+            tamano = f"{params / 1e9:.0f}B"
+        estado_m = (mio.get("status") or {}).get("value")
+        if estado_m:
+            cargado = estado_m == "loaded"
+    except Exception:
+        pass
+
+    if cargado is False:
+        from core.motores import contexto_declarado
+        contexto = contexto_declarado(modelo)
+        return {
+            "modelo": modelo,
+            "servidor": "llama.cpp",
+            "contexto": contexto or CONTEXTO_SUPUESTO,
+            "contexto_seguro": bool(contexto),
+            "contexto_maximo": maximo,
+            # Sin preguntarle al hijo no se sabe si ve imagenes o usa
+            # herramientas. Se dice que no se sabe; no se dice que no.
+            "capacidades": [],
+            "tamano": tamano,
+            "familia": "",
+            "archivo": "",
+            "dormido": False,
+            "cargado": False,
+            "provisional": True,
+        }
+
     # `?model=` ES OBLIGATORIO EN MODO ROUTER.
     #
     # Sin el parametro, el router contesta con SUS datos, no con los del
@@ -191,21 +244,10 @@ def _de_llamacpp(modelo: str) -> dict:
     if (d.get("modalities") or {}).get("vision"):
         capacidades.append("vision")
 
-    # El maximo del modelo frente a lo que este arranque esta sirviendo. Alfa
-    # lanza llama-server a mano con -c, y saber que tiene 32K puestos de los
-    # 262K que aguanta es justo lo que necesita para decidir si relanzarlo.
-    maximo = 0
-    tamano = ""
-    try:
-        m = requests.get(f"{LLAMACPP}/v1/models", timeout=ESPERA).json()
-        meta = (m.get("data") or [{}])[0].get("meta") or {}
-        maximo = meta.get("n_ctx_train") or 0
-        params = meta.get("n_params") or 0
-        if params:
-            tamano = f"{params / 1e9:.0f}B"
-    except Exception:
-        pass
-
+    # `maximo` y `tamano` ya vienen del `/v1/models` de arriba: el maximo del
+    # modelo frente a lo que este arranque esta sirviendo. Alfa lanza
+    # llama-server con -c, y saber que tiene 32K puestos de los 262K que
+    # aguanta es justo lo que necesita para decidir si relanzarlo.
     return {
         "modelo": modelo or d.get("model_alias") or Path(ruta).stem,
         "servidor": "llama.cpp",
@@ -245,7 +287,12 @@ def describir(backend: str, modelo: str, refrescar: bool = False) -> dict:
         return ficha          # un fallo NO se cachea: puede estar arrancando
     ficha["vivo"] = True
     ficha["backend"] = backend
-    _CACHE[clave] = dict(ficha)
+    # Una ficha PROVISIONAL —modelo sin cargar, sin preguntarle al hijo— no
+    # se cachea: la siguiente consulta, ya con el modelo cargado por un
+    # mensaje de verdad, tiene que traer las capacidades. Si se guardara, la
+    # interfaz esconderia los interruptores hasta reiniciar Violeta.
+    if not ficha.get("provisional"):
+        _CACHE[clave] = dict(ficha)
     return ficha
 
 

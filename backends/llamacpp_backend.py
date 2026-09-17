@@ -219,6 +219,28 @@ class LlamacppBackend(RespetaReposo):
                          + str(r.get("error", "")).strip()
                          + " Puedes encenderlo desde el panel de Motores.]"}
 
+    @staticmethod
+    def _contar(linea, cuentas) -> None:
+        """Si esta línea del stream trae `usage` o `timings`, entregarlos.
+
+        llama.cpp los manda en un chunk final sin `choices`, y sólo si se
+        pidió `stream_options.include_usage`. Nunca levanta: una línea rara
+        no puede tumbar la respuesta que va saliendo.
+        """
+        try:
+            t = linea.decode("utf-8", "replace") if isinstance(linea, bytes) else str(linea)
+            if t.startswith("data: "):
+                t = t[6:]
+            t = t.strip()
+            if not t or t == "[DONE]":
+                return
+            d = json.loads(t)
+            if d.get("usage") or d.get("timings"):
+                from core.cuentas import de_llamacpp
+                cuentas(de_llamacpp(d))
+        except Exception:
+            pass
+
     def _contesta_ya(self, cuerpo: dict, parar, cuentas, gastados: int):
         """Se pasó pensando: se le vuelve a preguntar sin dejarle pensar.
 
@@ -243,6 +265,15 @@ class LlamacppBackend(RespetaReposo):
         if mensajes:
             mensajes[-1]["content"] = str(mensajes[-1].get("content", "")) + " /no_think"
         segundo["messages"] = mensajes
+        # LAS CUENTAS TAMBIÉN AQUÍ. 16 de septiembre de 2026: este reintento
+        # recibía `cuentas` y no lo llamaba nunca. Como por aquí pasa CADA
+        # turno que toca el techo de razonamiento, el velocímetro se apagaba y
+        # el ensayo de campo grababa ceros justo en las filas que importan:
+        # 6 de 7 sin velocidad. El primer intento sí las pedía… del
+        # razonamiento cortado, que nunca llega al `usage` final porque le
+        # cerramos el socket nosotros.
+        if cuentas is not None:
+            segundo["stream_options"] = {"include_usage": True}
 
         resp = None
         try:
@@ -257,6 +288,8 @@ class LlamacppBackend(RespetaReposo):
                 if trozo:
                     algo = True
                     yield trozo
+                if cuentas is not None:
+                    self._contar(linea, cuentas)
             if not algo:
                 yield ("Me quedé dándole vueltas y no terminaba. Te lo digo en "
                        "corto: vuelve a preguntármelo, o pídemelo más concreto.")

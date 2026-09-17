@@ -95,7 +95,14 @@ class TestElPromptEntero(VioletaTestCase):
     # Y LO QUE DE VERDAD IMPORTA, medido el mismo día: el prompt en la máquina
     # de Alfa son **10.433** caracteres, no 6.312. La diferencia son sus
     # memorias, que entran sin tope y sin guardia. Este tope vigila al ratón.
-    TOPE = 6400
+    #
+    # 23:53 DEL MISMO DÍA: +131 por el bloque RELOJ Y TABLERO. Se probó en un
+    # turno real que sin él Violeta contesta «son las 16:30 y tienes 1 tarea»
+    # a las 23:42 con 97 tareas. Un bloque que corrige una alucinación
+    # verificada vale más que un número redondo; se recortó su cabecera en 43
+    # caracteres antes de mover el tope, y va el ÚLTIMO para no romper la
+    # caché de prefijo de llama.cpp cada minuto.
+    TOPE = 6500
 
     def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
         prompt = VioletaAgent()._build_context()

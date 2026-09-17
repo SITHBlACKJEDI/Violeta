@@ -19,6 +19,23 @@ echo   VIOLETA
 echo   ---------------------------------------------
 echo.
 
+REM  Violeta.bat reiniciar  -- para la que este corriendo y arranca de nuevo.
+REM
+REM  16 de septiembre de 2026: Alfa "la corrio dos veces" y las dos veces
+REM  este .bat dijo "ya estaba en marcha" y abrio el navegador contra un
+REM  servidor de las 10:22 de la manana, con un error que se habia corregido
+REM  a las 15:27. No lanzar dos servidores esta BIEN; lo que faltaba era una
+REM  forma de sustituir el que hay. Se mata por PUERTO y no por nombre:
+REM  "taskkill /im pythonw.exe" se llevaria cualquier otro pythonw de Alfa.
+if /i "%~1"=="reiniciar" (
+    echo   [..] Reiniciando: parando la Violeta que este en el puerto 8000...
+    for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:":8000 .*LISTENING"') do (
+        echo   [..] taskkill PID %%p
+        taskkill /F /PID %%p >nul 2>&1
+    )
+    timeout /t 2 /nobreak >nul
+)
+
 REM Ollama es un proceso del sistema; si no esta, avisamos pero seguimos:
 REM el chat puede funcionar con otro backend.
 curl -s -o nul --max-time 2 http://localhost:11434/api/tags
@@ -32,7 +49,12 @@ if errorlevel 1 (
 REM Si Violeta ya esta escuchando, no lanzamos otra.
 curl -s -o nul --max-time 2 http://127.0.0.1:8000/api/health
 if not errorlevel 1 (
-    echo   [OK] Violeta ya estaba en marcha
+    echo   [OK] Violeta ya estaba en marcha. Desde cuando, y con que PID:
+    REM  /api/health trae "arrancado" y "pid". Verlo aqui es lo que habria
+    REM  ahorrado el 16 de septiembre: "arrancado 10:22" leido a las 23:33.
+    curl -s --max-time 2 http://127.0.0.1:8000/api/health
+    echo.
+    echo   Si has cambiado codigo y quieres la nueva:   Violeta.bat reiniciar
     goto abrir
 )
 

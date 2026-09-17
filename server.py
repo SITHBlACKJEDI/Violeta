@@ -3,6 +3,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
+from datetime import datetime
 import json
 import queue
 import os
@@ -101,6 +102,12 @@ def version_estaticos() -> str:
         return STATIC_VERSION
 
 app = FastAPI(title="Violeta - Escarlatia", version=version_app())
+
+# Desde cuándo lleva encendida ESTE proceso. Lo enseña /api/health y lo lee
+# Violeta.bat: el 16 de septiembre de 2026 un servidor de las 10:22 siguió
+# contestando a las 23:33 con un error corregido a las 15:27, y nada en
+# pantalla decía que era de hace trece horas.
+ARRANCADO = datetime.now().isoformat(timespec="seconds")
 
 agent = VioletaAgent()
 
@@ -2212,7 +2219,8 @@ async def agent_stream(req: AgentRunRequest):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "agent": "Violeta", "version": version_app()}
+    return {"status": "ok", "agent": "Violeta", "version": version_app(),
+            "arrancado": ARRANCADO, "pid": os.getpid()}
 
 
 app.mount("/css", StaticFiles(directory="ui/css"), name="css")
