@@ -36,6 +36,20 @@ if /i "%~1"=="reiniciar" (
     timeout /t 2 /nobreak >nul
 )
 
+REM  Violeta.bat pruebas  -- la prueba de humo contra la Violeta que este viva.
+REM  Ver PRUEBAS.md, capa 2. Con "pruebas todo" hace ademas un turno de chat y
+REM  una tanda de agente (tardan lo que tarde el modelo).
+if /i "%~1"=="pruebas" (
+    if /i "%~2"=="todo" (
+        python tests\humo.py --todo
+    ) else (
+        python tests\humo.py
+    )
+    echo.
+    pause
+    exit /b %errorlevel%
+)
+
 REM Ollama es un proceso del sistema; si no esta, avisamos pero seguimos:
 REM el chat puede funcionar con otro backend.
 curl -s -o nul --max-time 2 http://localhost:11434/api/tags

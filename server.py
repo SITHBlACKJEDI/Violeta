@@ -1460,6 +1460,76 @@ async def fs_abrir(req: FsAbrirRequest):
 # Opcion C del sandbox, elegida por Alfa el 7 de septiembre de 2026: no
 # prohibir, hacer visible, y que la lista sea del usuario y no del codigo.
 
+# ─────────────────────────────────────────────────── AJUSTES DEL MOTOR
+#
+# Alfa, 17 de septiembre de 2026: «no quiero limitar el pensamiento y la
+# inteligencia del modelo… todo tiene que poder ser personalizable pero que
+# sea intuitivo, que tenga instrucciones». Ver core/ajustes.py, que explica
+# las dos palancas (presupuesto del servidor, redes de seguridad del cliente).
+#
+# NADA SE REINICIA SOLO. El presupuesto es una bandera del hijo de llama.cpp:
+# se escribe en el preset de cada modelo y entra al reiniciar el motor. Hacerlo
+# desde aqui sin avisar tiraria el modelo que Alfa tenga cargado a media
+# conversacion. Se devuelve `hay_que_reiniciar` y la interfaz lo dice.
+
+class AjustesRequest(BaseModel):
+    presupuesto: Optional[int] = None
+    techo_chat: Optional[int] = None
+    techo_agente: Optional[int] = None
+    restablecer: Optional[bool] = False
+
+
+def _presupuesto_a_los_presets(presupuesto: int) -> list:
+    """Escribe `reasoning-budget` en cada modelo de llama.cpp declarado.
+
+    Para llama-server «sin limite» se dice -1, no 0: su 0 significa «no
+    pienses nada». La interfaz habla en 0 = sin limite y la traduccion es
+    nuestra, aqui, en un solo sitio.
+    """
+    from core.motores import fijar_bandera, modelos_declarados
+    valor = -1 if int(presupuesto) == 0 else int(presupuesto)
+    escritos = []
+    for alias, clave in modelos_declarados().items():
+        if clave != "llamacpp":
+            continue
+        r = fijar_bandera(alias, "reasoning-budget", valor)
+        if r.get("success"):
+            escritos.append(alias)
+    return escritos
+
+
+@app.get("/api/ajustes")
+def ajustes_ver():
+    from core.ajustes import FICHAS, leer, predeterminados
+    return {"ajustes": leer(), "predeterminados": predeterminados(), "fichas": FICHAS}
+
+
+@app.post("/api/ajustes")
+def ajustes_cambiar(req: AjustesRequest):
+    from core.ajustes import guardar, predeterminados, restablecer
+    if req.restablecer:
+        r = restablecer()
+        if not r.get("success"):
+            raise HTTPException(status_code=500, detail=r.get("error"))
+        r["presets"] = _presupuesto_a_los_presets(predeterminados()["presupuesto"])
+        r["aviso"] = ("Ajustes restablecidos. El presupuesto entra cuando se "
+                      "reinicie el motor.")
+        return r
+    cambios = {k: v for k, v in (("presupuesto", req.presupuesto),
+                                 ("techo_chat", req.techo_chat),
+                                 ("techo_agente", req.techo_agente)) if v is not None}
+    r = guardar(**cambios)
+    if not r.get("success"):
+        raise HTTPException(status_code=400, detail=r.get("error"))
+    if "presupuesto" in cambios:
+        r["presets"] = _presupuesto_a_los_presets(cambios["presupuesto"])
+        r["aviso"] = (f"Presupuesto escrito en {len(r['presets'])} modelo(s) de "
+                      f"llama.cpp. Entra cuando se reinicie el motor: puedes "
+                      f"hacerlo desde el panel de Motores, o al siguiente cambio "
+                      f"de modelo.")
+    return r
+
+
 class CarpetasRequest(BaseModel):
     carpetas: Optional[list] = None      # la lista entera
     anadir: Optional[str] = None         # o una sola, para añadir

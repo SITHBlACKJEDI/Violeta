@@ -85,6 +85,25 @@ class ElTecho(unittest.TestCase):
         p = patch.object(OllamaBackend, "_en_reposo", return_value=False)
         p.start()
         self.addCleanup(p.stop)
+        # 17 de septiembre de 2026: el techo ya no es la constante TECHO_RAZONAR
+        # sino lo que el usuario tenga en core/ajustes.py (por defecto 8.000,
+        # muy por encima de lo que generan estas pruebas). Se fija aqui al
+        # valor historico para que sigan probando el MECANISMO —cortar y
+        # repreguntar— y de paso prueban que el backend lee el ajuste.
+        import os, shutil, tempfile
+        self._dir = tempfile.mkdtemp(prefix="viotecho_")
+        self._antes = os.environ.get("VIOLETA_DATA_DIR")
+        os.environ["VIOLETA_DATA_DIR"] = self._dir
+        from core import ajustes
+        ajustes.guardar(techo_agente=TECHO_RAZONAR)
+
+        def _restaurar():
+            if self._antes is None:
+                os.environ.pop("VIOLETA_DATA_DIR", None)
+            else:
+                os.environ["VIOLETA_DATA_DIR"] = self._antes
+            shutil.rmtree(self._dir, ignore_errors=True)
+        self.addCleanup(_restaurar)
 
     def _correr(self, lineas, respuesta_final="Aquí tienes.", **kw):
         """Primera llamada: `lineas`. Si hay segunda, contesta directo."""
@@ -152,6 +171,25 @@ class QueSeVEAQuePiensa(unittest.TestCase):
         p = patch.object(OllamaBackend, "_en_reposo", return_value=False)
         p.start()
         self.addCleanup(p.stop)
+        # 17 de septiembre de 2026: el techo ya no es la constante TECHO_RAZONAR
+        # sino lo que el usuario tenga en core/ajustes.py (por defecto 8.000,
+        # muy por encima de lo que generan estas pruebas). Se fija aqui al
+        # valor historico para que sigan probando el MECANISMO —cortar y
+        # repreguntar— y de paso prueban que el backend lee el ajuste.
+        import os, shutil, tempfile
+        self._dir = tempfile.mkdtemp(prefix="viotecho_")
+        self._antes = os.environ.get("VIOLETA_DATA_DIR")
+        os.environ["VIOLETA_DATA_DIR"] = self._dir
+        from core import ajustes
+        ajustes.guardar(techo_agente=TECHO_RAZONAR)
+
+        def _restaurar():
+            if self._antes is None:
+                os.environ.pop("VIOLETA_DATA_DIR", None)
+            else:
+                os.environ["VIOLETA_DATA_DIR"] = self._antes
+            shutil.rmtree(self._dir, ignore_errors=True)
+        self.addCleanup(_restaurar)
 
     def _trozos(self, lineas, **kw):
         with patch("backends.ollama_backend.requests.post",

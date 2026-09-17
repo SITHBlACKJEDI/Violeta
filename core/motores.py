@@ -172,6 +172,34 @@ def fijar_contexto(alias: str, tokens: int) -> dict:
     se fija al lanzar el servidor, y reiniciarlo desde aqui seria tirar el
     modelo que Alfa tenga cargado a media conversacion.
     """
+    r = fijar_bandera(alias, "ctx-size", int(tokens))
+    if not r.get("success"):
+        return r
+    try:
+        antes = int(str(r.get("antes", "0")).strip() or 0)
+    except ValueError:
+        antes = 0
+    return {**r, "antes": antes, "ahora": int(tokens),
+            "aviso": ("En llama.cpp la ventana se fija al arrancar: el cambio "
+                      "entra cuando se reinicie el motor.")}
+
+
+def fijar_bandera(alias: str, bandera: str, valor) -> dict:
+    """Escribe UNA bandera de ese modelo en su preset, sin tocar nada mas.
+
+    17 de septiembre de 2026: `fijar_contexto` sabia escribir `ctx-size` y
+    hacia falta lo mismo para `reasoning-budget` y su mensaje. Es la misma
+    operacion con otra clave, asi que la clave pasa a ser un parametro y
+    `fijar_contexto` se queda como el nombre que ya usa la interfaz.
+
+    Vale todo lo de arriba: se edita la linea y no se reescribe el archivo,
+    porque `configparser` borra los cuarenta comentarios que explican por que
+    cada bandera esta como esta. El valor se escribe tal cual —un mensaje con
+    espacios incluido— y el cambio entra al reiniciar el motor.
+    """
+    bandera = (bandera or "").strip().lower()
+    if not bandera or "=" in bandera or bandera.startswith(("[", ";", "#")):
+        return {"success": False, "error": f"«{bandera}» no es una bandera valida."}
     ruta, clave = _ruta_preset(alias)
     if not ruta:
         return {"success": False,
@@ -182,8 +210,9 @@ def fijar_contexto(alias: str, tokens: int) -> dict:
     except Exception as e:
         return {"success": False, "error": f"No se pudo leer {ruta}: {e}"}
 
+    texto = str(valor).strip().replace("\n", " ")
     dentro = False
-    antes = 0
+    antes = ""
     puesto = False
     fin_seccion = len(lineas)
     for i, linea in enumerate(lineas):
@@ -197,35 +226,41 @@ def fijar_contexto(alias: str, tokens: int) -> dict:
         if not dentro:
             continue
         izq = pelada.split("=", 1)[0].strip().lower()
-        if izq == "ctx-size":
+        if izq == bandera:
             try:
-                antes = int(pelada.split("=", 1)[1].split(";")[0].split("#")[0])
-            except (IndexError, ValueError):
-                antes = 0
+                antes = pelada.split("=", 1)[1].split(";")[0].split("#")[0].strip()
+            except IndexError:
+                antes = ""
             # Se conserva la sangria por si el INI la usa algun dia.
             hueco = linea[:len(linea) - len(linea.lstrip())]
-            lineas[i] = f"{hueco}ctx-size = {int(tokens)}\n"
+            lineas[i] = f"{hueco}{bandera} = {texto}\n"
             puesto = True
             break
 
     if not puesto:
-        # La seccion existe pero no tenia `ctx-size`: se añade al final de sus
-        # claves, no al final del archivo, que caeria en otra seccion.
+        # La seccion existe pero no tenia la clave: se añade al final de sus
+        # claves, no al final del archivo, que caeria en otra seccion. Y antes
+        # de una linea en blanco que separe secciones, para que no quede
+        # pegada a la cabecera de la siguiente.
+        nueva = f"{bandera} = {texto}\n"
         if fin_seccion == len(lineas):
-            lineas.append(f"ctx-size = {int(tokens)}\n")
+            if lineas and not lineas[-1].endswith("\n"):
+                lineas[-1] += "\n"
+            lineas.append(nueva)
         else:
-            lineas.insert(fin_seccion, f"ctx-size = {int(tokens)}\n")
+            sitio = fin_seccion
+            while sitio > 0 and not lineas[sitio - 1].strip():
+                sitio -= 1
+            lineas.insert(sitio, nueva)
 
     try:
         p.write_text("".join(lineas), encoding="utf-8")
     except Exception as e:
         return {"success": False, "error": f"No se pudo escribir {ruta}: {e}"}
 
-    return {"success": True, "modelo": alias, "motor": clave,
-            "antes": antes, "ahora": int(tokens), "archivo": p.name,
-            "hay_que_reiniciar": True,
-            "aviso": ("En llama.cpp la ventana se fija al arrancar: el cambio "
-                      "entra cuando se reinicie el motor.")}
+    return {"success": True, "modelo": alias, "motor": clave, "bandera": bandera,
+            "antes": antes, "ahora": texto, "archivo": p.name,
+            "hay_que_reiniciar": True}
 
 
 def modelos_declarados() -> dict:

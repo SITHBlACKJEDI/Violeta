@@ -398,7 +398,17 @@ class OllamaBackend(RespetaReposo):
             # como un numero, que ES el techo. Asi el chat pide uno corto y el
             # agente el largo sin añadir otro parametro a una firma que ya
             # tiene cinco.
-            _techo = razonando if isinstance(razonando, int) and not isinstance(razonando, bool) else TECHO_RAZONAR
+            # Sin numero, el techo del AGENTE sale de core/ajustes.py, donde el
+            # usuario lo cambia (17 de septiembre de 2026). TECHO_RAZONAR se
+            # queda como el valor de emergencia si los ajustes no cargan.
+            if isinstance(razonando, int) and not isinstance(razonando, bool):
+                _techo = razonando
+            else:
+                try:
+                    from core.ajustes import techo as _techo_ajustado
+                    _techo = _techo_ajustado("techo_agente")
+                except Exception:
+                    _techo = TECHO_RAZONAR
             n_razon, respondio = 0, False
             for linea in resp.iter_lines():
                 if parar is not None and parar():

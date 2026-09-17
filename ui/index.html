@@ -742,6 +742,8 @@
                         aria-selected="true">Identidad</button>
                 <button class="cfg-tab" data-cfg="carpetas" role="tab"
                         aria-selected="false">Carpetas</button>
+                <button class="cfg-tab" data-cfg="motor" role="tab"
+                        aria-selected="false">Motor</button>
             </div>
             <div class="modal-body" id="cfg-hoja-identidad" data-hoja="identidad">
                 <div class="config-group">
@@ -874,6 +876,64 @@
                     <code>«cambia tus carpetas permitidas»</code>. Te ensenara la
                     lista, te preguntara cuales quieres y te pedira confirmacion
                     antes de tocar nada.
+                </p>
+            </div>
+
+            <!-- MOTOR: cuanto puede pensar el modelo, y las redes de seguridad.
+                 Alfa, 17 de septiembre de 2026: «no quiero limitar el
+                 pensamiento… todo tiene que poder ser personalizable pero
+                 intuitivo, con instrucciones». Los tres numeros son valores
+                 INICIALES; 0 es sin limite. Los textos de explicacion los
+                 pinta ajustes.js desde el servidor (core/ajustes.FICHAS) para
+                 que no se desincronicen del codigo que los aplica. -->
+            <div class="modal-body" id="cfg-hoja-motor" data-hoja="motor" hidden>
+                <p class="cfg-intro">
+                    Cuánto puede <strong>pensar</strong> Violeta antes de contestar, y
+                    dónde están las redes de seguridad. Son valores iniciales:
+                    cámbialos según el trabajo. <strong>0 = sin límite.</strong>
+                </p>
+                <div class="cfg-ajustes" id="cfg-ajustes-lista">
+                    <div class="cfg-ajuste" data-ajuste="presupuesto">
+                        <label for="cfg-presupuesto" class="cfg-ajuste-nombre"></label>
+                        <div class="cfg-ajuste-fila">
+                            <input type="number" min="0" step="256" id="cfg-presupuesto"
+                                   class="config-input cfg-numero" inputmode="numeric">
+                            <span class="cfg-unidad">tokens</span>
+                        </div>
+                        <p class="cfg-ajuste-explica"></p>
+                    </div>
+                    <div class="cfg-ajuste" data-ajuste="techo_chat">
+                        <label for="cfg-techo-chat" class="cfg-ajuste-nombre"></label>
+                        <div class="cfg-ajuste-fila">
+                            <input type="number" min="0" step="500" id="cfg-techo-chat"
+                                   class="config-input cfg-numero" inputmode="numeric">
+                            <span class="cfg-unidad">tokens</span>
+                        </div>
+                        <p class="cfg-ajuste-explica"></p>
+                    </div>
+                    <div class="cfg-ajuste" data-ajuste="techo_agente">
+                        <label for="cfg-techo-agente" class="cfg-ajuste-nombre"></label>
+                        <div class="cfg-ajuste-fila">
+                            <input type="number" min="0" step="500" id="cfg-techo-agente"
+                                   class="config-input cfg-numero" inputmode="numeric">
+                            <span class="cfg-unidad">tokens</span>
+                        </div>
+                        <p class="cfg-ajuste-explica"></p>
+                    </div>
+                </div>
+                <p class="cfg-nota" id="cfg-ajustes-aviso" hidden></p>
+                <div class="cfg-pie">
+                    <button class="cfg-btn-anadir" id="cfg-ajustes-guardar">Guardar</button>
+                    <button class="cfg-btn-suave" id="cfg-ajustes-restablecer">
+                        ↺ Volver a los valores iniciales
+                    </button>
+                </div>
+                <p class="cfg-nota">
+                    La <strong>ventana de contexto</strong> (cuánto recuerda de la
+                    conversación) se cambia desde el botón de contexto de la barra de
+                    escribir: tres niveles o un número exacto. Y el presupuesto de
+                    pensar entra cuando el motor se reinicia; nada se reinicia solo
+                    para no tirar el modelo que tengas cargado.
                 </p>
             </div>
         </div>
@@ -1133,6 +1193,7 @@
     <script src="/js/arranque.js?v=__VERSION__"></script>
     <script src="/js/archivos.js?v=__VERSION__"></script>
     <script src="/js/carpetas.js?v=__VERSION__"></script>
+    <script src="/js/ajustes.js?v=__VERSION__"></script>
     <script src="/js/biblioteca.js?v=__VERSION__"></script>
     <script src="/js/tareas.js?v=__VERSION__"></script>
     <script src="/js/ficha_tarea.js?v=__VERSION__"></script>

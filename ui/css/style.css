@@ -4656,6 +4656,37 @@ body::after {
 .cfg-btn-anadir:hover { background: var(--accent-secondary); color: var(--bg-primary); }
 
 .cfg-pie { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* CONFIG > MOTOR · tres numeros con su explicacion al lado (17-sep-2026).
+   La explicacion la pinta ajustes.js desde el servidor; aqui solo se le da
+   sitio para que se LEA: un numero sin su porque es un numero que nadie toca
+   o que alguien rompe. */
+.cfg-ajustes { display: flex; flex-direction: column; gap: 14px; }
+.cfg-ajuste {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+}
+.cfg-ajuste.reinicia { border-left: 3px solid var(--accent-primary); }
+.cfg-ajuste-nombre {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 6px;
+}
+.cfg-ajuste-fila { display: flex; align-items: center; gap: 8px; }
+.cfg-numero { width: 140px; font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cfg-unidad { font-size: 11px; color: var(--text-secondary); }
+.cfg-ajuste-explica {
+    margin: 8px 0 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+.cfg-pie .cfg-btn-anadir { margin-right: 10px; }
+.cfg-nota.malo { color: var(--accent-error, #ff6b6b); }
 .cfg-btn-suave {
     background: none;
     border: 1px dashed var(--border);

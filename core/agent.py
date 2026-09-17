@@ -18,7 +18,16 @@ REPETICIONES_MAX = 3
 # Cuantos tokens se le dejan PENSAR al chat antes de pedirle que conteste ya.
 # Los backends traen 1.500 de defecto, que es el del agente; el chat pide este.
 # Ver el comentario largo donde se usa.
-TECHO_RAZONAR_CHAT = 500
+# El techo del chat YA NO ES UNA CONSTANTE. Era `TECHO_RAZONAR_CHAT = 500`,
+# puesto el 16 de septiembre de 2026 para curar un cuelgue de nueve minutos.
+# El ensayo de campo lo midió al día siguiente: la mediana de razonamiento era
+# exactamente 500 —todos los turnos lo tocaban— y al tocarlo se repreguntaba
+# sin pensar. Alfa: «contesta muy básica… no quiero limitar el pensamiento».
+# Ahora sale de core/ajustes.py, donde el usuario lo cambia desde Config, y el
+# corte de verdad lo hace el servidor con `reasoning-budget` (ver el preset).
+def techo_chat() -> int:
+    from .ajustes import techo
+    return techo("techo_chat")
 
 # Cuanto de cada turno pasado se le recuerda al modelo. Suficiente para
 # saber de que ibais; poco para que una respuesta mala se vuelva un patron.
@@ -621,7 +630,7 @@ class VioletaAgent:
                 # El AGENTE se queda con los 1.500: resolver una tarea de
                 # verdad si puede necesitar deliberar, y ahi Alfa esta viendo
                 # pasos por el terminal en vez de una pantalla quieta.
-                _kw["razonando"] = TECHO_RAZONAR_CHAT
+                _kw["razonando"] = techo_chat()
             for trozo in backend.generate_stream(user_message, system, temperature, **_kw):
                 # Aviso de que está RAZONANDO, no texto. Sale como diccionario
                 # precisamente para que no pueda acabar en el chat: se convierte
