@@ -32,8 +32,33 @@ def _agent_state_file() -> Path:
 AGENT_STATE_FILE = None
 
 
+# LA MEMORIA DE UNA CORRIDA VIVE EN SU CARPETA, y solo la ve su hilo.
+#
+# Operiva, 17 de septiembre de 2026: dos agentes compartiendo directorio
+# compartieron memoria y uno acabo creyendose el otro. Aqui el bucle guardaba
+# SIEMPRE archivos leidos, decisiones y bugs en el agent_state.json de Alfa:
+# una corrida de Gauntlet habria escrito en la memoria de la Violeta de dia, y
+# la de dia habria leido «decisiones» tomadas de noche en otro workspace.
+# «La identidad de un agente se sostiene con un directorio propio.»
+import threading as _hilo_local
+
+_ESTADO_CORRIDA = _hilo_local.local()
+
+
+def fijar_estado_corrida(ruta: str) -> None:
+    _ESTADO_CORRIDA.ruta = Path(ruta)
+
+
+def soltar_estado_corrida() -> None:
+    if hasattr(_ESTADO_CORRIDA, "ruta"):
+        del _ESTADO_CORRIDA.ruta
+
+
 def _state_file() -> Path:
-    """Devuelve AGENT_STATE_FILE si fue parcheado, si resuelve dinámicamente."""
+    """La corrida de este hilo si la hay; si no, AGENT_STATE_FILE parcheado; si no, el de siempre."""
+    corrida = getattr(_ESTADO_CORRIDA, "ruta", None)
+    if corrida is not None:
+        return corrida
     return AGENT_STATE_FILE if AGENT_STATE_FILE is not None else _agent_state_file()
 
 

@@ -95,6 +95,18 @@ class Git(Base):
         self.assertEqual(self.gv.cambios_pendientes(str(self.ws)), [])
         self.assertEqual(self.gv.checkpoint(str(self.ws), "nada"), "")
 
+    def test_el_repo_del_workspace_IGNORA_los_archivos_del_gauntlet(self):
+        # registro.md, evidencia/ y agent_state.json cambian a cada paso. Si
+        # git los viera, cada checkpoint arrastraria ruido y «cambios
+        # pendientes» nunca estaria vacio.
+        self.gv.asegurar_git(str(self.ws))
+        ign = (self.ws / ".gitignore").read_text(encoding="utf-8")
+        for n in ("registro.md", "evidencia/", "agent_state.json", "informe.md", "tareas.json"):
+            self.assertIn(n, ign, n)
+        (self.ws / "registro.md").write_text("- x", encoding="utf-8")
+        (self.ws / "agent_state.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.gv.cambios_pendientes(str(self.ws)), [])
+
     def test_descartar_vuelve_al_ultimo_checkpoint(self):
         self.gv.asegurar_git(str(self.ws))
         (self.ws / "app.py").write_text("roto", encoding="utf-8")

@@ -158,6 +158,28 @@ class Correr(Base):
                             for t in tareas.listar().get("tareas", [])))
 
 
+class IdentidadPorDirectorio(Base):
+    """Operiva, 17-sep: la memoria del agente de una corrida vive en SU carpeta,
+    no en el data/ de Alfa. Si no, la noche escribe en la memoria del día."""
+
+    def test_el_bucle_ve_su_propio_agent_state(self):
+        visto = {}
+
+        def falso(instruction, router, cwd, **kw):
+            from core import agent_mode
+            visto["estado"] = str(agent_mode._state_file()).replace("\\", "/")
+            Path(cwd, "app.py").write_text(APP, encoding="utf-8")
+            return {"success": True, "status": "done", "history": [{}], "steps_executed": 1,
+                    "model_used": "modelo-falso", "final_answer": "hecho"}
+        with mock.patch("core.gauntlet.run_agent_loop", side_effect=falso):
+            self.g.correr(self.m, RouterFalso(["Crear app.py"]))
+        self.assertTrue(visto["estado"].startswith(self.dir.replace("\\", "/")), visto)
+        self.assertTrue(visto["estado"].endswith("G000/agent_state.json"), visto)
+        # Y al terminar, la Violeta de dia vuelve a la suya.
+        from core import agent_mode
+        self.assertNotIn("G000", str(agent_mode._state_file()))
+
+
 class EnHilo(Base):
     def test_arrancar_estado_y_parar(self):
         bucle = self._bucle({"app.py": APP})

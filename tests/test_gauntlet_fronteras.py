@@ -100,6 +100,21 @@ class SinProgreso(Base):
         (ws / "a.py").write_text("xy", encoding="utf-8")
         self.assertTrue(self.gf.hubo_cambios(antes, self.gf.instantanea(str(ws))))
 
+    def test_los_archivos_del_propio_gauntlet_NO_cuentan_como_progreso(self):
+        # registro.md cambia en cada anotacion, evidencia/ en cada intento y
+        # agent_state.json en cada paso: si contaran, «sin progreso» no
+        # existiria nunca y la deteccion seria decorativa.
+        ws = Path(self.dir) / "G000"
+        (ws / "evidencia" / "T001-i1").mkdir(parents=True)
+        (ws / "app.py").write_text("x", encoding="utf-8")
+        antes = self.gf.instantanea(str(ws))
+        (ws / "registro.md").write_text("- algo", encoding="utf-8")
+        (ws / "agent_state.json").write_text("{}", encoding="utf-8")
+        (ws / "evidencia" / "T001-i1" / "evidencia.json").write_text("{}", encoding="utf-8")
+        (ws / "tareas.json").write_text("[]", encoding="utf-8")
+        (ws / "informe.md").write_text("#", encoding="utf-8")
+        self.assertFalse(self.gf.hubo_cambios(antes, self.gf.instantanea(str(ws))))
+
 
 if __name__ == "__main__":
     unittest.main()

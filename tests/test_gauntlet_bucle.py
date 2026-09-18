@@ -78,5 +78,43 @@ class ListaBlancaEnElBucle(unittest.TestCase):
         self.assertIn("sistema_extra", p)
 
 
+class MemoriaPorCorrida(unittest.TestCase):
+    """«La identidad de un agente se sostiene con un directorio propio.»
+
+    Operiva, 17-sep-2026: dos agentes compartiendo directorio compartieron
+    memoria, y uno acabó creyéndose el otro. Aquí el bucle guardaba SIEMPRE su
+    memoria (archivos leídos, decisiones) en el data/ de Alfa: una corrida de
+    Gauntlet habría escrito en la memoria de la Violeta de día, y viceversa.
+    """
+
+    def tearDown(self):
+        from core import agent_mode
+        agent_mode.soltar_estado_corrida()
+
+    def test_fijado_el_estado_vive_en_la_carpeta_de_la_corrida(self):
+        from core import agent_mode
+        agent_mode.fijar_estado_corrida("C:/AI/GAUNTLETS/G000/agent_state.json")
+        self.assertEqual(str(agent_mode._state_file()).replace("\\", "/"),
+                         "C:/AI/GAUNTLETS/G000/agent_state.json")
+
+    def test_soltado_vuelve_al_de_siempre(self):
+        from core import agent_mode
+        agent_mode.fijar_estado_corrida("C:/AI/GAUNTLETS/G000/agent_state.json")
+        agent_mode.soltar_estado_corrida()
+        self.assertNotIn("GAUNTLETS", str(agent_mode._state_file()))
+
+    def test_OTRO_hilo_no_lo_ve(self):
+        from core import agent_mode
+        agent_mode.fijar_estado_corrida("C:/AI/GAUNTLETS/G000/agent_state.json")
+        visto = {}
+
+        def mirar():
+            visto["ruta"] = str(agent_mode._state_file())
+        h = threading.Thread(target=mirar)
+        h.start()
+        h.join()
+        self.assertNotIn("GAUNTLETS", visto["ruta"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -181,7 +181,11 @@ def correr(manifiesto: dict, router, on_evento=None, parar=None) -> dict:
 
     parado = False
     from .filesystem import fijar_corrida, soltar_corrida
+    from .agent_mode import fijar_estado_corrida, soltar_estado_corrida
+    # La identidad de la corrida: su raíz de sandbox Y su memoria de agente,
+    # las dos en su carpeta y las dos sólo para este hilo (Operiva, 17-sep).
     fijar_corrida(ws)
+    fijar_estado_corrida(str(Path(ws) / "agent_state.json"))
     try:
         for tarea in tareas:
             if quiere_parar() or time.time() > limite:
@@ -252,6 +256,7 @@ def correr(manifiesto: dict, router, on_evento=None, parar=None) -> dict:
                 break
     finally:
         soltar_corrida()
+        soltar_estado_corrida()
 
     verificadas = sum(t["estado"] == "verificada" for t in tareas)
     fallidas = sum(t["estado"] == "fallida" for t in tareas)

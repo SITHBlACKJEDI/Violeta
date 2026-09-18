@@ -67,6 +67,20 @@ def toca_constitucion(cambios: list) -> bool:
     return any(Path(str(r)).name.upper() == "CONSTITUCION.MD" for _, r in cambios)
 
 
+# Lo que el propio Gauntlet escribe en su carpeta mientras corre. NO cuenta
+# como progreso del trabajo: registro.md cambia en cada anotación, evidencia/
+# en cada intento y agent_state.json en cada paso. Si contaran, «sin progreso»
+# no existiría nunca y la detección sería decorativa.
+METADATOS = ("registro.md", "informe.md", "tareas.json", "manifiesto.json",
+             "agent_state.json", ".gitignore")
+CARPETAS_METADATOS = ("evidencia/", "checkpoints/", "__pycache__/", ".git/")
+
+
+def es_metadato(rel: str) -> bool:
+    r = (rel or "").replace("\\", "/")
+    return r in METADATOS or any(r.startswith(c) or ("/" + c) in ("/" + r) for c in CARPETAS_METADATOS)
+
+
 def instantanea(workspace: str) -> dict:
     base = Path(workspace)
     fuera = {}
@@ -74,7 +88,7 @@ def instantanea(workspace: str) -> dict:
         if not p.is_file():
             continue
         rel = p.relative_to(base).as_posix()
-        if rel.startswith(".git/"):
+        if es_metadato(rel):
             continue
         try:
             st = p.stat()

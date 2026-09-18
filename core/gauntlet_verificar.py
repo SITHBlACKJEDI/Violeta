@@ -100,12 +100,25 @@ def git(workspace: str, *args, timeout: int = 60) -> subprocess.CompletedProcess
     return subprocess.run(["git", *args], cwd=workspace, capture_output=True, timeout=timeout)
 
 
+# Lo que el propio Gauntlet escribe mientras corre no entra en los checkpoints:
+# registro.md cambia en cada anotación, evidencia/ en cada intento,
+# agent_state.json en cada paso. Si git los viera, cada checkpoint arrastraría
+# ruido y «cambios pendientes» no estaría vacío nunca. El manifiesto sí se
+# versiona: es el contrato de la corrida y no cambia.
+GITIGNORE = ("# escrito por Violeta: los metadatos del Gauntlet no son el trabajo\n"
+             "registro.md\ninforme.md\ntareas.json\nagent_state.json\n"
+             "evidencia/\ncheckpoints/\n__pycache__/\n*.pyc\n")
+
+
 def asegurar_git(workspace: str) -> None:
     ws = Path(workspace)
     if not (ws / ".git").is_dir():
         git(workspace, "init", "-q")
         git(workspace, "config", "user.email", "violeta@local")
         git(workspace, "config", "user.name", "Violeta Gauntlet")
+    ign = ws / ".gitignore"
+    if not ign.is_file():
+        ign.write_text(GITIGNORE, encoding="utf-8")
     if cambios_pendientes(workspace):
         git(workspace, "add", "-A")
         git(workspace, "commit", "-q", "-m", "Punto de partida del Gauntlet")
