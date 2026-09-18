@@ -1,0 +1,110 @@
+# -*- coding: utf-8 -*-
+"""El contrato de datos del Gauntlet: lo que conecta bucle, interfaz, informe y memoria.
+
+Spec §5 (docs/superpowers/specs/2026-09-17-dimension-v-nucleo-agente.md).
+Cuatro estructuras, campos en castellano, estado en DISCO: el modelo no tiene
+que recordar la noche, la carpeta la recuerda por él.
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+RAIZ = Path(__file__).parent.parent
+sys.path.insert(0, str(RAIZ))
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="viogaunt_")
+        self._antes = os.environ.get("VIOLETA_GAUNTLETS")
+        os.environ["VIOLETA_GAUNTLETS"] = self.dir
+        self.addCleanup(self._restaurar)
+        from core import gauntlet_contrato as gc
+        self.gc = gc
+
+    def _restaurar(self):
+        if self._antes is None:
+            os.environ.pop("VIOLETA_GAUNTLETS", None)
+        else:
+            os.environ["VIOLETA_GAUNTLETS"] = self._antes
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+class Manifiesto(Base):
+    def test_el_nuevo_trae_los_limites_de_la_spec(self):
+        m = self.gc.nuevo_manifiesto("Construir una app de notas", "todos los tests pasan")
+        self.assertEqual(m["duracion_min"], 30)
+        self.assertEqual(m["max_tareas"], 8)
+        self.assertEqual(m["max_intentos_por_tarea"], 3)
+        self.assertEqual(m["max_pasos_por_intento"], 12)
+        self.assertFalse(m["red"])
+        self.assertFalse(m["produccion"])
+        self.assertIn("fs_write", m["herramientas_permitidas"])
+        self.assertNotIn("web_buscar", m["herramientas_permitidas"])
+        self.assertTrue(m["workspace"].replace("\\", "/").startswith(self.dir.replace("\\", "/")))
+
+    def test_sin_objetivo_o_sin_liston_no_vale(self):
+        ok, motivo = self.gc.validar_manifiesto(self.gc.nuevo_manifiesto("", "x"))
+        self.assertFalse(ok); self.assertIn("objetivo", motivo)
+        ok, motivo = self.gc.validar_manifiesto(self.gc.nuevo_manifiesto("algo", ""))
+        self.assertFalse(ok); self.assertIn("list", motivo.lower())
+
+    def test_produccion_true_NUNCA_vale(self):
+        m = self.gc.nuevo_manifiesto("algo", "algo", produccion=True)
+        ok, motivo = self.gc.validar_manifiesto(m)
+        self.assertFalse(ok); self.assertIn("producci", motivo.lower())
+
+    def test_se_guarda_y_se_lee_igual(self):
+        m = self.gc.nuevo_manifiesto("algo", "algo", gid="G007")
+        self.gc.guardar_manifiesto(m)
+        self.assertEqual(self.gc.leer_manifiesto("G007"), m)
+
+    def test_los_ids_se_dan_en_orden(self):
+        self.assertEqual(self.gc.siguiente_id(), "G000")
+        self.gc.crear_carpeta("G000"); self.gc.crear_carpeta("G001")
+        self.assertEqual(self.gc.siguiente_id(), "G002")
+
+
+class Tareas(Base):
+    def test_la_nueva_esta_pendiente_y_con_su_id(self):
+        t = self.gc.nueva_tarea(3, "Crear las pruebas del endpoint")
+        self.assertEqual(t["id"], "T003")
+        self.assertEqual(t["estado"], "pendiente")
+        self.assertEqual(t["intento"], 0)
+        self.assertEqual(t["evidencia"], [])
+        # Para que el grafo de tareas entre sin migrar datos (delta §6.3).
+        self.assertEqual(t["dependencias"], [])
+
+    def test_se_guardan_y_leen(self):
+        self.gc.crear_carpeta("G000")
+        ts = [self.gc.nueva_tarea(1, "a"), self.gc.nueva_tarea(2, "b")]
+        self.gc.guardar_tareas("G000", ts)
+        self.assertEqual([t["id"] for t in self.gc.leer_tareas("G000")], ["T001", "T002"])
+
+    def test_los_estados_son_los_de_la_spec(self):
+        self.assertEqual(self.gc.ESTADOS,
+                         ("pendiente", "en_curso", "verificando", "verificada", "fallida", "abandonada"))
+
+
+class RegistroYEvidencia(Base):
+    def test_anotar_escribe_con_hora_y_nunca_lanza(self):
+        self.gc.crear_carpeta("G000")
+        self.gc.anotar("G000", "empieza la corrida")
+        t = (Path(self.dir) / "G000" / "registro.md").read_text(encoding="utf-8")
+        self.assertIn("empieza la corrida", t)
+        self.assertIsNone(self.gc.anotar("NO-EXISTE", "nada"))
+
+    def test_la_evidencia_va_en_su_carpeta_por_intento(self):
+        self.gc.crear_carpeta("G000")
+        ref = self.gc.guardar_evidencia("G000", "T003", 1, {"codigo_salida": 0, "pasados": 7})
+        self.assertEqual(ref, "T003-i1")
+        self.assertEqual(self.gc.leer_evidencia("G000", ref)["pasados"], 7)
+        self.assertTrue((Path(self.dir) / "G000" / "evidencia" / "T003-i1" / "evidencia.json").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()
