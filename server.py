@@ -1530,6 +1530,62 @@ def ajustes_cambiar(req: AjustesRequest):
     return r
 
 
+# ─────────────────────────────────────────────────── GAUNTLET (Dimensión V)
+#
+# Spec docs/superpowers/specs/2026-09-17-dimension-v-nucleo-agente.md. Arranca
+# en un hilo y devuelve el id: la corrida dura minutos u horas y una peticion
+# HTTP no puede quedarse esperando. El estado se lee de la carpeta; parar es
+# poner una bandera que el bucle mira entre tarea y tarea.
+
+class GauntletRequest(BaseModel):
+    objetivo: str
+    liston: str
+    duracion_min: Optional[int] = 30
+    max_tareas: Optional[int] = 8
+    modelo: Optional[str] = None
+
+
+@app.get("/api/gauntlet")
+def gauntlet_lista():
+    from core import gauntlet, gauntlet_contrato as gc
+    fuera = []
+    if gc.raiz().is_dir():
+        for d in sorted(gc.raiz().glob("G[0-9][0-9][0-9]")):
+            e = gauntlet.estado(d.name)
+            ts = e.get("tareas") or []
+            fuera.append({"id": d.name, "corriendo": e.get("corriendo", False),
+                          "objetivo": (e.get("manifiesto") or {}).get("objetivo", ""),
+                          "tareas": len(ts),
+                          "verificadas": sum(t.get("estado") == "verificada" for t in ts)})
+    return {"gauntlets": fuera}
+
+
+@app.post("/api/gauntlet")
+def gauntlet_arrancar(req: GauntletRequest):
+    from core import gauntlet, gauntlet_contrato as gc
+    cambios = {"duracion_min": req.duracion_min or 30, "max_tareas": req.max_tareas or 8}
+    if req.modelo:
+        cambios["modelo"] = req.modelo
+    m = gc.nuevo_manifiesto(req.objetivo, req.liston, **cambios)
+    ok, motivo = gc.validar_manifiesto(m)
+    if not ok:
+        raise HTTPException(status_code=400, detail=motivo)
+    gid = gauntlet.arrancar_en_hilo(m, agent.router)
+    return {"success": True, "id": gid, "workspace": m["workspace"]}
+
+
+@app.get("/api/gauntlet/{gid}")
+def gauntlet_estado(gid: str):
+    from core import gauntlet
+    return gauntlet.estado(gid)
+
+
+@app.post("/api/gauntlet/{gid}/parar")
+def gauntlet_parar(gid: str):
+    from core import gauntlet
+    return {"success": gauntlet.pedir_parar(gid)}
+
+
 class CarpetasRequest(BaseModel):
     carpetas: Optional[list] = None      # la lista entera
     anadir: Optional[str] = None         # o una sola, para añadir

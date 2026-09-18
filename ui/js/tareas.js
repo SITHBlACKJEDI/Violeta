@@ -101,8 +101,16 @@ async function tabPintarEtiquetas() {
     });
 }
 
+// Las tareas de un Gauntlet tienen su propia vista (spec Dimension V, §11):
+// en el tablero general NO se pintan, para no confundir la noche de Violeta
+// con el trabajo de Alfa. La etiqueta la pone core/gauntlet.py al crearlas.
+function esDeGauntlet(t) {
+    return (t.etiquetas || []).some(function (e) { return String(e).startsWith('gauntlet:'); });
+}
+
 function tabPintar(tareas) {
     if (!tabLista) return;
+    tareas = (tareas || []).filter(function (t) { return !esDeGauntlet(t); });
     if (!tareas.length) {
         tabLista.innerHTML = '<div class="tab-vacio">'
             + (tabSolo === 'pendientes'
@@ -156,6 +164,8 @@ function tabPintarColumnas() {
     });
 
     visibles.forEach(function (col) {
+        // Sin las de un Gauntlet: tienen su vista (ver esDeGauntlet).
+        const tareasCol = (col.tareas || []).filter(function (t) { return !esDeGauntlet(t); });
         const c = document.createElement('section');
         c.className = 'kb-col kb-' + col.id;
         c.dataset.estado = col.id;
@@ -163,18 +173,18 @@ function tabPintarColumnas() {
         const cab = document.createElement('header');
         cab.className = 'kb-cab';
         cab.innerHTML = '<span class="kb-nombre">' + escT(col.nombre) + '</span>'
-            + '<span class="kb-n">' + col.total + '</span>';
+            + '<span class="kb-n">' + tareasCol.length + '</span>';
         c.appendChild(cab);
 
         const cuerpo = document.createElement('div');
         cuerpo.className = 'kb-cuerpo';
-        if (!col.tareas.length) {
+        if (!tareasCol.length) {
             const v = document.createElement('div');
             v.className = 'kb-vacia';
             v.textContent = 'Arrastra algo aquí';
             cuerpo.appendChild(v);
         }
-        col.tareas.forEach(function (t) {
+        tareasCol.forEach(function (t) {
             const tarjeta = tabTarjeta(t);
             tarjeta.draggable = true;
             tarjeta.dataset.id = t.id;

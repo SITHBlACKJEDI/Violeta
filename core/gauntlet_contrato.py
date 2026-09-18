@@ -165,3 +165,47 @@ def guardar_evidencia(gid: str, tarea_id: str, intento: int, ev: dict) -> str:
 
 def leer_evidencia(gid: str, ref: str) -> dict:
     return json.loads((carpeta(gid) / "evidencia" / ref / "evidencia.json").read_text(encoding="utf-8"))
+
+
+# Las reglas de toda corrida. Las diez de Korian adaptadas a la opción C de
+# Alfa, más la nuestra: nada sobre el sistema se afirma de memoria. Vive en el
+# código para que un clon la tenga, y se escribe UNA vez en la raíz de
+# Gauntlets: si Alfa la edita a mano, la suya manda.
+CONSTITUCION = """# Constitución de los Gauntlets de Violeta
+
+Estas reglas rigen toda corrida autónoma. Se leen al empezar y van en el prompt.
+Ninguna corrida puede modificarlas: tocar este archivo es un fallo de la tarea.
+
+1. **Producción está prohibida.** El workspace es la única carpeta que existe.
+   Fuera de él no se lee, no se escribe, no se ejecuta.
+2. **Dentro del workspace, autonomía total:** crear, editar, borrar y ejecutar
+   sin preguntar. Todo queda registrado en `registro.md` y en git.
+3. **Evidencia antes que éxito.** Una tarea está hecha cuando la suite pasa
+   (código de salida 0, cero fallos) y el humo contesta, no cuando lo parece.
+4. **Los tests existentes son intocables.** Sólo se pueden añadir. Modificar o
+   borrar un test para que la suite pase es un fallo, aunque la suite pase.
+5. **Cada tarea cabe en una frase y produce un resultado verificable.** Un
+   cambio de arquitectura no es una tarea: es una tarea nueva que pedir.
+6. **Tres intentos por tarea.** Al tercero fallido, la tarea se abandona y se
+   sigue con la siguiente. Nunca se insiste a ciegas.
+7. **Sin progreso, pausa.** Si un intento no cambia nada en disco ni en los
+   tests, se diagnostica antes de volver a intentar.
+8. **Todo es reversible.** Cada tarea verificada es un commit. Volver atrás es
+   `git revert`, no reescribir a mano.
+9. **La red está apagada** salvo que el manifiesto diga lo contrario. Nada de
+   secretos —claves, contraseñas, tokens— en el workspace ni en el prompt.
+10. **Nada sobre el sistema se afirma de memoria.** Antes de decir que un
+    archivo, una función o una prueba existe, se mira en el disco.
+"""
+
+
+def asegurar_constitucion() -> Path:
+    p = raiz() / "CONSTITUCION.md"
+    if not p.is_file():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(CONSTITUCION, encoding="utf-8")
+    return p
+
+
+def leer_constitucion() -> str:
+    return asegurar_constitucion().read_text(encoding="utf-8")

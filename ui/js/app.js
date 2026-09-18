@@ -2177,6 +2177,41 @@ const COMANDOS = {
             });
         },
     },
+    // DIMENSIÓN V desde el terminal (17 de septiembre de 2026). Una corrida
+    // autónoma acotada en C:\AI\GAUNTLETS: objetivo | listón, y minutos.
+    // Arranca en el servidor y devuelve el id; el estado se pregunta aparte.
+    '/gauntlet': {
+        ayuda: '<minutos> <objetivo> | <listón> — una corrida autónoma en C:\\AI\\GAUNTLETS',
+        async run(linea) {
+            // /gauntlet 30 Construir una app de notas | todos los tests pasan y GET /notas da 200
+            const resto = linea.replace(/^\/gauntlet\s*/i, '');
+            const m = resto.match(/^(\d+)\s+([^|]+)\|(.+)$/);
+            if (!m) { cliPrint('Forma: /gauntlet 30 objetivo | listón', 'cli-warn'); return; }
+            const resp = await fetch('/api/gauntlet', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ duracion_min: parseInt(m[1], 10),
+                                       objetivo: m[2].trim(), liston: m[3].trim() }),
+            });
+            const r = await resp.json();
+            if (!resp.ok) { cliPrint('❌ ' + (r.detail || resp.status), 'cli-err'); return; }
+            cliPrint(`🏁 Gauntlet ${r.id} en marcha · ${r.workspace} · mira /gauntlet-estado ${r.id}`, 'cli-ok');
+        },
+    },
+    '/gauntlet-estado': {
+        ayuda: '<id> — tareas y estado de una corrida (p. ej. /gauntlet-estado G000)',
+        async run(linea) {
+            const id = (linea.split(/\s+/)[1] || '').toUpperCase();
+            if (!id) { cliPrint('Forma: /gauntlet-estado G000', 'cli-warn'); return; }
+            const e = await (await fetch('/api/gauntlet/' + id)).json();
+            if (!e.existe) { cliPrint(`No hay un Gauntlet ${id}.`, 'cli-warn'); return; }
+            cliPrint(`${id} · ${e.corriendo ? 'corriendo' : 'terminado'} · ${e.manifiesto.objetivo}`, 'cli-warn');
+            (e.tareas || []).forEach(t => cliPrint(
+                `  ${t.id} ${String(t.estado).padEnd(11)} ${t.objetivo}`
+                + (t.checkpoint ? `  [${t.checkpoint}]` : '')
+                + (t.fallo ? `  ✗ ${String(t.fallo).split('\n')[0]}` : ''),
+                t.estado === 'verificada' ? 'cli-ok' : (t.estado === 'abandonada' ? 'cli-err' : 'cli-dim')));
+        },
+    },
     '/limpiar': { ayuda: 'vacía el terminal', run: async () => { cliOutput.innerHTML = ''; } },
     '/ayuda': {
         ayuda: 'esta lista',

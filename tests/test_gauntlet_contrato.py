@@ -106,5 +106,23 @@ class RegistroYEvidencia(Base):
         self.assertTrue((Path(self.dir) / "G000" / "evidencia" / "T003-i1" / "evidencia.json").is_file())
 
 
+class Constitucion(Base):
+    """Las reglas de toda corrida (spec §7.5, directiva §38). En el código, y
+    escritas UNA vez en la raíz de Gauntlets: si Alfa la edita, la suya manda."""
+
+    def test_se_escribe_una_vez_y_no_se_pisa(self):
+        p = self.gc.asegurar_constitucion()
+        self.assertTrue(p.is_file())
+        p.write_text("la de Alfa", encoding="utf-8")
+        self.gc.asegurar_constitucion()
+        self.assertEqual(self.gc.leer_constitucion(), "la de Alfa")
+
+    def test_lleva_las_reglas_que_no_se_negocian(self):
+        t = self.gc.CONSTITUCION.lower()
+        for palabra in ("producción", "tests", "evidencia", "workspace", "revert", "red",
+                        "secretos", "disco"):
+            self.assertIn(palabra, t, palabra)
+
+
 if __name__ == "__main__":
     unittest.main()
