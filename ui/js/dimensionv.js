@@ -57,8 +57,16 @@
         let d;
         try { d = await (await fetch('/api/gauntlet')).json(); } catch (e) { return; }
         const gs = d.gauntlets || [];
+        const hayViva = gs.some((g) => g.corriendo);
         const n = $('dv-cuenta');
-        if (n) n.textContent = gs.some((g) => g.corriendo) ? '●' : (gs.length ? String(gs.length) : '');
+        if (n) n.textContent = hayViva ? '●' : (gs.length ? String(gs.length) : '');
+        // El botón del panel izquierdo se enciende mientras hay una corrida
+        // viva: se ve desde el chat sin abrir la vista.
+        const boton = $('btn-dimensionv');
+        if (boton) {
+            boton.classList.toggle('viva', hayViva);
+            boton.title = hayViva ? 'Hay una corrida en marcha' : 'Dimensión V · corridas autónomas acotadas';
+        }
         if (!gs.length) { caja.innerHTML = '<span class="reloj-vacio">ninguna todavía</span>'; return; }
         caja.innerHTML = gs.slice().reverse().map((g) =>
             `<button type="button" class="dv-corrida${g.corriendo ? ' viva' : ''}" data-id="${esc(g.id)}">`

@@ -257,3 +257,30 @@ enseñado qué necesita verse. Pendiente de la decisión de Alfa.
 - **Eco del historial**: hoy se observó una frase de Alfa colada al final de una
   respuesta. En una corrida, el prompt de cada tarea se construye limpio: sin la
   sesión de chat.
+
+## 13. Adenda · lo aprendido en Operiva (17-sep, tarde)
+
+La Celestia del chat de Operiva dejó un documento con el protocolo Gauntlet de
+Marc para Curiva y diez modos de fallo de dos días dirigiendo cuatro agentes
+reales. Está en la bóveda (`Decisiones/Dimension V - lo aprendido en Operiva`),
+**fuera del repo de Violeta** porque cita material de la empresa. Lo que cambia
+aquí, con nuestras palabras:
+
+| lección | qué hace en Violeta | cuándo |
+|---|---|---|
+| **La identidad se sostiene con un directorio propio**, no con un prompt | La memoria del agente (`agent_state.json`: archivos leídos, decisiones) de una corrida vive **en la carpeta del Gauntlet**, no en el `data/` de Alfa. Hoy el bucle la compartía: era la fuga exacta que costó dos días en Operiva. | **M1** |
+| **Pausar es estado**, no una sugerencia: una corrida pausada **rechaza** trabajo nuevo; un override sin motivo se rechaza | Estado `pausada` en el orquestador y la API; reanudar exige motivo escrito en el registro. | M1.5 |
+| **La compuerta re-deriva** desde la evidencia, no desde campos de estado; `INCOMPLETA` es un final legítimo | `compuerta(gid)`: recalcula cada tarea desde `evidencia/*.json` y `git log`; el informe la usa. Si falta evidencia, `INCOMPLETA`, nunca verde. | M1.5 |
+| **Un gate que falla abierto es peor que ninguno** | Ya: suite que no termina → código 124 → FAIL; git o Python ausentes → FAIL. Se prueba. | hecho |
+| **El estado almacenado no se le entrega a un shell** | Ya: la suite se lanza con lista de argumentos (`subprocess.run([...])`), sin pipes ni globs. | hecho |
+| **Cada defecto → guardián permanente** o no pasa | Los tests del workspace sólo crecen (intocables); en M3 el crítico exige un test nuevo por defecto encontrado. | M3 |
+| **Nunca destruir por patrón**; enumerar y destruir por id | Ya: `Violeta.bat reiniciar` mata por PID del puerto; `motores.parar` por PID. | hecho |
+| **Tras tocar un test en un conflicto, revertir el src y comprobar que el test sabe fallar** | Comprobación de mutación en el verificador: un test nuevo que pasa también contra el checkpoint anterior no cuenta como guardián. | M3 |
+| **Cuando matas una medición, mata sus conclusiones** | Regla de trabajo, en el registro de campo y en la bitácora. | siempre |
+| **La pantalla no es un canal** | Ya: `registro.md`, `informe.md`, `evidencia/` en disco. El panel lee de ahí. | hecho |
+| **El banco de trabajo se entiende sin leer una transcripción** | La vista Dimensión V enseña objetivo, listón, tarea actual, **mayor hueco actual** (el último diagnóstico), evidencia y reversiones. | 8b |
+
+Y las cuatro cosas que no se hacen, ya en el código o en el plan: Violeta no
+juzga su propio cambio (el verificador y el crítico son otros); un fallo del
+juez no es un pase; nada almacenado se ejecuta con shell; no se mide con un
+instrumento declarado roto.

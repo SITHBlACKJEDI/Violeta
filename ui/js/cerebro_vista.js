@@ -77,9 +77,17 @@
     document.addEventListener('DOMContentLoaded', function () {
         // La cuenta del botón izquierdo sin abrir la vista.
         fetch('/api/cerebro_wiki').then((r) => r.json()).then((d) => {
+            const cs = d.cerebros || [];
             const n = $('cw-cuenta');
-            const total = (d.cerebros || []).reduce((s, c) => s + (c.paginas || 0), 0);
+            const total = cs.reduce((s, c) => s + (c.paginas || 0), 0);
             if (n) n.textContent = total ? String(total) : '';
+            // El botón del panel izquierdo dice de un vistazo qué hay dentro.
+            const boton = $('btn-cerebro');
+            if (boton) {
+                boton.title = cs.length
+                    ? `${cs.length} cerebro(s) · ${total} página(s) escritas`
+                    : 'Cerebro · todavía no hay ninguno';
+            }
         }).catch(() => {});
     });
 

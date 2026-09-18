@@ -4735,6 +4735,10 @@ body::after {
 .cw-indice { font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; max-height: 60vh; overflow: auto;
              padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
 .cw-pendientes { font-size: 12px; line-height: 1.6; padding-left: 20px; margin: 0; }
+/* El boton de Dimension V, encendido mientras hay una corrida viva. */
+.btn-herramienta.viva { border-color: var(--accent-primary); }
+.btn-herramienta.viva .btn-herramienta__n { color: var(--accent-primary); animation: dv-latido 1.6s ease-in-out infinite; }
+@keyframes dv-latido { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .cfg-btn-suave {
     background: none;
     border: 1px dashed var(--border);
