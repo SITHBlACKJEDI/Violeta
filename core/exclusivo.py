@@ -235,15 +235,18 @@ def asegurar(backend: str = "llamacpp") -> dict:
     if (backend or "").strip() != "llamacpp":
         return {"success": True, "no_hace_falta": True}
 
-    from .motores import _responde, arrancar, estado
+    from .motores import _responde, arrancar, es_nuestro, estado
 
     url = (estado("llamacpp") or {}).get("salud", "")
-    if _responde(url, timeout=2):
+    # Responde Y es el nuestro. Un llama-server ajeno en el 8080 (17-sep, el de
+    # qwen3.8-distill de Alfa) responde igual; hablarle seria pedirle ornith a
+    # quien solo tiene otro modelo. `arrancar` es quien explica de quien es.
+    if _responde(url, timeout=2) and es_nuestro(url):
         return {"success": True, "ya_estaba": True}
 
     with LOCK:
         # Otra petición pudo arrancarlo mientras se esperaba el candado.
-        if _responde(url, timeout=2):
+        if _responde(url, timeout=2) and es_nuestro(url):
             return {"success": True, "ya_estaba": True}
 
         r = arrancar("llamacpp")

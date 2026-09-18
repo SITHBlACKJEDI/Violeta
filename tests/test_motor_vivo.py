@@ -42,7 +42,10 @@ class Asegurar(unittest.TestCase):
         # Se llama antes de cada peticion: el caso normal tiene que ser barato
         # y, sobre todo, no puede relanzar el motor cada vez.
         from core import exclusivo
+        # Responde Y es el nuestro (17-sep: un llama-server ajeno en el 8080
+        # tambien responde, y ese no cuenta).
         with mock.patch("core.motores._responde", return_value=True), \
+             mock.patch("core.motores.es_nuestro", return_value=True), \
              mock.patch("core.motores.arrancar") as arr:
             r = exclusivo.asegurar("llamacpp")
         self.assertTrue(r["success"])

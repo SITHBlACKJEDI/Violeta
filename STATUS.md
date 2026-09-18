@@ -1,6 +1,6 @@
 # STATUS — Violeta
 
-_Última actualización: 2026-09-02 · Celestia_
+_Última actualización: 2026-09-17 · Celestia_
 
 **La única fuente de verdad sobre el estado.** Toda sesión la lee primero y la
 actualiza al cerrar. El historial vive en `docs/archive/` y no es estado.
@@ -11,17 +11,32 @@ actualiza al cerrar. El historial vive en `docs/archive/` y no es estado.
 ## Estado actual
 
 Violeta es una asistente de escritorio en español sobre modelos locales, con
-memoria persistente, modo agente pausable, 22 herramientas propias más las
-que presten servidores MCP, ejecución de Python en sandbox, y una interfaz web
-con chat, terminal, tablero, biblioteca y avatar.
+memoria persistente, modo agente pausable, 40 herramientas (archivos, web,
+shell, Python, biblioteca, tablero, documentos, reloj y alarmas, habilidades,
+MCP), ejecución de Python en sandbox, y una interfaz web con chat, terminal,
+tablero, biblioteca, laboratorio, memoria, **Dimensión V** y **Cerebro**.
+
+**17 de septiembre de 2026.** Ornith-1.5-35B por llama.cpp es el modelo por
+defecto (chat y agente), con ventana 131.072 y presupuesto de razonamiento en
+el servidor (`reasoning-budget = 4096`, configurable en Config › Motor). Existe
+**Dimensión V v0.1**: una corrida autónoma acotada en `C:\AI\GAUNTLETS\`
+(objetivo → tareas de una frase → ejecutar → verificar con evidencia →
+checkpoint en git → informe), probada con un router falso; la primera corrida
+real (Gauntlet Zero) está pendiente de la máquina libre. Spec, plan y
+Architecture Delta en `docs/superpowers/`.
 
 **El 2 de septiembre pasó de proyecto personal a producto**: se vende el
 **2 de diciembre de 2026** como ejecutable con licencia. Plan en
 [PLAN_PRODUCTO.md](PLAN_PRODUCTO.md).
 
-**Números medidos hoy:** 419 tests verdes · 100/100 en el examen de
-herramientas · 15.152 líneas (8.498 Python, 6.654 interfaz) · 5 dependencias
-· 20 commits hoy · último tag `v2.4.0-nucleo` · versión estática 2.20.0.
+**Números medidos el 17 de septiembre:** 1.291 pruebas verdes en 111 archivos
+(más `tests/humo.py` contra la aplicación viva) · 40 herramientas · 127
+endpoints · 39.880 líneas (20.976 Python, 18.904 interfaz) · 6 dependencias ·
+12 commits hoy · último tag `segura` · versión 2.27.0.
+
+_(El 2 de septiembre eran 419 tests, 15.152 líneas y 5 dependencias. Este
+párrafo se reescribe al cerrar cada sesión: un STATUS de hace quince días es
+un STATUS que miente — Kara lo señaló el 17 y tenía razón.)_
 
 **Repositorio privado desde hoy**, historial limpio de datos personales,
 `LICENSE` propietaria.

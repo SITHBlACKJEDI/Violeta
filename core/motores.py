@@ -286,6 +286,22 @@ def _responde(url: str, timeout: float = 2.5) -> bool:
         return False
 
 
+def es_nuestro(url: str, timeout: float = 2.5) -> bool:
+    """Lo que contesta en ese `/v1/models`, ¿sirve alguno de NUESTROS modelos?
+
+    Un llama-server ajeno en el mismo puerto contesta igual de bien al GET.
+    La diferencia esta en la lista: el nuestro trae los alias del preset; el
+    de Alfa probando otra cosa trae solo esa otra cosa.
+    """
+    try:
+        d = requests.get(url, timeout=timeout).json()
+        sirve = {str(m.get("id", "")) for m in (d.get("data") or []) if isinstance(m, dict)}
+    except Exception:
+        return False
+    nuestros = set(modelos_declarados())
+    return bool(sirve & nuestros)
+
+
 def estado(clave: str) -> dict:
     motor = _config().get(clave)
     if not motor:
@@ -557,9 +573,23 @@ def arrancar(clave: str) -> dict:
     if not motor:
         return {"success": False, "error": f"Motor desconocido: {clave}"}
 
-    if _responde(motor.get("salud", "")):
-        return {"success": True, "ya_estaba": True, "clave": clave,
-                "mensaje": f"{motor.get('nombre', clave)} ya estaba en marcha."}
+    salud = motor.get("salud", "")
+    if _responde(salud):
+        # QUE ALGO CONTESTE EN EL PUERTO NO ES QUE SEA NUESTRO. 17 de septiembre
+        # de 2026, 21:37: en el 8080 habia un llama-server que Alfa lanzo a mano
+        # para probar qwen3.8-distill (PID 42772, 18 GB). Esto dijo «ya estaba»
+        # y Violeta le habria pedido ornith a un servidor de un solo modelo, que
+        # ignora el campo `model` y contesta con el suyo. El ensayo de campo
+        # habria atribuido a Ornith lo que dijo otro. Se mira antes que sirva
+        # alguno de nuestros alias (Operiva, regla 4: verificar antes de afirmar).
+        if es_nuestro(salud):
+            return {"success": True, "ya_estaba": True, "clave": clave,
+                    "mensaje": f"{motor.get('nombre', clave)} ya estaba en marcha."}
+        pid = _pid_en_puerto(int(motor.get("puerto") or 0)) if motor.get("puerto") else None
+        return {"success": False, "ajeno": True, "pid": pid,
+                "error": (f"En el puerto {motor.get('puerto')} hay OTRO llama-server que no es el de "
+                          f"Violeta (PID {pid}): no sirve ninguno de nuestros modelos. Cierralo, o "
+                          f"cambia el puerto en data/motores.json, y vuelve a intentarlo.")}
 
     ejecutable = motor.get("ejecutable", "")
     if not Path(ejecutable).is_file():

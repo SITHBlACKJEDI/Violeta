@@ -95,7 +95,10 @@ class TestArranque(BaseMotores):
 
     def test_si_ya_esta_vivo_no_lanza_otro_proceso(self):
         """Arrancar dos veces el mismo modelo de 20 GB llenaría la RAM."""
+        # Vivo Y nuestro: desde el 17-sep, que algo conteste en el puerto no
+        # basta (habia un llama-server ajeno). Ver test_motor_ajeno.py.
         with patch.object(motores, "_responde", return_value=True), \
+             patch.object(motores, "es_nuestro", return_value=True), \
              patch.object(motores, "_lanzar") as lanzar:
             r = motores.arrancar("llamacpp")
 
