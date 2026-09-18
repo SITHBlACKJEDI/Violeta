@@ -543,8 +543,12 @@ def build_agent_system(tools_block: str, memory_context: str = "",
     return s
 
 
-def build_tools_block(cwd: str, native_tools: bool = False) -> str:
+def build_tools_block(cwd: str, native_tools: bool = False, herramientas: list | None = None) -> str:
     """Bloque de herramientas para el prompt.
+
+    `herramientas` (17 de septiembre de 2026, Gauntlet): la lista blanca de
+    una corrida. Con ella, el prompt sólo enseña las permitidas; sin ella,
+    todo sigue exactamente como antes.
 
     Con `native_tools` se corta aquí: la lista de herramientas y el sandbox,
     y nada más. Todo lo que viene después es el contrato JSON con sus ejemplos,
@@ -553,7 +557,11 @@ def build_tools_block(cwd: str, native_tools: bool = False) -> str:
     fallaban exactamente así.
     """
     lines = ["HERRAMIENTAS DISPONIBLES (modo agente):"]
-    for t in herramientas_todas():
+    lista = herramientas_todas()
+    if herramientas is not None:
+        from .gauntlet_fronteras import filtrar_herramientas
+        lista = filtrar_herramientas(lista, herramientas)
+    for t in lista:
         sig = ", ".join(f"{k}: {v}" for k, v in t["args"].items())
         confirm = " ⚠️ REQUIERE CONFIRMACIÓN" if t["requires_confirm"] else ""
         lines.append(f"  - {t['name']}({sig}){confirm}")
@@ -658,8 +666,13 @@ def normalizar_args(args: dict) -> dict:
     return salida
 
 
-def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
-    """Ejecuta un step del plan. Devuelve {success, result, needs_confirm}."""
+def execute_step(step: dict, cwd: str, auto_confirm: bool = False,
+                 permitidas: list | None = None) -> dict:
+    """Ejecuta un step del plan. Devuelve {success, result, needs_confirm}.
+
+    `permitidas` (Gauntlet, 17-sep-2026): la lista blanca de la corrida. Lo que
+    no está en ella no se ejecuta, y se le dice al modelo por qué.
+    """
     action = step.get("action", "").strip()
     args = normalizar_args(step.get("args", {}) or {})
     reason = step.get("reason", "")
@@ -674,6 +687,13 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False) -> dict:
                  or args.get("respuesta") or "")
         return {"success": True, "action": action, "hablar": True,
                 "result": {"success": True, "mensaje": str(texto).strip()}}
+
+    # LISTA BLANCA DE LA CORRIDA. Lo que no está en el manifiesto no existe
+    # para el modelo: no se ejecuta, y se le dice por qué para que no insista.
+    if permitidas is not None and action not in permitidas and action != "responder":
+        return {"success": False,
+                "error": (f"La herramienta '{action}' no está permitida en esta corrida. "
+                          f"Puedes usar: {', '.join(permitidas)}.")}
 
     disponibles = herramientas_todas()
     tool_def = next((t for t in disponibles if t["name"] == action), None)
@@ -773,6 +793,8 @@ def run_agent_loop(
     auto_confirm: bool = False,
     history: list = None,          # historial previo, para reanudar tras una pausa
     approved_step: dict = None,    # step que el usuario acaba de aprobar
+    herramientas_permitidas: list = None,  # Gauntlet: la lista blanca de la corrida
+    sistema_extra: str = "",               # Gauntlet: objetivo, tarea y constitución
 ) -> dict:
     """Ejecuta una tarea agente en modo iterativo y PAUSABLE.
 
@@ -833,7 +855,8 @@ def run_agent_loop(
             "humano": step_to_human(step),
             "motivo": step.get("reason", ""),
         })
-        exec_result = execute_step(step, cwd, auto_confirm=force or auto_confirm)
+        exec_result = execute_step(step, cwd, auto_confirm=force or auto_confirm,
+                                   permitidas=herramientas_permitidas)
         if exec_result.get("needs_confirm"):
             return exec_result  # no se registra: aún no ha pasado nada
         emitir("resultado", {
@@ -907,6 +930,13 @@ def run_agent_loop(
     parse_retries = 0
     max_parse_retries = 2
     
+    def _solo_permitidas(lista):
+        """La lista blanca de la corrida, si la hay. Sin ella, todas."""
+        if herramientas_permitidas is None:
+            return lista
+        from .gauntlet_fronteras import filtrar_herramientas
+        return filtrar_herramientas(lista, herramientas_permitidas)
+
     # Detectar si el backend soporta function calling nativo
     use_native_tools = False
     try:
@@ -914,16 +944,22 @@ def run_agent_loop(
             use_native_tools = True
             from .agent_grammar import generate_agent_grammar
             from backends.llamacpp_backend import generate_openai_tools
-            openai_tools = generate_openai_tools(herramientas_todas())
+            openai_tools = generate_openai_tools(_solo_permitidas(herramientas_todas()))
     except Exception:
         pass
 
     # El prompt entero depende de esto: con tools nativas no se pide el contrato
     # JSON ni en el bloque de herramientas ni al final.
     base_system = build_agent_system(
-        build_tools_block(cwd, native_tools=use_native_tools),
+        build_tools_block(cwd, native_tools=use_native_tools, herramientas=herramientas_permitidas),
         memory_context, agent_memory_text, native_tools=use_native_tools,
     )
+    # Lo que la corrida quiere que el modelo tenga delante en CADA paso: el
+    # objetivo de la noche, la tarea actual, el diagnóstico del intento
+    # anterior y la constitución. Va al final del sistema, después de las
+    # herramientas, para que no se pierda entre la memoria.
+    if sistema_extra:
+        base_system = base_system + "\n\n" + sistema_extra
 
     for step_num in range(max_steps):
         # PARAR SIGNIFICA PARAR, y se mira AQUI: entre paso y paso.

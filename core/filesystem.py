@@ -48,6 +48,10 @@ _RAICES_CACHE: list | None = None
 
 def raices() -> list:
     """Las carpetas permitidas ahora mismo. Cacheadas hasta que alguien las cambie."""
+    # La raíz de UNA corrida (Gauntlet) manda sobre las globales, y sólo en el
+    # hilo que la fijó. Ver `fijar_corrida` más abajo.
+    if getattr(_CORRIDA, "raiz", None) is not None:
+        return [_CORRIDA.raiz]
     global _RAICES_CACHE
     if _RAICES_CACHE is None:
         try:
@@ -109,6 +113,26 @@ BINARY_EXTS = {
 
 # Cuantos bytes se miran para decidir si es binario de verdad.
 _OLFATO = 4096
+
+
+# --- La raíz de UNA corrida, por hilo ---------------------------------------
+# 17 de septiembre de 2026, Dimensión V. Un Gauntlet tiene que ser autónomo
+# dentro de su workspace y pedir permiso fuera. Las raíces globales son de
+# Alfa; la de la corrida es del hilo que la corre. Por hilo y no global: el
+# chat y el agente normal siguen viendo las carpetas de Alfa mientras la
+# corrida sólo ve la suya.
+import threading as _th
+
+_CORRIDA = _th.local()
+
+
+def fijar_corrida(raiz: str) -> None:
+    _CORRIDA.raiz = Path(raiz).resolve()
+
+
+def soltar_corrida() -> None:
+    if hasattr(_CORRIDA, "raiz"):
+        del _CORRIDA.raiz
 
 
 def _normalize(path_str: str) -> Path:
