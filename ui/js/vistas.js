@@ -22,6 +22,11 @@
     // La memoria tambien ocupa el centro: los subbotones del panel izquierdo
     // la abren aqui en vez de desplegarse en una rendija de 180px.
     memoria:    { el: () => document.getElementById('mem-fondo') },
+    // Alfa, 17 de septiembre de 2026: dos botones mas debajo de Memoria, y
+    // «un area de visualizacion para ver paneles enteros». Entran por aqui,
+    // con el mismo mecanismo: una dimension interna, no otra aplicacion.
+    dimensionv: { el: () => document.getElementById('dv-fondo') },
+    cerebro:    { el: () => document.getElementById('cw-fondo') },
   };
 
   const RECUERDO = 'violeta.vista';
@@ -72,6 +77,8 @@
     if (nombre === 'memoria' && window.VistaMemoria) VistaMemoria.pintar();
     if (nombre === 'biblioteca' && typeof biblioCargar === 'function') biblioCargar();
     if (nombre === 'tablero' && typeof tabCargar === 'function') tabCargar();
+    if (nombre === 'dimensionv' && window.DimensionV) DimensionV.pintar();
+    if (nombre === 'cerebro' && window.CerebroVista) CerebroVista.pintar();
     try { localStorage.setItem(RECUERDO, nombre); } catch (e) {}
   }
 
@@ -85,7 +92,7 @@
   });
 
   // Las X de las cabeceras ya no cierran una ventana: vuelven al chat.
-  ['biblio-cerrar', 'tab-cerrar', 'lab-cerrar', 'mem-cerrar'].forEach(function (id) {
+  ['biblio-cerrar', 'tab-cerrar', 'lab-cerrar', 'mem-cerrar', 'dv-cerrar', 'cw-cerrar'].forEach(function (id) {
     const b = document.getElementById(id);
     if (!b) return;
     b.title = 'Volver al chat';

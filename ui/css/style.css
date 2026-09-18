@@ -4687,6 +4687,54 @@ body::after {
 }
 .cfg-pie .cfg-btn-anadir { margin-right: 10px; }
 .cfg-nota.malo { color: var(--accent-error, #ff6b6b); }
+
+/* DIMENSION V y CEREBRO · dos vistas mas del centro (17-sep-2026). Reusan
+   .biblio-fondo / .biblio / .biblio-cab para que se vean como Tablero y
+   Biblioteca; aqui solo va lo que no existia: el manifiesto, el banco de
+   trabajo en vivo y el indice del cerebro. */
+.dv-cuerpo, .cw-cuerpo { padding: 14px 18px 24px; overflow: auto; display: flex; flex-direction: column; gap: 18px; }
+.dv-h { margin: 0 0 8px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-primary); }
+.dv-campo { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-secondary); margin-bottom: 10px; }
+.dv-campo .config-input { font-size: 12.5px; }
+.dv-fila { display: flex; gap: 12px; flex-wrap: wrap; }
+.dv-fila .dv-campo { flex: 1 1 160px; }
+.dv-fila .dv-corto { flex: 0 0 120px; }
+.dv-acciones { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.dv-lista { display: flex; flex-direction: column; gap: 6px; }
+.dv-corrida {
+    display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center;
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg-secondary); color: var(--text-primary); text-align: left; cursor: pointer;
+}
+.dv-corrida:hover { border-color: var(--accent-secondary); }
+.dv-corrida.viva { border-left: 3px solid var(--accent-primary); }
+.dv-id, .cw-nombre { font-family: var(--font-mono); font-size: 12px; color: var(--accent-primary); }
+.dv-obj { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-n, .cw-cifras { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dv-viva { color: var(--accent-primary); }
+.dv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 18px; font-size: 12px; margin-bottom: 12px; }
+.dv-k { display: block; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 2px; }
+.dv-resumen { font-size: 12px; color: var(--text-primary); margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
+.dv-tabla { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.dv-tabla th, .dv-tabla td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.dv-tabla th { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.dv-tabla tr.ok td:nth-child(2) { color: var(--accent-ok, #6fe3a0); }
+.dv-tabla tr.mal td:nth-child(2) { color: var(--accent-error, #ff6b6b); }
+.dv-tabla tr.viva td:nth-child(2) { color: var(--accent-primary); }
+.cw-lista { display: flex; flex-direction: column; gap: 6px; }
+.cw-cerebro {
+    display: flex; justify-content: space-between; gap: 12px; align-items: center;
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; text-align: left;
+}
+.cw-cerebro:hover { border-color: var(--accent-secondary); }
+.cw-cab-cerebro { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cw-ruta { font-size: 11px; color: var(--text-secondary); }
+.cw-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 1100px) { .cw-dos { grid-template-columns: 1fr; } }
+.cw-indice { font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; max-height: 60vh; overflow: auto;
+             padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
+.cw-pendientes { font-size: 12px; line-height: 1.6; padding-left: 20px; margin: 0; }
 .cfg-btn-suave {
     background: none;
     border: 1px dashed var(--border);

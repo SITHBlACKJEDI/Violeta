@@ -1537,6 +1537,22 @@ def ajustes_cambiar(req: AjustesRequest):
 # HTTP no puede quedarse esperando. El estado se lee de la carpeta; parar es
 # poner una bandera que el bucle mira entre tarea y tarea.
 
+@app.get("/api/cerebro_wiki")
+def cerebro_wiki_lista():
+    """Los cerebros que hay, contando archivos. Para la vista CEREBRO (v0.1, lectura)."""
+    from core import cerebro_wiki as cw
+    return {"cerebros": cw.cerebros()}
+
+
+@app.get("/api/cerebro_wiki/{nombre}")
+def cerebro_wiki_uno(nombre: str):
+    from core import cerebro_wiki as cw
+    if not cw.existe(nombre):
+        raise HTTPException(status_code=404, detail=f"No hay un cerebro «{nombre}».")
+    e = cw.estado(nombre)
+    return {**e, "indice": cw.indice(nombre), "pendientes": cw.pendientes(nombre)[:40]}
+
+
 class GauntletRequest(BaseModel):
     objetivo: str
     liston: str
