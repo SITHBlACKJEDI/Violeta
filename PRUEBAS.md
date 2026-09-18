@@ -88,6 +88,7 @@ y no está aquí, este documento está atrasado: añádelo.
 | [ ] | la tanda termina | esperar | aviso de escritorio «Terminado · N pasos» si la pestaña no está delante |
 | [ ] | tablero desde el agente | «crea una tarea: probar el agente» | la tarea aparece en el tablero **sin** inventar `fs_write` |
 | [ ] | alarma desde el agente | «avísame en 2 minutos» | crea la alarma (se ve en el reloj); suena a los 2 min |
+| [ ] | `/gauntlet 5 Crear hola.txt con la palabra hola \| existe hola.txt` | lanzar (con Ornith cargado y nada más) | devuelve un id `G00x`; `/gauntlet-estado G00x` enseña la tarea y su estado; en `C:\AI\GAUNTLETS\G00x` hay `.git`, `registro.md` y, al terminar, `informe.md`; el tablero general **no** enseña la tarea |
 
 ## Zona D · Tablero de tareas
 

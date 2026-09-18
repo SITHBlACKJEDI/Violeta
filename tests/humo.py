@@ -46,7 +46,7 @@ GETS = [
     "/api/laboratorio", "/api/rutas", "/api/personality", "/api/personality/full",
     "/api/personality/evolution", "/api/user/profile", "/api/user/setup", "/api/users",
     "/api/greeting", "/api/agent/state", "/api/agent/memory", "/api/deshacer/historial",
-    "/api/fs/sandbox", "/api/parar", "/api/ajustes",
+    "/api/fs/sandbox", "/api/parar", "/api/ajustes", "/api/gauntlet", "/api/cerebro_wiki",
 ]
 
 fallos = 0
