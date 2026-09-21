@@ -2012,7 +2012,12 @@ let colaTexto = '', destinoTexto = null, tecleando = null;
 function empezarAEscribir() {
     if (destinoTexto) return;
     matarLineaViva();
-    destinoTexto = cliPrint('', 'cli-ok');
+    // EN SU FRANJA. Aqui nace la burbuja de la respuesta cuando llega
+    // escribiendose, que es el camino de todos los dias; el otro --de
+    // golpe, en `case 'fin'`-- solo corre si el texto no vino por trozos.
+    // La franja se puso en el segundo y se olvido en el primero, asi que en
+    // la pantalla de Alfa la respuesta no llevaba rail.
+    destinoTexto = cliPrint('', 'cli-ok', FRANJA_RESPUESTA);
     destinoTexto.dataset.escrito = '';
     const cursor = document.createElement('span');
     cursor.className = 'cli-cursor';
@@ -2073,6 +2078,7 @@ const MARCAS_POR_DEFECTO = {
 // TERMINAL DEL AGENTE»: peticion de Alfa / proceso de Violeta / respuesta.
 // El mapa vive aqui y no dentro del switch para que anadir un evento nuevo
 // obligue a decidir a que franja pertenece.
+const FRANJA_PETICION = 'cli-b-peticion';
 const FRANJA_PROCESO = 'cli-b-proceso';
 const FRANJA_RESPUESTA = 'cli-b-respuesta';
 
@@ -2260,7 +2266,8 @@ const COMANDOS = {
 
 async function comandoCli(linea) {
     const nombre = linea.split(/\s+/)[0].toLowerCase();
-    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(linea)}</span>`);
+    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(linea)}</span>`,
+                 FRANJA_PETICION);
     const cmd = COMANDOS[nombre];
     if (!cmd) {
         cliPrint(`No conozco ${nombre}. Prueba /ayuda.`, 'cli-warn');
@@ -2286,7 +2293,8 @@ function agenteTrabajando(si) {
 async function runAgentInstruction(instruction) {
     agentHistory.push(instruction);
     agentHistIdx = agentHistory.length;
-    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`);
+    cliPrintHtml(`<span class="cli-cmd">$&gt; ${escapeHtml(instruction)}</span>`,
+                 FRANJA_PETICION);
     agenteTrabajando(true);
     // EL CRONOMETRO DE LA TANDA. Alfa lo pidio el 15 de septiembre: «una
     // miniatura contando el tiempo en que dio la respuesta, para tener esa

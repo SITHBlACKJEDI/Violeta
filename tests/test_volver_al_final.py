@@ -86,19 +86,29 @@ class ElRotuloDiceLoQuePasa(unittest.TestCase):
 class SigueSiendoVisible(unittest.TestCase):
     """Si el estilo se pierde, el arreglo no sirve de nada."""
 
-    def test_el_boton_sigue_pegado_al_borde_de_abajo(self):
+    @staticmethod
+    def regla() -> str:
+        """El cuerpo de `.volver-abajo`, hasta su llave de cierre.
+
+        NI 400 NI 800 CARACTERES. Estas dos pruebas se escribieron mirando una
+        ventana fija y han fallado DOS veces por eso, las dos sin que hubiera
+        nada roto: la primera al crecer la regla, y el 21 de septiembre de 2026
+        al añadirle un comentario de seis líneas que empujó el `z-index` más
+        allá del carácter 800. Una prueba que se rompe cuando alguien comenta
+        el código enseña a no comentarlo. Se lee la regla entera y se acabó.
+        """
         i = CSS.index(".volver-abajo {")
-        bloque = CSS[i:i + 400]
-        self.assertIn("sticky", bloque,
+        return CSS[i:CSS.index("}", i)]
+
+    def test_el_boton_sigue_pegado_al_borde_de_abajo(self):
+        self.assertIn("sticky", self.regla(),
                       "sin sticky hay que colocarlo a ojo, y el ojo se queda "
                       "viejo en cuanto crece el promptiador")
 
     def test_y_por_encima_de_lo_demas(self):
-        i = CSS.index(".volver-abajo {")
-        # La regla ocupa mas de 400 chars: la ventana corta dejaba fuera
-        # el z-index y la prueba fallaba por mirar poco, no por un fallo.
-        m = re.search(r"z-index:\s*(\d+)", CSS[i:i + 800])
-        self.assertTrue(m and int(m.group(1)) >= 10)
+        m = re.search(r"z-index:\s*(\d+)", self.regla())
+        self.assertIsNotNone(m, "sin z-index lo tapa el promptiador")
+        self.assertGreaterEqual(int(m.group(1)), 10)
 
 
 if __name__ == "__main__":
