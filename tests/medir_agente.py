@@ -55,8 +55,18 @@ def correr(n, texto):
             pasos += 1
         if d.get("tipo") in ("fin", "error"):
             fin = d
+    # El bucle emite `fin` SIN `status` cuando termina bien (agent_mode.py,
+    # la salida normal) y CON `status` cuando sale por `terminar()`. Medido
+    # el 21-sep: la primera tanda etiqueto «sin fin» doce tareas que habian
+    # terminado. Un `fin` con respuesta es un `done`.
+    if fin is None:
+        estado = "sin fin"
+    elif fin.get("tipo") == "error":
+        estado = fin.get("status") or "error"
+    else:
+        estado = fin.get("status") or "done"
     return {"n": n, "segundos": round(time.time() - t0), "pasos": pasos,
-            "estado": (fin or {}).get("status", "sin fin"),
+            "estado": estado,
             "respuesta": ((fin or {}).get("respuesta") or (fin or {}).get("error") or "")[:120]}
 
 
