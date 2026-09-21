@@ -188,6 +188,66 @@ class VioletaAgent:
                 learnings.append(match.group(1).strip())
         return learnings
 
+    def _contestar_con_lo_buscado(self, texto: str, consultas: list, user_message: str,
+                                  system: str, temperature: float, user: str) -> str:
+        """Segunda pasada: lo que la búsqueda encontró, de vuelta al modelo, y su respuesta pegada a la primera.
+
+        21 de septiembre de 2026. Hasta hoy [MEMORY:search] se ejecutaba
+        DESPUÉS de que el modelo había escrito, y el resultado iba a daily_log:
+        el modelo decía «no lo sé», luego buscaba, y lo encontrado no lo leía
+        nadie. Un modelo no puede buscar algo si no sabe que existe; y si lo
+        busca, alguien tiene que leerle el resultado.
+
+        Se PEGA en vez de sustituir porque en el camino con streaming el primer
+        texto ya se enseñó: no se puede des-decir. UNA vuelta como mucho: la
+        segunda respuesta no puede pedir una tercera. Y si no se encontró nada,
+        no se gasta una vuelta de modelo: una línea honesta y se sigue.
+        """
+        from .herramientas.memoria import lineas_de_resultados
+        encontrados, vistos = [], set()
+        for consulta in consultas:
+            if not consulta:
+                continue
+            for r in self.memory.search(consulta):
+                huella = json.dumps(r.get("data", {}), sort_keys=True, ensure_ascii=False)
+                if huella not in vistos:
+                    vistos.add(huella)
+                    encontrados.append(r)
+        lineas = lineas_de_resultados(encontrados[:12])
+        que = ", ".join(f"«{c}»" for c in consultas if c) or "«»"
+        try:
+            from .bitacora import anotar
+            anotar(f"segunda pasada de memoria: {que} → {len(encontrados)} resultados", donde="chat")
+        except Exception:
+            pass
+
+        if not lineas:
+            aviso = f"(Busqué {que} en mi memoria y no tengo nada guardado sobre eso.)"
+            return f"{texto}\n\n{aviso}".strip() if texto else aviso
+
+        bloque = ("RESULTADO DE TU BÚSQUEDA EN MEMORIA (dato real, leído del almacén "
+                  "ahora mismo; no lo adivines ni lo contradigas):\n"
+                  + "\n".join(f"  · {l}" for l in lineas)
+                  + "\n\nContesta AHORA a la pregunta del usuario con esto, en una o dos "
+                    "frases. No vuelvas a buscar ni emitas [MEMORY:search].")
+        r2 = self.router.generate(user_message, system + "\n\n" + bloque, temperature)
+        if not r2.get("success") or not (r2.get("content") or "").strip():
+            # Sin segunda respuesta, al menos el dato: es lo que Alfa quería saber.
+            return f"{texto}\n\nEn mi memoria tengo: {'; '.join(lineas[:3])}".strip()
+
+        segunda = limpiar_pensamiento(r2["content"])
+        segunda, _ = quitar_llamadas_inventadas(segunda)
+        segunda, acciones2 = self._parse_memory_blocks(segunda)
+        segunda, _ = self._parse_animo(segunda)
+        # Guardados y borrados de la segunda vuelta sí valen; otra búsqueda, no.
+        for a in acciones2:
+            if a.get("type") != "search":
+                self._execute_memory_action(a, user=user)
+        segunda = segunda.strip()
+        if not segunda:
+            return texto
+        return f"{texto}\n\n{segunda}".strip() if texto else segunda
+
     # === PARSER DE BLOQUES [MEMORY:*] ===
     def _parse_memory_blocks(self, content: str) -> tuple[str, list]:
         """Extrae bloques [MEMORY:*] del output del modelo.
@@ -772,9 +832,15 @@ class VioletaAgent:
                               approved_step, agent_backend, agent_model,
                               texto_ya_generado=completo)
 
-        # Lo que quedó en el buffer y sí era visible (no era una marca).
+        # Lo que quedó en el buffer y sí era visible (no era una marca), MÁS lo
+        # que la segunda pasada de memoria haya añadido detrás. Si el texto ya
+        # enseñado acababa en espacio o salto y `chat()` lo recortó, se compara
+        # sin esa cola: si no, el dato de la segunda pasada no llegaría a la
+        # pantalla y sólo viviría en el evento `fin`.
         limpio = resultado.get("content", "")
         ya_enviado = completo[:visible_hasta]
+        if not limpio.startswith(ya_enviado):
+            ya_enviado = ya_enviado.rstrip()
         if limpio.startswith(ya_enviado) and len(limpio) > len(ya_enviado):
             yield {"tipo": "texto", "fragmento": limpio[len(ya_enviado):]}
 
@@ -870,6 +936,14 @@ class VioletaAgent:
             for action in actions:
                 note = self._execute_memory_action(action, user=user)
                 memory_notes.append(note)
+
+            # LA SEGUNDA PASADA. Si el modelo pidió buscar, lo que se encontró
+            # vuelve al modelo y contesta con ello. Ver _contestar_con_lo_buscado.
+            consultas = [a.get("data", {}).get("query", "") for a in actions
+                         if a.get("type") == "search"]
+            if consultas:
+                clean_content = self._contestar_con_lo_buscado(
+                    clean_content, consultas, user_message, system, temperature, user)
 
             # Si hubo acciones, registrarlas en daily_log para auditoría
             if memory_notes:
