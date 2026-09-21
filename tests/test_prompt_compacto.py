@@ -102,7 +102,15 @@ class TestElPromptEntero(VioletaTestCase):
     # verificada vale más que un número redondo; se recortó su cabecera en 43
     # caracteres antes de mover el tope, y va el ÚLTIMO para no romper la
     # caché de prefijo de llama.cpp cada minuto.
-    TOPE = 6500
+    #
+    # 21 DE SEPTIEMBRE: +9 por `fs_grep`, la herramienta de buscar TEXTO dentro
+    # de los archivos. Nueve caracteres —el contador de herramientas y su
+    # familia— a cambio de lo que costaba no tenerla: ese mismo dia, «busca en
+    # core donde aparece TECHO_RAZONAR» le costo al agente CUATRO pasos y 3
+    # minutos 45 (fs_search por nombre, findstr sin UTF-8, y un os.walk a mano
+    # con python_run). Con ella: un paso y 35 ms, medido. El tope vigila que el
+    # prompt no se infle solo, no que Violeta no aprenda a hacer su trabajo.
+    TOPE = 6600
 
     def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
         prompt = VioletaAgent()._build_context()

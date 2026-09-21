@@ -375,6 +375,129 @@ def delete(path_str: str, confirm: bool = False) -> dict:
         return {"success": False, "error": str(e)}
 
 
+# --- Buscar TEXTO dentro de los archivos ------------------------------------
+# Carpetas que no se miran nunca. No es optimizacion: son las que hacen que una
+# busqueda de dos segundos tarde treinta y devuelva ruido. `__pycache__` tiene
+# una copia compilada de cada .py, asi que CADA coincidencia saldria dos veces.
+SALTAR_CARPETAS = {
+    "__pycache__", ".git", ".hg", ".svn", "node_modules", ".venv", "venv",
+    "env", ".idea", ".vscode", "dist", "build", ".mypy_cache", ".pytest_cache",
+    ".ruff_cache", "site-packages", ".next", ".cache",
+}
+
+# Una linea de un .js minificado son 200 KB. Entera, en el prompt, se come el
+# contexto de una tanda. Se recorta ALREDEDOR de la coincidencia, no al
+# principio: el trozo que importa es el que se buscaba.
+MAX_LINEA_GREP = 240
+
+# Archivos mas grandes que esto no se leen para buscar. Un volcado de 80 MB no
+# es codigo, y leerlo bloquea la busqueda de lo que si lo es.
+MAX_GREP_BYTES = 2_000_000
+
+# Tope duro de archivos revisados, para que una carpeta con medio disco dentro
+# no deje a Violeta colgada sin decir por que.
+MAX_GREP_ARCHIVOS = 4000
+
+
+def _recortar_linea(linea: str, donde: int, largo: int) -> str:
+    """El trozo de la linea que rodea la coincidencia, con puntos si se corto."""
+    linea = linea.rstrip()
+    if len(linea) <= MAX_LINEA_GREP:
+        return linea.strip()
+    margen = max(0, (MAX_LINEA_GREP - largo) // 2)
+    ini = max(0, donde - margen)
+    fin = min(len(linea), donde + largo + margen)
+    trozo = linea[ini:fin].strip()
+    return ("..." if ini > 0 else "") + trozo + ("..." if fin < len(linea) else "")
+
+
+def grep_files(path_str: str, texto: str, max_results: int = 60,
+               ignorar_caso: bool = True, extension: str = "") -> dict:
+    """Busca TEXTO dentro de los archivos y devuelve archivo, linea y el trozo.
+
+    POR QUE EXISTE, con fecha y coste — 21 de septiembre de 2026. Alfa le pidio
+    al agente «busca en core donde aparece TECHO_RAZONAR» y le costo CUATRO
+    pasos y 3 minutos 45: `fs_search` no encontro nada porque busca por NOMBRE
+    de archivo, `findstr /S /I` por la shell devolvio `exit 1` porque no lee
+    UTF-8, y lo resolvio un `os.walk` improvisado con `python_run`. El modelo
+    acerto las cuatro veces: la que faltaba era esta funcion.
+
+    LO QUE HACE Y UN GREP PELADO NO HARIA:
+      - lee UTF-8 y no se cae con lo que no lo sea (por eso fallo `findstr`);
+      - se salta binarios --un .docx es un ZIP y daria basura con exito-- y las
+        carpetas de basura, empezando por `__pycache__`, que duplicaria cada
+        coincidencia;
+      - recorta la linea ALREDEDOR de lo encontrado, no al principio;
+      - devuelve `count` con el TOTAL y `truncated` cuando no caben todas. Un
+        recorte callado es peor que no ensenar nada (regla del 15 de sept).
+
+    Acepta una carpeta o un archivo suelto. Nunca lanza.
+    """
+    texto = (texto or "").strip()
+    if not path_str:
+        return {"success": False, "error": "Falta la carpeta o el archivo donde buscar."}
+    if not texto:
+        return {"success": False,
+                "error": "Falta el texto que hay que buscar dentro de los archivos."}
+    if not is_path_allowed(path_str):
+        return {"success": False, "error": f"Path fuera del sandbox: {path_str}"}
+
+    raiz = _normalize(path_str)
+    if not raiz.exists():
+        return {"success": False, "error": f"No existe: {raiz}"}
+
+    aguja = texto.lower() if ignorar_caso else texto
+    sufijo = ("." + extension.lstrip(".").lower()) if extension else ""
+
+    def candidatos():
+        if raiz.is_file():
+            yield raiz
+            return
+        for actual, dirs, archivos in os.walk(raiz):
+            # Poda IN PLACE: `os.walk` respeta lo que se quite de `dirs`, asi
+            # que node_modules no se recorre, no es que se descarte despues.
+            dirs[:] = [d for d in dirs
+                       if d not in SALTAR_CARPETAS and not d.startswith(".")]
+            for nombre in archivos:
+                if sufijo and not nombre.lower().endswith(sufijo):
+                    continue
+                yield Path(actual) / nombre
+
+    resultados, total, revisados, saltados = [], 0, 0, 0
+    for archivo in candidatos():
+        if revisados >= MAX_GREP_ARCHIVOS:
+            break
+        try:
+            if archivo.stat().st_size > MAX_GREP_BYTES or is_binary(archivo):
+                saltados += 1
+                continue
+            contenido = archivo.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError, ValueError):
+            # Un archivo ilegible se salta: tumbar la busqueda entera por uno
+            # es perder las coincidencias de los otros mil.
+            saltados += 1
+            continue
+        revisados += 1
+        if aguja not in (contenido.lower() if ignorar_caso else contenido):
+            continue
+        for n, linea in enumerate(contenido.splitlines(), 1):
+            donde = (linea.lower() if ignorar_caso else linea).find(aguja)
+            if donde < 0:
+                continue
+            total += 1
+            if len(resultados) < max_results:
+                resultados.append({
+                    "archivo": str(archivo).replace(chr(92), "/"),
+                    "linea": n,
+                    "texto": _recortar_linea(linea, donde, len(texto)),
+                })
+
+    return {"success": True, "path": str(raiz), "texto": texto,
+            "count": total, "results": resultados,
+            "revisados": revisados, "saltados": saltados,
+            "truncated": total > len(resultados)}
+
+
 def search_files(path_str: str, pattern: str, max_results: int = 100) -> dict:
     """Búsqueda simple por nombre (glob-like). pattern es substring."""
     if not path_str or not pattern:

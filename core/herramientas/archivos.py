@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ..filesystem import (
     list_dir, read_file, write_file, edit_file, mkdir,
-    delete as borrar, search_files,
+    delete as borrar, search_files, grep_files,
 )
 from .base import Herramienta
 
@@ -91,8 +91,9 @@ class FsRead(Herramienta):
 class FsSearch(Herramienta):
     nombre = "fs_search"
     descripcion = ("Busca ARCHIVOS por nombre dentro de un directorio. Solo "
-                   "nombres de archivo, no contenido ni informacion: para "
-                   "saber algo del mundo es web_buscar.")
+                   "nombres de archivo: para buscar TEXTO DENTRO de los "
+                   "archivos —donde aparece o donde se define algo— es "
+                   "fs_grep, y para saber algo del mundo es web_buscar.")
     args = {"path": "string", "pattern": "string", "max_results": "int opcional"}
     icono = "🔍"
 
@@ -110,6 +111,77 @@ class FsSearch(Herramienta):
 
     def resumen(self, resultado):
         return f"{_r(resultado).get('count', 0)} resultados"
+
+
+class FsGrep(Herramienta):
+    """Buscar TEXTO dentro de los archivos. Ver `filesystem.grep_files`.
+
+    LA DESCRIPCION SE NOMBRA CON FS_SEARCH A PROPOSITO, y al revés también.
+    Las dos se llaman «buscar» y el modelo tiene que elegir entre ellas en un
+    segundo: si la descripción no dice en qué se diferencian, elige a cara o
+    cruz. Es el fallo del 7 de septiembre —`fs_list` tres veces en vez de
+    `tareas_ver`— con otra ropa. Aquí van las palabras con las que Alfa
+    pregunta de verdad: «dónde aparece», «dónde se define», «en qué archivo
+    está», «busca en la carpeta».
+    """
+
+    nombre = "fs_grep"
+    descripcion = ("Busca TEXTO DENTRO de los archivos de una carpeta y te dice "
+                   "archivo y numero de linea. Es la que se usa cuando Alfa "
+                   "pregunta donde aparece algo, donde se define una funcion o "
+                   "variable, en que archivo esta escrita una frase, o te pide "
+                   "buscar dentro del codigo. Lee UTF-8, se salta binarios y "
+                   "__pycache__. Para buscar por NOMBRE de archivo es fs_search, "
+                   "no esta.")
+    args = {"path": "carpeta o archivo donde buscar (absoluta; si falta, el directorio de trabajo)",
+            "texto": "el texto que hay que encontrar dentro de los archivos",
+            "extension": "opcional, para mirar solo un tipo: py, js, md",
+            "max_results": "int opcional, por defecto 60"}
+    icono = "🔎"
+
+    def _texto(self, args) -> str:
+        # El modelo lo llama de cuatro maneras distintas y todas quieren lo
+        # mismo. Rechazarle el sinonimo le cuesta un paso y no ensena nada.
+        for clave in ("texto", "patron", "consulta", "pattern", "query"):
+            v = str(args.get(clave) or "").strip()
+            if v:
+                return v
+        return ""
+
+    def ejecutar(self, args, cwd):
+        return grep_files(
+            str(args.get("path") or cwd),
+            self._texto(args),
+            max_results=int(args.get("max_results", 60) or 60),
+            ignorar_caso=str(args.get("ignorar_caso", "1")).lower() not in ("0", "false", "no"),
+            extension=str(args.get("extension") or ""),
+        )
+
+    def para_humano(self, args):
+        return f"🔎 Buscar el texto '{self._texto(args)[:40]}' en {args.get('path', '?')}"
+
+    def para_modelo(self, resultado, tope=1600):
+        r = _r(resultado)
+        if not r.get("success"):
+            return r.get("error", "falló")
+        if not r.get("count"):
+            return (f"No aparece «{r.get('texto')}» en ningún archivo de "
+                    f"{r.get('path')} ({r.get('revisados', 0)} revisados). "
+                    f"No te lo inventes: si esperabas encontrarlo, prueba con "
+                    f"otra palabra o en otra carpeta.")
+        lineas = [f"{h['archivo']}:{h['linea']}: {h['texto']}"
+                  for h in r.get("results", [])]
+        return (f"«{r.get('texto')}» aparece {r.get('count')} vez/veces:\n"
+                + self.recorte(lineas, 25, "coincidencias", r.get("count", 0)))[:tope]
+
+    def resumen(self, resultado):
+        r = _r(resultado)
+        if not r.get("success"):
+            return r.get("error", "falló")
+        n = r.get("count", 0)
+        donde = len({h["archivo"] for h in r.get("results", [])})
+        return (f"{n} coincidencia(s) en {donde} archivo(s)" if n
+                else f"sin coincidencias ({r.get('revisados', 0)} archivos revisados)")
 
 
 class FsCwd(Herramienta):
@@ -224,5 +296,8 @@ class FsDelete(Herramienta):
 
 
 # En el orden en que estaban en AGENT_TOOLS, para que el prompt no cambie.
-TODAS = [FsList(), FsRead(), FsSearch(), FsCwd(), FsMkdir(), FsWrite(),
-         FsEdit(), FsDelete()]
+# `fs_grep` va pegada a `fs_search` y no al final: son las dos «buscar» y el
+# modelo las lee seguidas, que es justo cuando puede comparar sus descripciones
+# y elegir bien. Añadida el 21-sep-2026.
+TODAS = [FsList(), FsRead(), FsSearch(), FsGrep(), FsCwd(), FsMkdir(),
+         FsWrite(), FsEdit(), FsDelete()]
