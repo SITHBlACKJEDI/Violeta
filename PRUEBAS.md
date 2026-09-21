@@ -195,6 +195,17 @@ datos y no con la última impresión.
 
 ---
 
+## El banco de elección de herramienta (con modelo)
+
+`python tests/banco_eleccion.py --etiqueta <nombre>` — 30 peticiones en
+castellano, una por familia de herramientas y seis del tablero (el fallo del
+7 de septiembre). Mide sólo qué herramienta elige el modelo en su **primer**
+paso. La nota va a `data/banco_eleccion.jsonl` con fecha, modelo y etiqueta.
+
+**Regla:** se corre ANTES de tocar una descripción de herramienta o de añadir
+una (etiqueta `antes`), y otra vez DESPUÉS. Si la nota no sube, se dice; no se
+marca como victoria. Con la máquina libre y ningún otro modelo cargado.
+
 ## Lo que falta probar y todavía no tiene casilla
 
 - Voz (PLAY y audio de entrada): no construido.
