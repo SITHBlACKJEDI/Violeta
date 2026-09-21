@@ -724,11 +724,16 @@ def execute_step(step: dict, cwd: str, auto_confirm: bool = False,
     tool_def = next((t for t in disponibles if t["name"] == action), None)
     if not tool_def:
         # Decir solo "desconocida" la deja adivinando, y adivino cinco nombres
-        # distintos seguidos. Se le dicen los que hay.
-        nombres = ", ".join(t["name"] for t in disponibles)
+        # distintos seguidos. Se le dicen los que hay. Y DELANTE, los parecidos
+        # (21-sep): con cuarenta nombres la lista es un párrafo, y quien escribió
+        # `tareas_listar` necesita leer `tareas_ver` en la primera línea.
+        import difflib
+        nombres_lista = [t["name"] for t in disponibles]
+        parecidas = difflib.get_close_matches(action, nombres_lista, n=4, cutoff=0.6)
+        pista = f"¿Quisiste decir {', '.join(parecidas)}? " if parecidas else ""
         return {"success": False,
-                "error": (f"No existe la herramienta '{action}'. Las que hay son: "
-                          f"{nombres}. Para contestarle a Alfa usa 'responder'.")}
+                "error": (f"No existe la herramienta '{action}'. {pista}Las que hay son: "
+                          f"{', '.join(nombres_lista)}. Para contestarle a Alfa usa 'responder'.")}
 
     if tool_def["requires_confirm"] and not auto_confirm:
         return {
