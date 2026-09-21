@@ -408,6 +408,20 @@ def desenvolver_respuesta(texto: str) -> str:
     """
     limpio = (texto or "").strip()
 
+    # EL DIALECTO NATIVO DEL MODELO, fuera del remate. El 21 de septiembre de
+    # 2026 una tanda termino con dos `<tool_call><function=Alpha_Everything>`
+    # en la respuesta final: un nombre de herramienta que no existe y un
+    # formato que Alfa lee como registro real. Import perezoso porque
+    # `core.agent` importa este modulo.
+    try:
+        from .agent import quitar_tool_calls_nativas
+        limpio, _n = quitar_tool_calls_nativas(limpio)
+        if _n and not limpio.strip():
+            limpio = ("Me quede a medias intentando usar otra herramienta. "
+                      "Dime si quieres que siga.")
+    except Exception:
+        pass
+
     # Quitar la valla de markdown si la trae. El 2026-09-02 a "qué noticias hay
     # hoy" le llegó a Alfa un ```json {"thinking": ...} entero en pantalla.
     if limpio.startswith("```"):
@@ -1065,9 +1079,24 @@ def run_agent_loop(
                         "args": args,
                         "reason": content or f"Ejecutar {action}",
                     })
+                # EL PLAN NOMBRA LA QUE SE VA A EJECUTAR, que es `steps[0]`.
+                #
+                # 21 de septiembre de 2026, probandola Alfa: el terminal dijo
+                # «Ejecutar biblio_buscar» y debajo salio «Buscar en la
+                # memoria». No se equivoco de herramienta: se equivoco de
+                # ROTULO. El modelo puede pedir varias en un turno, el bucle
+                # las hace de una en una —a proposito— y esta linea usaba
+                # `action`, que al salir del bucle de arriba vale la ULTIMA.
+                #
+                # Y se dice cuantas mas pidio: callarlo deja a Alfa creyendo
+                # que se perdieron dos, cuando lo que pasa es que van en fila.
+                primera = steps[0]["action"] if steps else action
+                sobran = max(0, len(steps) - 1)
                 plan = {
                     "thinking": content,
-                    "plan": f"Ejecutar {action}",
+                    "plan": (f"Ejecutar {primera}" + (
+                        f" (y {sobran} más que pidió a la vez: van de una en una)"
+                        if sobran else "")),
                     "steps": steps,
                 }
             else:
@@ -1183,6 +1212,21 @@ def run_agent_loop(
         # sabe que el resultado sera el mismo, y lo que falta es contestar.
         huella = _huella(step.get("action"), step.get("args"))
         if huella in hechos:
+            # Y SE DICE QUE SE SALTA. Hasta el 21 de septiembre de 2026 esta
+            # rama hacia `continue` sin emitir nada: en pantalla quedaba la
+            # linea del plan y ningun resultado debajo, asi que Alfa leyo
+            # «Ejecutar memoria_buscar» tres veces seguidas y creyo que lo
+            # habia hecho tres veces. Es la misma familia que las cuatro
+            # salidas del bucle sin `fin` del 2 de septiembre: una rama que
+            # cumple su trabajo y no deja huella. Un paso saltado tiene que
+            # decir que se salta.
+            emitir("repetido", {
+                "paso": step_num + 1,
+                "accion": step.get("action"),
+                "args": step.get("args"),
+                "humano": step_to_human(step),
+                "motivo": step.get("reason", ""),
+            })
             history.append({
                 "human": step_to_human(step),
                 "action": step.get("action"),

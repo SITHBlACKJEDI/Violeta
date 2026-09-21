@@ -97,6 +97,79 @@ def quitar_llamadas_inventadas(texto: str) -> tuple[str, int]:
     return limpio.strip(), n
 
 
+# --- El dialecto NATIVO del modelo -----------------------------------------
+# `quitar_llamadas_inventadas` (arriba) caza el dialecto JSON, que fue el que
+# se midio el 15 de septiembre. El 21 salio el otro, el XML de Qwen, y pasaba
+# entero a la pantalla de Alfa dos veces: en el chat y al final de una tanda
+# del agente.
+#
+# Y el bloque del chat ERA una peticion de buscar en memoria. La segunda
+# pasada escucha `[MEMORY:search]`; el modelo pidio lo mismo en su idioma y
+# nadie le escucho. Exigirle un dialecto que no habla es dejar de escucharle,
+# asi que estos bloques primero se ENTIENDEN y luego se quitan.
+#
+# LA REGLA ES ESTRECHA A PROPOSITO, como la de al lado: solo cuenta un
+# `<tool_call>` que ademas lleve dentro `<function`, `<parameter` o un
+# `"name"`. Violeta habla de su propio codigo a menudo y un `<tool_call>`
+# mencionado en una frase no es una llamada.
+_TOOL_CALL = re.compile(r"<tool_call>(.*?)(?:</tool_call>|\Z)",
+                        re.DOTALL | re.IGNORECASE)
+_PARECE_LLAMADA = re.compile(r"<function|<parameter|\"name\"\s*:|\"arguments\"\s*:",
+                             re.IGNORECASE)
+_NOMBRE_LLAMADO = re.compile(
+    r"<function[=\s\"']+([A-Za-z0-9_.-]+)|\"name\"\s*:\s*\"([A-Za-z0-9_.-]+)\"",
+    re.IGNORECASE)
+_HUELE_A_MEMORIA = re.compile(r"memor", re.IGNORECASE)
+_CONSULTA_DENTRO = re.compile(
+    r"\"(?:query|consulta|texto|clave|q)\"\s*:\s*\"([^\"]{1,200})\"",
+    re.IGNORECASE)
+
+
+def _bloques_nativos(texto: str):
+    """Los `<tool_call>` que de verdad parecen una llamada. (match, contenido)."""
+    if not texto or "<tool_call" not in texto.lower():
+        return []
+    return [m for m in _TOOL_CALL.finditer(texto)
+            if _PARECE_LLAMADA.search(m.group(1) or "")]
+
+
+def quitar_tool_calls_nativas(texto: str) -> tuple[str, int]:
+    """Quita los `<tool_call>` del dialecto nativo. Devuelve el texto y cuantos.
+
+    Tambien se los come cortados a medias: el techo de tokens parte el bloque
+    y un patron que exigiera `</tool_call>` lo dejaria entero en pantalla, que
+    es el caso peor porque el trozo suelto parece un fallo de la aplicacion.
+    """
+    bloques = _bloques_nativos(texto)
+    if not bloques:
+        return texto, 0
+    fuera = texto
+    for m in reversed(bloques):
+        fuera = fuera[:m.start()] + fuera[m.end():]
+    fuera = re.sub(r"\n{3,}", "\n\n", fuera)
+    return fuera.strip(), len(bloques)
+
+
+def consultas_de_memoria_nativas(texto: str) -> list[str]:
+    """Las consultas de los `<tool_call>` que piden buscar en memoria.
+
+    Da igual como llame el modelo a la herramienta --`memory_search`,
+    `memoria_buscar`, `search_memory`--: lo que cuenta es que el nombre huela a
+    memoria y que el bloque traiga una consulta. Si no la trae, no se inventa
+    ninguna: buscar por una palabra adivinada devolveria algo que no pidio.
+    """
+    fuera = []
+    for m in _bloques_nativos(texto):
+        dentro = m.group(1) or ""
+        nombres = ["".join(g for g in par if g) for par in _NOMBRE_LLAMADO.findall(dentro)]
+        if not any(_HUELE_A_MEMORIA.search(n) for n in nombres):
+            continue
+        q = _CONSULTA_DENTRO.search(dentro)
+        if q and q.group(1).strip():
+            fuera.append(q.group(1).strip())
+    return fuera
+
+
 def limpiar_pensamiento(texto: str) -> str:
     """Quita el razonamiento del modelo del texto que ve Alfa.
 
@@ -929,6 +1002,31 @@ class VioletaAgent:
                            donde="chat")
                 except Exception:
                     pass
+            # EL DIALECTO NATIVO, que es el otro y pasaba entero. Primero se
+            # ENTIENDE y luego se quita: el 21-sep Ornith pidio buscar en
+            # memoria con <tool_call> en vez de [MEMORY:search], y la peticion
+            # se perdio —Violeta dijo «no lo tengo a mano», pidio buscar, nadie
+            # la escucho, y el bloque crudo llego a la pantalla de Alfa—.
+            _consultas_nativas = consultas_de_memoria_nativas(raw_content)
+            raw_content, _nativas = quitar_tool_calls_nativas(raw_content)
+            if _nativas:
+                # Se anota igual que las inventadas, y por el mismo motivo:
+                # saber cada cuanto pasa es la mitad de arreglarlo del todo.
+                try:
+                    from .bitacora import anotar
+                    anotar(f"el modelo pidio {_nativas} herramienta(s) con su "
+                           f"dialecto <tool_call> en el chat; "
+                           f"{len(_consultas_nativas)} eran de memoria",
+                           donde="chat")
+                except Exception:
+                    pass
+            if _nativas and not raw_content.strip() and not _consultas_nativas:
+                # Intento usar una herramienta desde el chat, que no es donde
+                # se usan. Sin esta linea la burbuja queda VACIA, y una burbuja
+                # vacia es indistinguible de que Violeta no funcione.
+                raw_content = ("Iba a usar una herramienta desde el chat, que no es "
+                               "donde se usan. Pídemelo otra vez y lo hago en modo "
+                               "agente.")
             # Parsear bloques [MEMORY:*] ejecutándolos en backend
             clean_content, actions = self._parse_memory_blocks(raw_content)
             clean_content, animo = self._parse_animo(clean_content)
@@ -941,6 +1039,8 @@ class VioletaAgent:
             # vuelve al modelo y contesta con ello. Ver _contestar_con_lo_buscado.
             consultas = [a.get("data", {}).get("query", "") for a in actions
                          if a.get("type") == "search"]
+            # Las que pidio en su propio idioma valen igual que las nuestras.
+            consultas += [q for q in _consultas_nativas if q not in consultas]
             if consultas:
                 clean_content = self._contestar_con_lo_buscado(
                     clean_content, consultas, user_message, system, temperature, user)
