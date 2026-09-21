@@ -25,14 +25,48 @@ checkpoint en git → informe), probada con un router falso; la primera corrida
 real (Gauntlet Zero) está pendiente de la máquina libre. Spec, plan y
 Architecture Delta en `docs/superpowers/`.
 
+**21 de septiembre.** El **Bloque 0** (la memoria que olvidaba en silencio)
+está hecho con prueba primero: cada recorte del bloque de memoria dice cuántos
+faltan y un índice de claves intercalado nombra lo que no cupo; `[MEMORY:search]`
+provoca una segunda pasada que contesta con el dato; `memoria_buscar` es la
+herramienta 41 del registro; un nombre de herramienta inexistente recibe el
+parecido con `difflib`. **Banco de elección de herramienta** (`tests/banco_eleccion.py`,
+30 peticiones → primer paso): línea de partida con Ornith **25/30**, las seis
+del tablero acertadas. Medida en el vault.
+
+**La sesión de pruebas de Alfa, esa misma tarde** (él delante, Violeta viva),
+encontró siete cosas y las siete están arregladas con prueba:
+
+- **`fs_grep`, la herramienta que no existía.** «Busca en core dónde aparece
+  TECHO_RAZONAR» le costaba al agente **4 pasos y 3 min 45** (`fs_search`
+  busca por nombre, `findstr` no lee UTF-8, lo salvó un `os.walk` a mano).
+  Ahora: **1 paso y 35 ms**. Eran 41 herramientas y ninguna buscaba texto.
+- **El dialecto `<tool_call>` del modelo llegaba crudo a la pantalla**, en
+  chat y en agente. Y peor: uno de esos bloques *era* una petición de buscar
+  en memoria, y se perdía. Ahora primero se entiende y luego se quita.
+- **El terminal anunciaba una herramienta y ejecutaba otra** (el evento `plan`
+  nombraba la última de la tanda, no la que se ejecuta) y **callaba los pasos
+  que saltaba**, así que «Ejecutar memoria_buscar» salía tres veces con una
+  sola ejecución debajo.
+- **Skills, Piel y Paneles estaban recortados fuera de la pantalla**, así que
+  no había forma de cambiar la piel. De ahí el ámbar que Alfa creía del
+  código: era su piel «neuromante».
+- **Piel VIOLETA**, la de la casa: azul eléctrico, blanco helado, el brillo en
+  los cantos. Es la primera de las once y la de un usuario nuevo.
+- **Las tres franjas del terminal**: petición / proceso / respuesta, con rail
+  y sangría, medidas en el navegador.
+- **El despliegue de Memoria**: `flex: 1 1 auto` la dejaba en 10 px con 18
+  recuerdos dentro; ahora 430, con Config fijo, y se repliega sola a los 6 s
+  con cuatro frenos.
+
 **El 2 de septiembre pasó de proyecto personal a producto**: se vende el
 **2 de diciembre de 2026** como ejecutable con licencia. Plan en
 [PLAN_PRODUCTO.md](PLAN_PRODUCTO.md).
 
-**Números medidos el 21 de septiembre:** 1.297 pruebas verdes en 88 s (una
-omitida: no hay pytest; más `tests/humo.py` contra la aplicación viva) · 40
-herramientas · 127 endpoints · 39.880 líneas (20.976 Python, 18.904 interfaz,
-contadas el 17) · 6 dependencias · versión 2.27.0.
+**Números medidos el 21 de septiembre:** 1.398 pruebas verdes en 68 s (una
+omitida: no hay pytest; más `tests/humo.py` contra la aplicación viva, que
+pasó entera) · 42 herramientas · 127 endpoints · 6 dependencias · 11 pieles ·
+versión 2.27.0.
 
 _(El 2 de septiembre eran 419 tests, 15.152 líneas y 5 dependencias. Este
 párrafo se reescribe al cerrar cada sesión: un STATUS de hace quince días es
