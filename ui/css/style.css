@@ -3367,19 +3367,24 @@ body::after {
    desaparece porque ya estas donde te llevaba. */
 .volver-abajo {
     position: sticky;
-    bottom: 10px;
-    margin: 4px auto 0;
+    /* MÁS ABAJO Y MÁS PEQUEÑO. Alfa lo anotó encima de la captura el 21 de
+       septiembre: «pégalos más abajo y vuélvelos un poco más pequeños... están
+       haciendo estorbo». Es un atajo, no un botón de la interfaz: tiene que
+       poder ignorarse. Lo de que además saliera en Dimensión V y Cerebro era
+       otra cosa y está arreglado donde tocaba (ver la regla de `.chat-main`). */
+    bottom: 3px;
+    margin: 2px auto 0;
     width: fit-content;
-    display: flex; align-items: center; gap: 7px;
-    padding: 7px 14px;
+    display: flex; align-items: center; gap: 5px;
+    padding: 4px 10px;
     background: var(--bg-elevated, var(--bg-secondary));
     border: 1px solid var(--accent-secondary);
     border-radius: 999px;
     color: var(--accent-secondary);
     font-family: var(--font-mono);
-    font-size: 10.5px; letter-spacing: 0.06em;
+    font-size: 9.5px; letter-spacing: 0.05em;
     cursor: pointer; z-index: 30;
-    box-shadow: 0 4px 14px rgba(0,0,0,.35);
+    box-shadow: 0 3px 10px rgba(0,0,0,.35);
     animation: asomar .18s ease;
 }
 .volver-abajo svg { width: 13px; height: 13px; }
