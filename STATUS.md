@@ -1,6 +1,6 @@
 # STATUS — Violeta
 
-_Última actualización: 2026-09-17 · Celestia_
+_Última actualización: 2026-09-21 · Celestia_
 
 **La única fuente de verdad sobre el estado.** Toda sesión la lee primero y la
 actualiza al cerrar. El historial vive en `docs/archive/` y no es estado.
@@ -29,10 +29,10 @@ Architecture Delta en `docs/superpowers/`.
 **2 de diciembre de 2026** como ejecutable con licencia. Plan en
 [PLAN_PRODUCTO.md](PLAN_PRODUCTO.md).
 
-**Números medidos el 17 de septiembre:** 1.291 pruebas verdes en 111 archivos
-(más `tests/humo.py` contra la aplicación viva) · 40 herramientas · 127
-endpoints · 39.880 líneas (20.976 Python, 18.904 interfaz) · 6 dependencias ·
-12 commits hoy · último tag `segura` · versión 2.27.0.
+**Números medidos el 21 de septiembre:** 1.297 pruebas verdes en 88 s (una
+omitida: no hay pytest; más `tests/humo.py` contra la aplicación viva) · 40
+herramientas · 127 endpoints · 39.880 líneas (20.976 Python, 18.904 interfaz,
+contadas el 17) · 6 dependencias · versión 2.27.0.
 
 _(El 2 de septiembre eran 419 tests, 15.152 líneas y 5 dependencias. Este
 párrafo se reescribe al cerrar cada sesión: un STATUS de hace quince días es
@@ -47,9 +47,11 @@ un STATUS que miente — Kara lo señaló el 17 y tenía razón.)_
 - **Modo agente**: planifica → ejecuta → observa, pide permiso, emite eventos
   por SSE, remata en conversacional. No repite pasos al reanudar (arreglado hoy:
   112 s → 43 s)
-- **22 herramientas**: archivos (8), shell, `python_run`, web (6: buscar,
-  leer, cambio con **oro/plata/cripto**, tiempo, noticias, fuentes), biblioteca
-  (2), tareas (2), bitácora, `mcp_servidores`
+- **40 herramientas en el registro** (`core/herramientas/`, siete familias
+  migradas el 7 de septiembre: archivos, varias, documentos, reloj, internet,
+  ejecución, identidad), más las que presten los servidores MCP. Una
+  herramienta es un objeto en un archivo y `execute_step` despacha por el
+  registro
 - **Cliente MCP** sin dependencias: probado con `server-filesystem` de npm.
   Filtro `solo`/`excepto` para no ahogar al modelo
 - **Sabe qué modelo lleva** (`core/cerebro.py`), en chat y en agente, con
@@ -66,9 +68,10 @@ un STATUS que miente — Kara lo señaló el 17 y tenía razón.)_
 
 ### Modelos
 
-- **Chat:** `qwen3.5:9b` por Ollama (6,6 GB, ve imágenes, razona, herramientas)
-- **Agente:** `Qwen3.6-35B-A3B` por llama.cpp (22 GB, 26 tok/s). Detectado al
-  arrancar; cae a Ollama si llama-server no está
+- **Chat y agente:** `ornith-1.5-35b` por llama.cpp (20,2 GB, ventana 131.072,
+  presupuesto de razonar 4.096 en el servidor; 22 tok/s medidos el 17). En el
+  preset también: `qwen3.6-35b-a3b`, `qwen3.8-distill` (experimental, sin
+  medir) y `qwen3-coder-next`. Cae a Ollama si llama-server no está
 - **Regla de un runtime:** con llama-server vivo, el chat también va por él.
   Medido: 62 s → 16 s por mensaje
 
@@ -102,12 +105,15 @@ recibía un nombre de modelo que no tenía. `cerebro.par_valido()` lo impide.
 
 ## Para la siguiente sesión — de Celestia a Celestia
 
+_(Escrito el 2 de septiembre; las casillas se revisaron el 21. Lo vigente está
+en ROADMAP_20 «LA COLA» y en la lista integrada del 21-sep, en el vault.)_
+
 Orden de ataque, y por qué en ese orden:
 
-- [ ] **`fin` siempre.** Las cuatro salidas del bucle pasan por una sola
-      función `terminar(motivo)` que emite `fin` con el motivo. Media hora.
-      Sin esto no se ve ninguno de los otros fallos.
-- [ ] **Techo por modo.** `num_predict` alto en agente (8192 mínimo, o el que
+- [x] **`fin` siempre.** Las cuatro salidas del bucle pasan por una sola
+      función `terminar(motivo)` que emite `fin` con el motivo. _(Hecho:
+      `terminar()` en `agent_mode.py`.)_
+- [x] **Techo por modo** _(hecho el 17-sep: `techo_agente` en Config › Motor)_. `num_predict` alto en agente (8192 mínimo, o el que
       permita el contexto), 1536 en chat. Y **detectar truncado**: si la
       respuesta llega al techo, decírselo al modelo — «te cortaste en N
       tokens; escribe el archivo en partes» — en vez de fallar el parse.
@@ -124,7 +130,7 @@ Orden de ataque, y por qué en ese orden:
 - [ ] Después de eso, **repetir el prompt del Snake tal cual** y meterlo en
       `bateria_agente.py` como prueba fija: crea la carpeta, escribe el
       archivo, el archivo existe, pesa más de 5 KB, se abre.
-- [ ] Seguir con la migración al registro (14 herramientas) y el bus de
+- [x] ~~Seguir con la migración al registro (14 herramientas)~~ _(hecho el 7-sep)_ y [ ] el bus de
       eventos — pero **después** de lo de arriba, porque la reingeniería
       ordena la casa y esto arregla que la casa funcione.
 
@@ -134,15 +140,22 @@ respetó.
 
 ## A medias ahora mismo
 
-- **Contador de tokens** (ROADMAP #5): estima por caracteres, no cuenta con
-  tokenizador. El rótulo lleva `~` por eso.
-- **Adjuntar** (#6): botón, arrastre y lista funcionan. **Lo adjuntado no
-  llega al modelo todavía.**
-- **Aprobar varios pasos de una vez** (#11): no empezado.
-- **`network error` del terminal** (#3): no reproducido aún.
-- **Reingeniería**: diagnosticada y planificada en
-  [REINGENIERIA.md](REINGENIERIA.md); ningún movimiento ejecutado aún. El
-  primero (registro de herramientas) es el siguiente trabajo.
+- **Aprobar varios pasos de una vez** (ROADMAP_20 D6): no empezado.
+- **Memoria entre instrucciones del terminal** (D1) y **compactación de
+  contexto** (D4): no empezadas. Son los puntos 12 y 7 de LA COLA.
+- **La memoria del prompt recorta a 10 hechos sin avisar, y hay 10**
+  (verificado el 21-sep; el bloque mide 3.125 caracteres). Plan con código en
+  `docs/superpowers/plans/2026-09-21-bloque-0-memoria-y-eleccion.md`.
+- **Reingeniería**: el primer movimiento —el registro de herramientas— está
+  **hecho desde el 7 de septiembre** (`core/herramientas/`, siete familias;
+  `agent_mode.execute_step` despacha por el registro). Quedan el bus de
+  eventos y la compactación. _(Hasta el 21 de septiembre este párrafo decía
+  «ningún movimiento ejecutado»: lo cazó el chat REPOS. Un STATUS que no se
+  relee miente aunque se le cambie la fecha.)_
+- Resueltos y fuera de esta lista: el contador de tokens cuenta con el motor
+  desde el 11 de septiembre; lo adjuntado llega al modelo desde el 10; el
+  `network error` del terminal era el par descuadrado y lo impide
+  `cerebro.par_valido()`.
 
 ---
 
@@ -163,18 +176,35 @@ Ninguna bloquea septiembre. Se necesitan en octubre:
 
 Medida y con plan en [REINGENIERIA.md](REINGENIERIA.md):
 
-- Una herramienta vive en **5 sitios** de `agent_mode.py`
+- ~~Una herramienta vive en 5 sitios de `agent_mode.py`~~ → resuelto con el
+  registro (7 de septiembre)
 - `app.js` 2.467 líneas · `agent_mode.py` 1.416 · `server.py` 1.342
 - **19 endpoints** que son el mismo CRUD siete veces
 - Configuración en **6 archivos**
 - Sin compactación de contexto; verificación que lee en vez de ejecutar
-- `data/memory.backup-2026082*.json`: cuatro copias de agosto con datos
-  personales, ignoradas por git pero en disco. Borrables si Alfa confirma.
+- `data/memory.backup-2026082*.json` (cuatro) y `data/memory.json.bak`: copias
+  de agosto con datos personales, ignoradas por git pero en disco. Y dos logs
+  sueltos del 28 de agosto en la raíz (`server_error.log`,
+  `server_output.log`). Borrables si Alfa confirma; tres semanas señalados.
+- El deshacer sólo cubre escribir, editar y borrar (`filesystem.py`); fuera
+  quedan `fs_mkdir` y la configuración, y el tope de 2 MB de `versiones.py`
+  calla cuando aplica. Fase C de la lista integrada.
 
 ---
 
 ## Changelog
 
+- **2026-09-21 · Celestia (Fable 5.1)** · Sesión de papel, sin modelo. El
+  chat REPOS analizó Mark-LIV (CC BY-NC: ideas sí, código no) y señaló tres
+  agujeros; verificados contra el código: la memoria recorta a 10 hechos sin
+  avisar y hay 10, `[MEMORY:search]` se ejecuta después de contestar, el
+  deshacer sólo cubre escribir/editar/borrar. Dos correcciones al mensaje (la
+  lista de herramientas SÍ se da al fallar un nombre; mover/copiar no existen
+  como herramientas; «habilidades» ya son los `.md`, lo nuevo son
+  «extensiones»). Plan del Bloque 0 con código y pruebas; lista integrada de
+  48 tareas en el vault; este STATUS corregido (el registro SÍ está migrado);
+  licencia en PLAN_PRODUCTO; ideas 4.5–4.7 y 5.9–5.15; tareas al tablero con
+  etiqueta `repos`. Suite: 1.297 en verde.
 - **2026-09-02 · Celestia (Opus 5 → Fable 5.1)** · Día largo. Examen de 5
   pruebas por herramienta (100/100). Oro/plata/cripto en `web_cambio`; se
   quitó un defecto silencioso que contestaba USD→COP a cualquier pregunta.

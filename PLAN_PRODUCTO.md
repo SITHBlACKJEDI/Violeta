@@ -192,6 +192,24 @@ septiembre.*
 
 ---
 
+## 5b · Lo que NO entra, por licencia
+
+**Mark-LIV (github.com/FatihMakes/Mark-LIV) es CC BY-NC 4.0: uso comercial
+prohibido.** Violeta se vende. **Ni una línea de su código entra aquí, ni
+adaptada ni «inspirada línea a línea».** Del análisis del 21 de septiembre
+(chat REPOS) se toman IDEAS y DIAGNÓSTICOS —la memoria que olvida en silencio,
+el deshacer estrecho, decir lo que no se puede— y todo se escribe desde cero,
+con nuestras convenciones y nuestras pruebas. Si una sesión futura propone
+copiar de ahí, la respuesta es no.
+
+Regla general para el chat REPOS y los que vengan: **antes de leer el código de
+un repositorio se lee su LICENSE.** MIT, Apache-2.0 y BSD permiten vender lo
+que se haga con ellos; GPL obliga a liberar lo nuestro con la misma licencia;
+CC BY-NC y «source-available» no permiten uso comercial. De los que no
+permiten, se aprende. No se copia.
+
+---
+
 ## 6 · Tres cosas que no puedo decidir yo
 
 1. **El precio y a quién se lo vendes.** ¿Desarrolladores? ¿Gente de oficina

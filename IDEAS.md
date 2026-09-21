@@ -784,6 +784,9 @@ no un panel.
 | 4.2 | Compactación automática de contexto | Celestia | 📋 #8 |
 | 4.3 | Biblioteca, tablero, bitácora | — | ✅ |
 | 4.4 | Limpiar el ruido de la memoria | Celestia | ✅ |
+| 4.5 | **Índice de claves de lo que no cabe en el prompt**, intercalando categorías para que 40 preferencias no tapen el único hecho | Celestia (REPOS) | 📋 Bloque 0 · plan 21-sep |
+| 4.6 | **La búsqueda de memoria informa la respuesta**: `memoria_buscar` como herramienta del registro, y segunda pasada en chat cuando emite `[MEMORY:search]` | Celestia (REPOS) | 📋 Bloque 0 |
+| 4.7 | El almacén nunca pierde nada por caber en el prompt; el recorte lo dice en vez de callarse | Celestia (REPOS) | 📋 Bloque 0 |
 
 > **Sobre Obsidian, decidido:** no se integra con Obsidian, **se integra con
 > su formato**. Un vault es una carpeta de archivos `.md` con `[[enlaces]]`, y
@@ -798,14 +801,30 @@ no un panel.
 
 | | Idea | Estado |
 |---|---|---|
-| 5.1 | 22 herramientas propias | ✅ |
+| 5.1 | 40 herramientas propias en el registro (`core/herramientas/`, siete familias) | ✅ |
 | 5.2 | Cliente MCP | ✅ |
 | 5.3 | `python_run` | ✅ |
 | 5.4 | **Skills**: paquetes de instrucciones para tareas repetidas | 📋 |
 | 5.5 | **Hooks**: que algo se dispare solo al ocurrir X | 📋 |
 | 5.6 | **Conectores** a servicios (correo, calendario, GitHub) — vía MCP | 📋 |
 | 5.7 | Tareas con hora: «cada día a las 8, mírame las noticias» | 📋 |
-| 5.8 | Que lo adjuntado llegue al modelo | 🔨 #6 |
+| 5.8 | Que lo adjuntado llegue al modelo | ✅ 10-sep |
+| 5.9 | **Extensiones de un fichero**: un `.py` en `extensiones/` con `HERRAMIENTA` + `ejecutar(args, cwd)` y al arrancar existe; errores aislados. *No confundir con las habilidades, que son los procedimientos `.md`* | 📋 Fase C · octubre |
+| 5.10 | **Deshacer ancho y en lote**: `fs_mkdir` (quitar sólo si sigue vacía), configuración (leer el valor anterior antes; si no, no registrar), y una tanda entera de vuelta con «deshaz lo último» | 📋 Fase C |
+| 5.11 | **«Lo que no puedo»** generado del sistema vivo en la ficha del prompt | 📋 Fase C |
+| 5.12 | Reversibilidad como criterio de confirmación: libre / reversible con rastro / irreversible | 🧊 después de Zero, y sólo si ahorra confirmaciones **medidas** en una semana |
+| 5.13 | Herramientas que no bloquean: `no_bloquea` + cuándo vuelve el resultado | 🧊 con el bus de eventos |
+| 5.14 | **Violeta como servidor MCP** sobre el registro: que Claude Code o Cursor usen sus herramientas | 📋 Fase D · argumento de venta al desarrollador |
+| 5.15 | **Banco de 30 peticiones → herramienta esperada**, medido ANTES y DESPUÉS de tocar una descripción | 📋 Bloque 0 · es la «báscula» que las aplazadas de ROADMAP_20 esperan |
+
+> **Sobre Mark-LIV (21-sep, chat REPOS), decidido:** CC BY-NC 4.0, uso
+> comercial prohibido: se toman los diagnósticos, no el código (regla en
+> PLAN_PRODUCTO §5b). Y de lo suyo, aunque se pudiera, no: su avatar (`.obj` de
+> MediaPipe con licencia de terceros; el nuestro es procedural desde el
+> 28-ago), su arquitectura (dos ficheros de 233 y 113 KB), su cerebro en la
+> nube (Gemini; su cliente local es código muerto), su panel por móvil
+> (superficie de ataque), su voz (mientras Violeta no hable). Lo que sí se
+> toma de la voz: **medir el dispositivo en vez de creer lo que declara.**
 
 ---
 
