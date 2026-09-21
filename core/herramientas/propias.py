@@ -10,14 +10,17 @@ aquí se despacha por aquí; lo que aún no, sigue por donde iba.
 """
 from . import registrar
 from . import (archivos, documentos, ejecucion, identidad, internet,
-               reloj, varias)
+               memoria, reloj, varias)
 
 # El orden importa: es el orden en que el modelo lee las herramientas, y
 # `herramientas_todas()` conserva el de AGENT_TOOLS para las que ya existían.
 # Con este lote (2026-09-07) las 25 viejas estan aqui: el registro es la
 # unica fuente y las cadenas elif de agent_mode.py se pueden borrar.
 _FAMILIAS = (archivos.TODAS, varias.TODAS, documentos.TODAS, reloj.TODAS,
-             internet.TODAS, ejecucion.TODAS, identidad.TODAS)
+             internet.TODAS, ejecucion.TODAS, identidad.TODAS,
+             # 21-sep-2026: la memoria como herramienta. Va la ultima para que
+             # el orden que lee el modelo no cambie para las cuarenta anteriores.
+             memoria.TODAS)
 
 for _familia in _FAMILIAS:
     for _h in _familia:
