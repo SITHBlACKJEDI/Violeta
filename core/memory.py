@@ -12,6 +12,51 @@ def _data_dir() -> Path:
     return Path(os.environ.get("VIOLETA_DATA_DIR", str(_DEFAULT_DATA_DIR)))
 
 
+
+# El índice existe para NOMBRAR lo que no cupo, no para contarlo entero. 600
+# caracteres son unas 40 claves: suficiente para que el modelo sepa que existen.
+TOPE_INDICE = 600
+
+
+def indice_de_lo_que_no_cupo(sobrantes: dict, tope: int = TOPE_INDICE) -> str:
+    """Una línea con las claves que el recorte dejó fuera, UNA DE CADA categoría por turno.
+
+    POR QUÉ INTERCALAR Y NO ORDENAR POR RECENCIA (21-sep-2026). Cuarenta
+    preferencias empujarían fuera el único hecho que el índice existía para
+    nombrar. Con el turno rotatorio, cada categoría coloca su primera clave
+    antes de que ninguna coloque la segunda. Lo que no cabe en `tope` se
+    cuenta, no se calla: un recorte callado es peor que no enseñar nada.
+
+    `sobrantes`: {"hecho": [claves...], "preferencia": [...], ...}, en el
+    orden en que se quiera que empiece el turno.
+    """
+    colas = {cat: list(claves) for cat, claves in sobrantes.items() if claves}
+    if not colas:
+        return ""
+    total = sum(len(v) for v in colas.values())
+    partes, largo, puestas = [], 0, 0
+    lleno = False
+    while colas and not lleno:
+        for cat in list(colas):
+            if not colas[cat]:
+                del colas[cat]
+                continue
+            clave = str(colas[cat].pop(0))[:40]
+            pieza = f"{clave} ({cat})"
+            if largo + len(pieza) + 2 > tope:
+                lleno = True
+                break
+            partes.append(pieza)
+            largo += len(pieza) + 2
+            puestas += 1
+    faltan = total - puestas
+    cola = f"; y {faltan} más" if faltan else ""
+    return (f"NO CABEN AQUÍ pero SÍ están en tu memoria ({total}): "
+            + ", ".join(partes) + cola
+            + ". Para leer una, emite [MEMORY:search] {\"query\": \"<clave>\"} [/MEMORY] "
+              "ANTES de contestar: se te devuelve el dato y contestas con él.")
+
+
 class Memory:
     """Sistema de memoria acumulativa de Violeta.
     
@@ -464,17 +509,29 @@ class Memory:
             for ep in episodes:
                 lines.append(f"  [{ep.get('timestamp', '')[:10]}] {ep['summary'][:150]}")
 
+        # EL RECORTE ES DEL PROMPT, NO DEL ALMACÉN (21-sep-2026). Cada sección
+        # enseña las últimas N, y si hay más LO DICE, y las claves de lo que no
+        # cupo van al índice del final. Hasta hoy se recortaba en silencio:
+        # con 10 hechos y el corte en 10, el once desaparecía sin aviso.
+        sobrantes = {}
+
         projects = self.get_projects(user)
         if projects:
             lines.append("\nPROYECTOS CONOCIDOS:")
             for p in projects[-5:]:
                 lines.append(f"  · {p['name']}: {p.get('description', 'Sin descripción')[:100]}")
+            if len(projects) > 5:
+                lines.append(f"  (y {len(projects) - 5} proyectos más; sus nombres, en el índice de abajo)")
+                sobrantes["proyecto"] = [p["name"] for p in projects[:-5]]
 
         prefs = self.get_preferences(user)
         if prefs:
             lines.append("\nPREFERENCIAS DEL USUARIO:")
             for p in prefs[-8:]:
                 lines.append(f"  · {p['key']}: {p['value']}")
+            if len(prefs) > 8:
+                lines.append(f"  (y {len(prefs) - 8} preferencias más; sus claves, en el índice de abajo)")
+                sobrantes["preferencia"] = [p["key"] for p in prefs[:-8]]
 
         learnings = self.get_learning(user=user, limit=10)
         if learnings:
@@ -487,12 +544,27 @@ class Memory:
             lines.append("\nHECHOS CONOCIDOS:")
             for f in facts[-10:]:
                 lines.append(f"  · {f['key']}: {f['value']}")
+            if len(facts) > 10:
+                lines.append(f"  (y {len(facts) - 10} hechos más; sus claves, en el índice de abajo)")
+                sobrantes["hecho"] = [f["key"] for f in facts[:-10]]
 
         skills = self.get_skills(user)
         if skills:
             lines.append("\nHABILIDADES DEL USUARIO:")
             for s in skills[-8:]:
                 lines.append(f"  · {s['name']}: {s.get('description', '')[:80]}")
+            if len(skills) > 8:
+                lines.append(f"  (y {len(skills) - 8} habilidades más; sus nombres, en el índice de abajo)")
+                sobrantes["habilidad"] = [s["name"] for s in skills[:-8]]
+
+        # EL ÍNDICE, al final del bloque y en este orden: primero los hechos,
+        # que es lo que Alfa le cuenta y espera que recuerde; después
+        # proyectos, preferencias y habilidades. El orden de las claves del
+        # dict es el orden del turno.
+        orden = ("hecho", "proyecto", "preferencia", "habilidad")
+        indice = indice_de_lo_que_no_cupo({k: sobrantes[k] for k in orden if k in sobrantes})
+        if indice:
+            lines.append("\n" + indice)
 
         return "\n".join(lines) if lines else "Sin memoria registrada aún. Esta es nuestra primera sesión."
 
@@ -570,6 +642,14 @@ class Memory:
         for p in self._data.get("projects", []):
             if query_lower in p.get("name", "").lower() or query_lower in p.get("description", "").lower():
                 results.append({"type": "project", "data": p})
+
+        # Las preferencias no se miraban (hasta el 21-sep-2026), y el índice
+        # del prompt las nombra: un índice que promete lo que la búsqueda no
+        # encuentra es una promesa rota.
+        for p in self._data.get("preferences", []):
+            if (query_lower in str(p.get("key", "")).lower()
+                    or query_lower in str(p.get("value", "")).lower()):
+                results.append({"type": "preference", "data": p})
 
         for l in self._data.get("learning", []):
             if query_lower in l.get("observation", "").lower():
