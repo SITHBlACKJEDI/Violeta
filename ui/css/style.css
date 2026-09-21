@@ -5712,8 +5712,27 @@ body::after {
     margin: -1px 0 2px 10px;
     padding: 4px 0 6px 6px;
     border-left: 1px solid var(--border);
-    max-height: 34vh;
+    /* EL TOPE ERA 34vh Y SOBRABA SCROLL. Alfa, 21 de septiembre: «al
+       desplegar el botón memoria, lo uno aparece muy reducido». No eran los
+       botones de debajo, que sí se corren: era esta lista, capada a un tercio
+       de la pantalla y con su PROPIA barra dentro de la barra de la columna.
+       Dos scrolls anidados en 280 px se manejan mal y se leen peor.
+       Ahora cabe algo más de la mitad del alto y, cuando no llega, scrolla la
+       columna entera —una barra, no dos—. Config sigue fijo abajo porque vive
+       en `.sidebar-footer`, fuera de este scroll. */
+    max-height: 56vh;
     overflow-y: auto;
+    /* Y `flex: 0 0 auto`, QUE ES LA MITAD DEL ARREGLO. `.memory-list` hereda
+       `flex: 1 1 auto` de cuando vivía en el panel derecho y llenaba una
+       columna entera. Aquí, dentro de `.herramientas-lista`, eso la deja
+       ENCOGERSE hasta nada: medido en el navegador el 21 de septiembre con 18
+       recuerdos dentro, **10 px de alto**, con su barra interna y todo. El
+       `max-height` de arriba no servía para nada porque el problema no era el
+       máximo, era el mínimo. Con esto: 430 px. */
+    flex: 0 0 auto;
+    /* Al desplegarla se trae a la vista; esto le deja aire para no quedar
+       pegada al borde. Ver `memoriaSeRepliegaSola` en ui/js/vistas.js. */
+    scroll-margin-block: 10px;
 }
 .herramientas-lista > .memory-list::-webkit-scrollbar { width: 5px }
 .herramientas-lista > .memory-list::-webkit-scrollbar-thumb {

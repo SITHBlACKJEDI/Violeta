@@ -181,4 +181,98 @@
       contar();
     }
   });
+
+  /* --- LA MEMORIA SE REPLIEGA SOLA ------------------------------------ */
+  /*                                                                      */
+  /* Alfa, 21 de septiembre de 2026, probandola: «al clickear memoria se   */
+  /* desplegara y esos botones se corrieran hacia abajo sin correr el     */
+  /* boton configuracion, el configuracion queda fijo. Ya si no quiero    */
+  /* usar el boton de memoria, al dejar de estar ubicado ahi, despues de  */
+  /* unos segundos deberia replegarse solo para volver a dejar toda la    */
+  /* gama de botones visible al usuario».                                 */
+  /*                                                                      */
+  /* Config ya estaba fijo --vive en `.sidebar-footer`, fuera del scroll-- */
+  /* y Dimension V y Cerebro ya se corrian. Lo que fallaba era el tope de  */
+  /* la lista: 34vh con su propio scroll DENTRO del scroll de la columna,  */
+  /* que es lo que la hacia parecer «muy reducida». Eso se sube en la CSS. */
+  /* Esto de aqui es la otra mitad: que se cierre sola.                   */
+  /*                                                                      */
+  /* CUATRO FRENOS, y cada uno evita un enfado distinto:                  */
+  /*   - el raton encima del boton o de la lista: la esta usando.         */
+  /*   - algo con el foco dentro: esta escribiendo o navegando con el     */
+  /*     teclado, y cerrarle el panel le tira el foco al vacio.           */
+  /*   - la vista del centro es `memoria`: esta trabajando con ella.      */
+  /*   - una ventana abierta encima: el clic que la cierre no es para     */
+  /*     esto.                                                            */
+  /* Y SEIS SEGUNDOS, no dos: un panel que se cierra mientras lo lees es  */
+  /* peor que uno que se queda abierto. Cualquier interaccion reinicia.   */
+  /*                                                                      */
+  /* Se cierra con `boton.click()` a proposito, no tocando el atributo a  */
+  /* mano: asi pasa por el mismo camino que un clic suyo y queda          */
+  /* recordado en localStorage. Dos caminos para cerrar lo mismo se       */
+  /* separan en cuanto alguien toque uno.                                 */
+  /* -------------------------------------------------------------------- */
+  (function memoriaSeRepliegaSola() {
+    const boton = document.getElementById('plegar-memoria');
+    const lista = document.getElementById('memory-list');
+    if (!boton || !lista) return;
+    const ESPERA_MS = 6000;
+    let reloj = null;
+
+    function laEstaUsando() {
+      const foco = document.activeElement;
+      // EL FOCO CUENTA DENTRO DE LA LISTA, NO EN EL BOTON. Escrito al
+      // reves la primera vez y medido en el navegador a los diez minutos:
+      // pulsar un boton le da el foco, asi que el propio clic que la
+      // desplegaba dejaba el freno puesto para siempre y no se replegaba
+      // nunca. Con el foco en el boton no se pierde nada al cerrar: el foco
+      // se queda donde esta y ahi mismo se vuelve a abrir con Enter.
+      return boton.matches(':hover') || lista.matches(':hover')
+          || !!(foco && lista.contains(foco));
+    }
+
+    function cancelar() {
+      if (reloj) { clearTimeout(reloj); reloj = null; }
+    }
+
+    function programar() {
+      cancelar();
+      if (boton.getAttribute('aria-expanded') !== 'true') return;
+      reloj = setTimeout(function () {
+        reloj = null;
+        if (boton.getAttribute('aria-expanded') !== 'true') return;
+        if (laEstaUsando()) return programar();
+        if (app && app.dataset.vista === 'memoria') return programar();
+        // `.active`, NO `:not([hidden])`. Escrito con `hidden` la primera vez
+        // y medido: las ventanas de esta aplicacion se abren y cierran con la
+        // clase `.active` (ui/css/style.css, `.modal-overlay`), asi que
+        // `:not([hidden])` casaba con las DIEZ ventanas cerradas del HTML y el
+        // freno estaba puesto siempre. Un freno que nunca suelta es lo mismo
+        // que no haber escrito la funcion.
+        if (document.querySelector('.modal-overlay.active')) return programar();
+        boton.click();
+      }, ESPERA_MS);
+    }
+
+    [boton, lista].forEach(function (el) {
+      el.addEventListener('mouseenter', cancelar);
+      el.addEventListener('focusin', cancelar);
+      el.addEventListener('mouseleave', programar);
+      el.addEventListener('focusout', programar);
+    });
+    // Al desplegarla, la cuenta empieza ya: si la abre y se va sin pasar por
+    // encima, tambien tiene que cerrarse.
+    boton.addEventListener('click', function () { setTimeout(programar, 0); });
+
+    // Y AL ABRIRLA, QUE SE VEA ENTERA. Desplegar una lista que se queda medio
+    // fuera del borde de abajo obliga a buscarla con la rueda, y es justo lo
+    // que hacia parecer que no se habia desplegado.
+    boton.addEventListener('click', function () {
+      if (boton.getAttribute('aria-expanded') !== 'true') return;
+      setTimeout(function () {
+        try { lista.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        catch (e) { /* sin scroll suave tampoco pasa nada */ }
+      }, 30);
+    });
+  })();
 })();
