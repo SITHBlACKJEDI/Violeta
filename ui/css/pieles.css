@@ -31,6 +31,49 @@
    ========================================================================== */
 
 
+/* ─── 0 · VIOLETA ───────────────────────────── la casa, y la primera cara
+   Alfa, 21 de septiembre de 2026, probando la aplicacion: «ese color amarillo
+   de donde proviene... se podria cambiar por un azul electronico con blanco,
+   iluminacion tipo neon. Debemos darle una iluminacion que sea TIPICA de
+   nuestra aplicacion Violeta, que el usuario cuando vea la interfaz se sienta
+   en una nave espacial extraterrestre, que no se vea ridicula sino todo lo
+   contrario altamente tecnologica».
+
+   EL AMBAR NO ESTABA EN EL CODIGO: era su piel «neuromante», guardada en el
+   navegador. Y no podia cambiarla porque el boton Piel se habia quedado
+   recortado fuera del panel derecho. Dos fallos que parecian uno.
+
+   LAS TRES DECISIONES DE ESTA PIEL, y el porque de cada una:
+
+   1. AZUL ELECTRICO de marca (`accent-primary`) y BLANCO HELADO para los datos
+      (`accent-secondary`). El blanco va en lo tecnico —los contadores, el
+      prompt del terminal, los interruptores— porque un numero se lee mejor sin
+      tinte, y el azul en lo que identifica. Es lo contrario de «neon», donde
+      el rosa de marca competia con el cian de los datos.
+
+   2. EL VIOLETA ES EL TERCERO, no el primero. Llamarse Violeta y pintarlo todo
+      de violeta es el chiste facil y cansa a los diez minutos. Aqui aparece en
+      los acentos raros y en el resplandor: se reconoce sin gritar.
+
+   3. «NAVE ESPACIAL» SE HACE CON EL RESPLANDOR, NO CON EL COLOR. El fondo es
+      azul-negro casi plano y el brillo vive en los bordes (`border-glow`,
+      `shadow-glow`), que es como se ilumina un instrumento de verdad: la luz
+      sale de los cantos, no del fondo. Por eso el `border-glow` es fuerte y el
+      `bg-deep` no lo es. Un fondo luminoso es lo que hace que una interfaz
+      «espacial» se vea de juguete. */
+[data-piel="violeta"] {
+    --bg-deep: #03060e;      --bg-primary: #060b17;   --bg-secondary: #0a1221;
+    --bg-tertiary: #0f1c2f;  --bg-panel: #050a13;     --bg-hover: #13253f;
+    --bg-active: #1a3356;
+    --accent-primary: #3d9bff;   --accent-secondary: #b8e4ff;
+    --accent-tertiary: #8b7cff;  --accent-green: #4dffc3;  --accent-yellow: #ffcf5c;
+    --text-primary: #dfeaf7;  --text-secondary: #7e9ab8;  --text-dim: #4a6480;
+    --border: #12253d;
+    --border-glow: rgba(61, 155, 255, 0.55);
+    --shadow-glow: 0 0 22px rgba(139, 124, 255, 0.18);
+    --radio: 3px;  --linea: 1px;
+}
+
 /* ─── 1 · NEÓN ────────────────────────────────────────────── la de siempre
    La primera cara de Violeta. Cyberpunk de rosa y cian sobre negro casi puro.
    Tiene carácter; su límite es que a quien no está en ese mundo le dice

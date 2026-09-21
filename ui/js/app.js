@@ -1812,9 +1812,9 @@ async function openCliWithProjectPicker() {
     }
 }
 
-function cliPrint(text, cls = 'cli-out') {
+function cliPrint(text, cls = 'cli-out', banda = '') {
     const div = document.createElement('div');
-    div.className = `cli-line ${cls}`;
+    div.className = `cli-line ${cls}` + (banda ? ' ' + banda : '');
     if (typeof text === 'string' && text.includes('\n')) {
         const pre = document.createElement('pre');
         pre.textContent = text;
@@ -1827,9 +1827,9 @@ function cliPrint(text, cls = 'cli-out') {
     return div;
 }
 
-function cliPrintHtml(html) {
+function cliPrintHtml(html, banda = '') {
     const div = document.createElement('div');
-    div.className = 'cli-line';
+    div.className = 'cli-line' + (banda ? ' ' + banda : '');
     div.innerHTML = html;
     cliOutput.appendChild(div);
     irAbajo(cliOutput);
@@ -1907,9 +1907,9 @@ const MAX_CONFIRM_LEGS = 20;
 // Una sola línea que se va reescribiendo con lo que Violeta está haciendo
 // ahora mismo. Sin esto, los estados transitorios se acumulan como basura.
 let lineaViva = null;
-function vivo(texto, cls = 'cli-dim') {
+function vivo(texto, cls = 'cli-dim', banda = '') {
     if (lineaViva) lineaViva.remove();
-    lineaViva = cliPrint(texto, cls);
+    lineaViva = cliPrint(texto, cls, banda);
 }
 function matarLineaViva() {
     if (lineaViva) { lineaViva.remove(); lineaViva = null; }
@@ -2065,9 +2065,31 @@ function terminarDeEscribir() {
 // terminal con los iconos viejos a un terminal sin marcas.
 const MARCAS_POR_DEFECTO = {
     pensando: '\u{1F9E0}', plan: '\u{1F9E0}', ejecutando: '\u2699\uFE0F',
+    repetido: '\u21A9\uFE0F',
     ok: '\u2713', mal: '\u2717', texto: '\u{1F4AC}', fin: '\u{1F3C1}',
     escribiendo: '\u270D\uFE0F',
 };
+// LAS TRES FRANJAS. Ver el porqué en ui/css/style.css, «LAS TRES FRANJAS DEL
+// TERMINAL DEL AGENTE»: peticion de Alfa / proceso de Violeta / respuesta.
+// El mapa vive aqui y no dentro del switch para que anadir un evento nuevo
+// obligue a decidir a que franja pertenece.
+const FRANJA_PROCESO = 'cli-b-proceso';
+const FRANJA_RESPUESTA = 'cli-b-respuesta';
+
+// EL ICONO, UNA VEZ. El 21 de septiembre el terminal ensenaba «⚙️ 🧠 Buscar en
+// la memoria»: el del terminal y el de la herramienta, pegados. El que dice
+// algo es el de la herramienta —cada una tiene el suyo— asi que si la linea ya
+// trae uno, el del terminal no se pone. Se mira si el primer caracter no es
+// ASCII, que es lo que distingue un emoji o un glifo de la palabra «EXEC» del
+// estilo Bitacora, donde SI hace falta el prefijo.
+function conMarca(que, linea) {
+    const l = String(linea || '');
+    const primero = l.trim().charCodeAt(0);
+    if (primero > 127) return l;           // ya trae su icono
+    const m = marcaCli(que);
+    return m ? m + ' ' + l : l;
+}
+
 function marcaCli(que) {
     if (window.EstiloTerminal) {
         const m = EstiloTerminal.marca(que);
@@ -2090,26 +2112,38 @@ function pintarEvento(ev) {
             });
             return;
         case 'pensando':
-            vivo(`${marcaCli('pensando')} pensando… (paso ${ev.paso}/${ev.de})`);
+            vivo(`${marcaCli('pensando')} pensando… (paso ${ev.paso}/${ev.de})`,
+                 'cli-dim', FRANJA_PROCESO);
             avatarSet('pensando');
             break;
         case 'plan':
             matarLineaViva();
-            cliPrint(`${marcaCli('plan')} ${ev.texto}`, 'cli-dim');
+            cliPrint(`${marcaCli('plan')} ${ev.texto}`, 'cli-dim', FRANJA_PROCESO);
             break;
         case 'ejecutando':
             matarLineaViva();
-            cliPrintHtml(`<span class="cli-out">${escapeHtml(marcaCli('ejecutando'))} ${escapeHtml(ev.humano)}</span>`);
+            cliPrintHtml(`<span class="cli-out">${escapeHtml(conMarca('ejecutando', ev.humano))}</span>`,
+                         FRANJA_PROCESO);
             avatarSet('ejecutando');
             break;
         case 'resultado': {
             const marca = marcaCli(ev.ok ? 'ok' : 'mal');
             const cls = ev.ok ? 'cli-ok' : 'cli-err';
-            cliPrintHtml(`<span class="${cls}">   ${marca} ${escapeHtml(ev.detalle || '')}</span>`);
+            cliPrintHtml(`<span class="${cls}">   ${marca} ${escapeHtml(ev.detalle || '')}</span>`,
+                         FRANJA_PROCESO);
             break;
         }
+        // UN PASO SALTADO LO DICE. Hasta el 21 de septiembre esta rama del
+        // bucle hacia `continue` sin emitir nada, y Alfa leyo «Ejecutar
+        // memoria_buscar» tres veces creyendo que lo habia hecho tres veces.
+        case 'repetido':
+            matarLineaViva();
+            cliPrintHtml(`<span class="cli-dim">${escapeHtml(conMarca('repetido', ev.humano))}`
+                + ` — ya lo hice con los mismos datos, no lo repito</span>`,
+                FRANJA_PROCESO + ' cli-saltado');
+            break;
         case 'redactando':
-            vivo(`${marcaCli('escribiendo')} escribiendo…`);
+            vivo(`${marcaCli('escribiendo')} escribiendo…`, 'cli-dim', FRANJA_RESPUESTA);
             avatarSet('hablando');
             break;
         case 'texto':                      // llega escribiéndose, no de golpe
@@ -2121,7 +2155,7 @@ function pintarEvento(ev) {
             if (destinoTexto) {
                 terminarDeEscribir();      // ya se escribió en vivo
             } else if (ev.respuesta) {
-                cliPrint(`${marcaCli('texto')} ${ev.respuesta}`, 'cli-ok');
+                cliPrint(`${marcaCli('texto')} ${ev.respuesta}`, 'cli-ok', FRANJA_RESPUESTA);
             }
             avatarSet('hablando', 2500);
             break;

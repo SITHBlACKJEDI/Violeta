@@ -2135,7 +2135,19 @@ body::after {
    El avatar era un cartel de 280px y no dejaba sitio a nada. Ahora el banco
    de trabajo manda cuando hay algo que enseñar, y la memoria vive debajo.
    ========================================================================== */
-.sidebar-right { overflow: hidden; }          /* el scroll va por sección */
+/* EL PIE DEL PANEL SE QUEDABA FUERA DE LA PANTALLA.
+   Alfa, 21 de septiembre de 2026: «no veo ya las opciones del panel derecho
+   donde estaban los skills las pieles y paneles, a donde mandaste esas
+   opciones». No se fueron a ningun sitio: siguen en `.panel-pie`, el ultimo
+   hijo de este panel. Lo que pasa es que `overflow: hidden` mas el avatar, el
+   reloj, las alarmas, el reposo, los medidores y la burbuja de pensamientos
+   suman mas alto que el panel, y lo ultimo se RECORTA sin dejar forma de
+   llegar a el. Consecuencia real y medida ese dia: no podia cambiar la piel,
+   asi que se quedo con el ambar de «neuromante» creyendo que era del codigo.
+   Un boton recortado es un boton que no existe.
+   Ahora el panel hace scroll cuando no cabe, y el pie va `sticky` abajo: las
+   tres cosas que se abren de vez en cuando estan SIEMPRE a un clic. */
+.sidebar-right { overflow-y: auto; overflow-x: hidden; }
 
 .avatar-section { padding: 12px 16px 10px; flex: 0 0 auto; }
 .avatar-container { margin: 0 auto 8px; }
@@ -2859,6 +2871,13 @@ body::after {
     padding: 3px 10px 4px;
     border-top: 1px solid var(--border);
     margin-top: auto;
+    /* Pegado abajo aunque el panel haya crecido por encima. Ver el porque en
+       `.sidebar-right`: el 21-sep esto quedo fuera de la pantalla. */
+    position: sticky;
+    bottom: 0;
+    background: var(--bg-panel);
+    flex: 0 0 auto;
+    z-index: 4;
 }
 .pie-btn {
     display: flex;
@@ -3368,6 +3387,93 @@ body::after {
 @keyframes asomar { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .volver-abajo { animation: none; } }
 
+
+/* ==========================================================================
+   LAS TRES FRANJAS DEL TERMINAL DEL AGENTE
+   ==========================================================================
+   Alfa, 21 de septiembre de 2026: «falta un buen formateo en las respuestas
+   del modo agente: diferenciar el texto del prompt que asigna el usuario de
+   todo el proceso que hace el agente —sus herramientas, sus pasos, sus
+   pensamientos—, y diferenciar todo ello de la salida o respuesta final, que
+   salga como por franjas de colores sin perder el estilo de la aplicacion».
+
+   Tenia razon y el motivo es medible: una tanda de doce pasos son cuarenta
+   lineas del mismo color y del mismo tamano, y ahi la respuesta final —lo
+   unico que Alfa buscaba— se lee igual que el noveno `fs_read`. Lo que pidio
+   no es decoracion: es jerarquia.
+
+   TRES FRANJAS, Y SOLO TRES:
+     · PETICION   lo que pide Alfa. Su `$>`.
+     · PROCESO    lo que Violeta piensa, planea, ejecuta, salta y comprueba.
+     · RESPUESTA  lo que contesta al final.
+
+   COMO SE DISTINGUEN, y por que asi:
+
+   El color de cada linea NO se toca. Ya significa algo —verde es «fue bien»,
+   rojo «fallo»— y lo aprendio mirando; repintarlo por franjas seria cambiar
+   un idioma que ya funciona. Lo que se anade es un RAIL a la izquierda y un
+   fondo muy tenue, que es lo que agrupa sin competir: dos lineas seguidas de
+   la misma franja se leen como un bloque porque su rail esta a la misma X.
+
+   Todo sale de los tokens de la piel, asi que las once pieles siguen mandando
+   y una piel clara no se estropea: `color-mix` con el fondo en vez de un
+   `rgba` negro fijo.
+
+   LA SANGRIA ES DEL PROCESO, no de la respuesta. El proceso se retira un poco
+   y la respuesta vuelve al margen de la peticion: lo que Alfa pregunta y lo
+   que Violeta contesta quedan alineados, y el trabajo de por medio queda
+   visiblemente dentro.
+   ========================================================================== */
+.cli-b-peticion,
+.cli-b-proceso,
+.cli-b-respuesta {
+    border-left: 2px solid transparent;
+    padding-left: 9px;
+    margin-left: 1px;
+}
+
+/* La peticion de Alfa: el rail con el color de marca y sitio por encima, para
+   que se vea donde empieza cada tanda al repasarla hacia arriba. */
+.cli-b-peticion {
+    border-left-color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 7%, transparent);
+    margin-top: 10px;
+}
+
+/* El proceso: rail apagado y sangria. Es lo que mas ocupa y lo que menos
+   reclama; tiene que poder recorrerse con la vista sin leerlo. */
+.cli-b-proceso {
+    border-left-color: var(--border);
+    margin-left: 13px;
+    background: color-mix(in srgb, var(--text-dim) 4%, transparent);
+}
+
+/* La respuesta: vuelve al margen de la peticion, rail en el color de los
+   datos y un poco de aire debajo para cerrar la tanda. */
+.cli-b-respuesta {
+    border-left-color: var(--accent-secondary);
+    background: color-mix(in srgb, var(--accent-secondary) 8%, transparent);
+    margin-bottom: 10px;
+}
+
+/* El paso que NO se ejecuta porque ya se hizo. Va tachado de intensidad, no
+   de linea: tachar el texto lo hace ilegible y esto hay que poder leerlo para
+   entender por que no se repitio. */
+.cli-b-proceso.cli-saltado { opacity: 0.62; font-style: italic; }
+
+/* Sin el color de fondo cuando la piel es clara y el mismo truco restaria
+   contraste en vez de sumarlo. */
+[data-piel="estudio"] .cli-b-peticion,
+[data-piel="papel"] .cli-b-peticion,
+[data-piel="tinta"] .cli-b-peticion,
+[data-piel="estudio"] .cli-b-respuesta,
+[data-piel="papel"] .cli-b-respuesta,
+[data-piel="tinta"] .cli-b-respuesta { background: transparent; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .cli-b-respuesta { transition: background .2s ease; }
+}
+
 /* ==========================================================================
    LA FRANJA DE AVISOS
    El sitio más visible de la aplicación. Cuatro tipos, y el color significa
@@ -3504,9 +3610,22 @@ body::after {
 }
 
 /* Con una vista que no es el chat, la barra de escribir no pinta nada. */
+/* UNA VISTA DEL CENTRO TAPA EL CHAT, Y TIENEN QUE ESTAR TODAS.
+   Alfa, 21 de septiembre de 2026, probandola: «cuando cambio de panel
+   aparecen tambien en dimension V y en cerebro estan atravesados». Eran los
+   dos botones de «volver al final» —el del chat y el del terminal—, que van
+   `position: sticky; z-index: 30` DENTRO de su scroller: con el chat pintado
+   debajo, se cuelan por encima del panel nuevo.
+   Esta lista se escribio a mano con tres vistas y `memoria`, `dimensionv` y
+   `cerebro` entraron al mapa de vistas.js despues, sin pasar por aqui. La
+   prueba tests/test_vistas_tapan_el_chat.py LEE el mapa y exige una linea por
+   vista, para que la septima que alguien anada no se olvide otra vez. */
 .app[data-vista="biblioteca"] .chat-main,
 .app[data-vista="tablero"] .chat-main,
-.app[data-vista="laboratorio"] .chat-main { display: none; }
+.app[data-vista="laboratorio"] .chat-main,
+.app[data-vista="memoria"] .chat-main,
+.app[data-vista="dimensionv"] .chat-main,
+.app[data-vista="cerebro"] .chat-main { display: none; }
 
 
 /* ---------------------------------------------------------------------------

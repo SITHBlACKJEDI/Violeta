@@ -16,6 +16,12 @@
     // El orden importa: las cinco primeras son las de andar por casa, las
     // cinco últimas las que Alfa pidió "para ingenieros muy avanzados".
     const PIELES = [
+        // LA PRIMERA ES LA DE LA CASA. Alfa, 21 de septiembre: azul eléctrico
+        // y blanco neón, «que el usuario se sienta en una nave espacial».
+        // Va delante porque es la cara con la que Violeta se presenta, y por
+        // eso mismo es la que un comprador ve al abrirla.
+        { id: 'violeta', nombre: 'Violeta', lema: 'La de la casa',
+          para: 'Azul eléctrico y blanco neón. Luz en los cantos.' },
         { id: 'neon', nombre: 'Neón', lema: 'La de siempre',
           para: 'Rosa y cian sobre negro. Con carácter.' },
         { id: 'nocturno', nombre: 'Nocturno', lema: 'La que no descarta nadie',
@@ -37,7 +43,9 @@
         { id: 'cero', nombre: 'Cero', lema: 'Ingeniería sin adorno',
           para: 'Gris sobre gris. El color solo significa estado.' },
     ];
-    const PIEL_POR_DEFECTO = 'neon';
+    // Quien abre Violeta por primera vez ve la suya. Las once siguen ahí y
+    // la elección se guarda: a quien ya tenía otra puesta no se le cambia.
+    const PIEL_POR_DEFECTO = 'violeta';
 
     const recordar = (k, v) => { try { localStorage.setItem('violeta.' + k, v); } catch (e) {} };
     const recordado = (k, x) => { try { return localStorage.getItem('violeta.' + k) ?? x; } catch (e) { return x; } };

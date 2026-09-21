@@ -42,7 +42,7 @@
             letra: "'JetBrains Mono', 'Fira Code', Consolas, monospace",
             tam: 12.5, alto: 1.5, espaciado: 0,
             marcas: {
-                pensando: '🧠', plan: '🧠', ejecutando: '⚙️',
+                pensando: '🧠', plan: '🧠', ejecutando: '⚙️', repetido: '↩️',
                 ok: '✓', mal: '✗', texto: '💬', fin: '🏁', escribiendo: '✍️',
             },
         },
@@ -56,7 +56,7 @@
             // reconoce. El rombo es «decide», el engranaje de texto es
             // «ejecuta», la flecha doble es «responde».
             marcas: {
-                pensando: '◈', plan: '◈', ejecutando: '▸',
+                pensando: '◈', plan: '◈', ejecutando: '▸', repetido: '↺',
                 ok: '✓', mal: '✗', texto: '⟩⟩', fin: '■', escribiendo: '▍',
             },
         },
@@ -69,7 +69,7 @@
             // Ningún símbolo: la palabra. Es lo que se lee mejor cuando hay
             // cuarenta líneas y buscas una.
             marcas: {
-                pensando: 'PLAN', plan: 'PLAN', ejecutando: 'EXEC',
+                pensando: 'PLAN', plan: 'PLAN', ejecutando: 'EXEC', repetido: 'SKIP',
                 ok: ' OK ', mal: 'FAIL', texto: 'SAID', fin: 'DONE',
                 escribiendo: 'WRIT',
             },
@@ -82,7 +82,7 @@
             letra: "'VT323', 'Courier New', monospace",
             tam: 15, alto: 1.35, espaciado: 0.03,
             marcas: {
-                pensando: '*', plan: '*', ejecutando: '$',
+                pensando: '*', plan: '*', ejecutando: '$', repetido: '=',
                 ok: '+', mal: '!', texto: '>', fin: '--', escribiendo: '_',
             },
             unicolor: '#F5A524',
@@ -94,7 +94,7 @@
             letra: "'IBM Plex Mono', Consolas, monospace",
             tam: 13, alto: 1.65, espaciado: 0,
             marcas: {
-                pensando: '·', plan: '·', ejecutando: '→',
+                pensando: '·', plan: '·', ejecutando: '→', repetido: '↩',
                 ok: '✓', mal: '×', texto: '❝', fin: '—', escribiendo: '…',
             },
             claro: true,

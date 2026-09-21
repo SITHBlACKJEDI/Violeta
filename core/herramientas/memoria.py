@@ -63,8 +63,15 @@ class MemoriaBuscar(Herramienta):
                 "resultados": resultados[:20]}
 
     def para_humano(self, args):
-        que = str(args.get("consulta") or args.get("query") or args.get("clave") or "")[:40]
-        return f"🧠 Buscar en la memoria: {que}"
+        # CON PUNTOS SI SE CORTA. Escrita esta misma manana con un `[:40]`
+        # mudo, y a las tres horas se vio el efecto en la pantalla de Alfa: el
+        # rotulo decia «lasagna hamburguesas pizza wafles comida» y el
+        # resultado «...comidas menú dieta». Parecian dos busquedas distintas y
+        # era UNA, cortada en el caracter cuarenta sin avisar. La regla del 15
+        # de septiembre vale tambien para un rotulo de una linea.
+        que = str(args.get("consulta") or args.get("query") or args.get("clave") or "")
+        corto = que[:40] + ("…" if len(que) > 40 else "")
+        return f"🧠 Buscar en la memoria: {corto}"
 
     def para_modelo(self, resultado, tope=1500):
         r = resultado.get("result", resultado)
