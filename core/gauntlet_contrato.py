@@ -78,7 +78,18 @@ def nuevo_manifiesto(objetivo: str, liston: str, gid: str = "", **cambios) -> di
         "duracion_min": 30,
         "max_tareas": 8,
         "max_intentos_por_tarea": 3,
-        "max_pasos_por_intento": 12,
+        # M0, MEDIDO EL 21-SEP-2026 con Ornith, las doce tareas estandar:
+        # 12 de 12 terminadas y 12 de 12 correctas, mediana 2 pasos por tarea,
+        # 42 s por paso. El reparto: cinco tareas de 1 paso, cuatro de 2, una
+        # de 3, una de 4 y UNA de 7 --y esa era «busca donde aparece
+        # TECHO_RAZONAR», que hoy con `fs_grep` cuesta uno--.
+        #
+        # ESTABA EN 12 Y BAJA A 8, que es lo contrario de lo que suena. A 42 s
+        # por paso, doce pasos son 8,4 minutos por intento y con tres intentos
+        # 25: la corrida de treinta minutos entera gastada en UNA tarea
+        # atascada. Ocho deja 5,6 minutos por intento, esta por encima de todo
+        # lo observado, y el unico caso que llego a siete ya no existe.
+        "max_pasos_por_intento": 8,
         "herramientas_permitidas": list(HERRAMIENTAS_BASE),
         "red": False,
         "produccion": False,

@@ -40,7 +40,11 @@ class Manifiesto(Base):
         self.assertEqual(m["duracion_min"], 30)
         self.assertEqual(m["max_tareas"], 8)
         self.assertEqual(m["max_intentos_por_tarea"], 3)
-        self.assertEqual(m["max_pasos_por_intento"], 12)
+        # 8 desde M0 (21-sep-2026): la mediana medida es 2 pasos por tarea y
+        # el maximo observado 7, en un caso que `fs_grep` ya resuelve en uno.
+        # A 42 s por paso, doce pasos por intento eran 25 minutos con los tres
+        # reintentos: la corrida entera en una sola tarea atascada.
+        self.assertEqual(m["max_pasos_por_intento"], 8)
         self.assertFalse(m["red"])
         self.assertFalse(m["produccion"])
         self.assertIn("fs_write", m["herramientas_permitidas"])
