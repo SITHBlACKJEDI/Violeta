@@ -28,8 +28,16 @@ ESTADOS = ("pendiente", "en_curso", "verificando", "verificada", "fallida", "aba
 
 # Las de la spec §5: lo que hace falta para construir dentro del workspace y
 # nada que salga de él. Sin `web_*` (red apagada), sin tablero ni alarmas.
-HERRAMIENTAS_BASE = ["fs_list", "fs_read", "fs_search", "fs_mkdir", "fs_write",
-                     "fs_edit", "fs_delete", "python_run", "shell_run", "responder"]
+# `fs_grep` entra el 21-sep-2026, y no por comodidad. Una corrida escribe
+# codigo y a los diez minutos necesita encontrar donde puso una funcion.
+# Medido ese dia en el repo: con `fs_grep`, UN paso y 35 ms; sin ella, el
+# modelo improvisa con `fs_search` (que busca por NOMBRE de archivo),
+# `findstr` (que no lee UTF-8) y al final `python_run`: cuatro pasos y 3
+# minutos 45. Con `max_pasos_por_intento` en 12 y treinta minutos de reloj,
+# eso no es incomodidad, es la corrida entera.
+HERRAMIENTAS_BASE = ["fs_list", "fs_read", "fs_search", "fs_grep", "fs_mkdir",
+                     "fs_write", "fs_edit", "fs_delete", "python_run",
+                     "shell_run", "responder"]
 
 _ID = re.compile(r"^G\d{3}$")
 

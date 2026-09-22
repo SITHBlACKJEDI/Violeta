@@ -47,6 +47,21 @@ class Manifiesto(Base):
         self.assertNotIn("web_buscar", m["herramientas_permitidas"])
         self.assertTrue(m["workspace"].replace("\\", "/").startswith(self.dir.replace("\\", "/")))
 
+    def test_puede_buscar_TEXTO_dentro_de_su_propio_codigo(self):
+        """`fs_grep` en la lista blanca, y no es un detalle de comodidad.
+
+        Una corrida escribe código y a los diez minutos necesita encontrar
+        dónde puso una función. Medido el 21 de septiembre de 2026 en el
+        propio repo: con `fs_grep` es UN paso y 35 ms; sin ella, el modelo
+        improvisa con `fs_search` (que busca por nombre de archivo),
+        `findstr` (que no lee UTF-8) y al final `python_run` — cuatro pasos y
+        3 minutos 45. Con `max_pasos_por_intento` en 12 y treinta minutos de
+        reloj, eso no es incomodidad: es la corrida entera.
+        """
+        m = self.gc.nuevo_manifiesto("Construir una app de notas", "todos los tests pasan")
+
+        self.assertIn("fs_grep", m["herramientas_permitidas"])
+
     def test_sin_objetivo_o_sin_liston_no_vale(self):
         ok, motivo = self.gc.validar_manifiesto(self.gc.nuevo_manifiesto("", "x"))
         self.assertFalse(ok); self.assertIn("objetivo", motivo)

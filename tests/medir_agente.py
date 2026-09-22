@@ -37,6 +37,41 @@ TAREAS = {
 }
 
 
+def dormida() -> bool:
+    """¿Está Violeta en reposo? Si lo está, no hay nada que medir.
+
+    Se pregunta ANTES de gastar una hora de máquina. El 21 de septiembre a las
+    21:38 no se preguntaba, y las nueve tareas volvieron en cero segundos con
+    la respuesta «estoy en reposo» — que es verdad y es correcta por su parte,
+    pero no es una medida.
+    """
+    try:
+        return bool(requests.get(BASE + "/api/reposo", timeout=5).json().get("dormida"))
+    except Exception:
+        return False      # Si no se puede preguntar, que no bloquee la medida.
+
+
+def estado_de(fin: dict | None, pasos: int) -> str:
+    """Cómo terminó una tarea. Ver tests/test_medir_agente.py.
+
+    LOS PASOS MANDAN SOBRE LO QUE DIGA EL EVENTO. Una tarea que termina con
+    CERO pasos ejecutados no se resolvió, conteste lo que conteste y traiga el
+    `status` que traiga: es `sin pasos`, y se cuenta aparte. Una medida que
+    inventa nueve éxitos es peor que una que falla, porque un error se ve y un
+    «9/9 terminaron» se archiva y se cita.
+    """
+    if fin is None:
+        return "sin fin"
+    if fin.get("tipo") == "error":
+        return fin.get("status") or "error"
+    if pasos <= 0:
+        return "sin pasos"
+    # El bucle emite `fin` SIN `status` cuando termina bien (agent_mode.py, la
+    # salida normal) y CON `status` cuando sale por `terminar()`. Medido el
+    # 21-sep: sin esto se etiquetaban «sin fin» doce tareas que sí terminaron.
+    return fin.get("status") or "done"
+
+
 def correr(n, texto):
     t0 = time.time()
     pasos = 0
@@ -55,22 +90,17 @@ def correr(n, texto):
             pasos += 1
         if d.get("tipo") in ("fin", "error"):
             fin = d
-    # El bucle emite `fin` SIN `status` cuando termina bien (agent_mode.py,
-    # la salida normal) y CON `status` cuando sale por `terminar()`. Medido
-    # el 21-sep: la primera tanda etiqueto «sin fin» doce tareas que habian
-    # terminado. Un `fin` con respuesta es un `done`.
-    if fin is None:
-        estado = "sin fin"
-    elif fin.get("tipo") == "error":
-        estado = fin.get("status") or "error"
-    else:
-        estado = fin.get("status") or "done"
     return {"n": n, "segundos": round(time.time() - t0), "pasos": pasos,
-            "estado": estado,
+            "estado": estado_de(fin, pasos),
             "respuesta": ((fin or {}).get("respuesta") or (fin or {}).get("error") or "")[:120]}
 
 
 if __name__ == "__main__":
+    if dormida():
+        print("Violeta está en reposo: soltó los modelos y va a rechazar las doce\n"
+              "tareas en cero segundos. Despiértala con el botón de reposo (o\n"
+              "POST /api/reposo con {\"dormir\": false}) y vuelve a lanzarlo.")
+        sys.exit(2)
     Path("C:/AI/pruebas").mkdir(parents=True, exist_ok=True)
     pedidas = [int(x) for x in sys.argv[1:]] or sorted(TAREAS)
     filas = []
@@ -82,9 +112,15 @@ if __name__ == "__main__":
     seg = sorted(f["segundos"] for f in filas)
     pas = sorted(f["pasos"] for f in filas)
     med = lambda xs: xs[len(xs) // 2] if xs else 0
+    hechas = sum(f["estado"] == "done" for f in filas)
+    vacias = sum(f["estado"] == "sin pasos" for f in filas)
     print(f"\n{len(filas)} tareas · mediana {med(seg)} s/tarea · mediana {med(pas)} pasos/tarea · "
           f"{round(med(seg) / max(1, med(pas)))} s/paso · "
-          f"{sum(f['estado'] == 'done' for f in filas)} terminaron")
+          f"{hechas} terminaron")
+    if vacias:
+        # Se dice aparte y en voz alta: son las que NO cuentan para nada.
+        print(f"*** {vacias} tarea(s) no ejecutaron un solo paso: NO son medida. "
+              f"Mira si se durmió a mitad o si el motor se cayó.")
     print("Ahora mira data/campo.jsonl (modo=agente): razonando, hasta_1a_ms, tok_s por paso.")
     Path("C:/AI/pruebas/medir_agente.json").write_text(json.dumps(filas, ensure_ascii=False, indent=1),
                                                           encoding="utf-8")
