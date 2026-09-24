@@ -97,7 +97,79 @@ def humo(url: str, timeout: float = 5.0) -> dict:
 
 
 def git(workspace: str, *args, timeout: int = 60) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=workspace, capture_output=True, timeout=timeout)
+    """Un comando de git. NUNCA lanza hacia arriba.
+
+    Un `OSError` subiendo de aqui mataria el hilo de la corrida en mitad de
+    una tarea y el informe no se escribiria: la peor forma de fallar, porque
+    no deja ni rastro de por que. Lo que sale es siempre un resultado, y el
+    codigo de salida dice si se pudo o no.
+    """
+    try:
+        return subprocess.run(["git", *args], cwd=workspace,
+                              capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            ["git", *args], 124, b"",
+            f"git {' '.join(args)} no termino en {timeout} s".encode("utf-8"))
+    except OSError as e:
+        return subprocess.CompletedProcess(
+            ["git", *args], -1, b"", str(e).encode("utf-8", "replace"))
+
+
+# 0xc0000142 en decimal con signo. Windows lo devuelve cuando el proceso se
+# crea y muere al inicializarse --DLL_INIT_FAILED--, que en esta maquina pasa
+# cuando queda poca memoria. Le salio a Alfa el 21-sep-2026 al pulsar INICIAR
+# GAUNTLET con 1,9 GB libres y el modelo cargado.
+ARRANQUE_FALLIDO = -1073741502
+
+
+def _no_arranco(r: subprocess.CompletedProcess) -> bool:
+    """¿Es que git NO PUDO correr, en vez de correr y decir que no?
+
+    Un `git commit` sin nada que confirmar devuelve 1 y eso es una respuesta.
+    Un codigo negativo es otra cosa: el proceso ni llego a funcionar.
+    """
+    return r.returncode < 0 or r.returncode == 124
+
+
+def git_vivo(workspace: str) -> tuple[bool, str]:
+    """¿Se puede usar git aqui? Se pregunta UNA vez, antes de empezar.
+
+    POR QUE ES UN FRENO Y NO UN AVISO — 21 de septiembre de 2026, la primera
+    corrida real. A Alfa le salio una ventana de Windows encima del boton:
+
+        git.exe - Error de la aplicacion
+        La aplicacion no se pudo iniciar correctamente (0xc0000142).
+
+    Esa vez fue puntual y `git init` funciono igual. Pero mirando el codigo
+    mientras corria salio lo que de verdad importa: SIN GIT LA CORRIDA SIGUE
+    COMO SI NADA Y PIERDE LAS DOS REDES.
+
+      - `checkpoint()` no guarda nada y la tarea se marca verificada sin punto
+        de retorno.
+      - `descartar_cambios()` --lo que revierte un intento fallido-- tambien es
+        git: si no arranca, no revierte y no protesta. El siguiente intento
+        empieza encima de los ficheros rotos del anterior creyendo que parte de
+        limpio, y una corrida de dos horas sin nadie delante puede apilar ocho
+        intentos de basura y terminar con un informe que dice PASS.
+
+    Sin las dos redes una corrida autonoma no es autonoma: es un riesgo sin
+    testigos. Asi que no se empieza.
+    """
+    r = git(workspace, "--version", timeout=20)
+    if r.returncode == 0:
+        return True, ""
+    detalle = (r.stderr or b"").decode("utf-8", "replace").strip()
+    codigo = (" (0xc0000142: el proceso no pudo inicializarse; en esta maquina "
+              "pasa cuando queda poca memoria libre)"
+              if r.returncode == ARRANQUE_FALLIDO else f" (codigo {r.returncode})")
+    return False, (
+        "git no arranca" + codigo + ". "
+        "Sin git no hay checkpoint al terminar una tarea NI forma de deshacer "
+        "un intento fallido, asi que el siguiente empezaria encima de lo roto "
+        "del anterior. Cierra lo que puedas para dejar memoria libre y vuelve "
+        "a intentarlo."
+        + (f" Git dijo: {detalle}" if detalle else ""))
 
 
 # Lo que el propio Gauntlet escribe mientras corre no entra en los checkpoints:
@@ -130,9 +202,27 @@ def archivos_versionados(workspace: str) -> set:
             for l in r.stdout.decode("utf-8", "replace").splitlines() if l.strip()}
 
 
+def estado_git(workspace: str) -> tuple[bool, list]:
+    """(pudo_preguntarse, [(estado, ruta)]). La version que NO confunde.
+
+    `cambios_pendientes` devuelve una lista y una lista vacia significa «no hay
+    cambios». Pero si git no arranca, su salida tambien esta vacia, y entonces
+    «no pude mirar» se lee como «esta limpio»: es la misma confusion que
+    `checkpoint` tenia arriba, un nivel mas abajo, y la encontro una prueba el
+    23 de septiembre de 2026. Quien necesite distinguirlo usa esta.
+    """
+    r = git(workspace, "status", "--porcelain", "--untracked-files=all")
+    if _no_arranco(r) or r.returncode != 0:
+        return False, []
+    return True, _parsear_status(r)
+
+
 def cambios_pendientes(workspace: str) -> list:
     """[(estado, ruta)] de `git status --porcelain`. `?` es un archivo nuevo sin versionar."""
-    r = git(workspace, "status", "--porcelain", "--untracked-files=all")
+    return estado_git(workspace)[1]
+
+
+def _parsear_status(r) -> list:
     fuera = []
     for linea in r.stdout.decode("utf-8", "replace").splitlines():
         if len(linea) < 4:
@@ -144,18 +234,40 @@ def cambios_pendientes(workspace: str) -> list:
 
 
 def checkpoint(workspace: str, mensaje: str) -> str:
-    if not cambios_pendientes(workspace):
+    """El hash del commit, "" si no habia nada, o "!..." si git fallo.
+
+    CADENA VACIA NO PUEDE SIGNIFICAR DOS COSAS. Devolvia "" tanto cuando no
+    habia nada que confirmar --normal-- como cuando git no arrancaba, y en el
+    segundo caso la tarea se marcaba verificada SIN punto de retorno y nadie
+    lo decia. Un checkpoint perdido en silencio es una corrida que no se puede
+    rebobinar y que no sabe que no puede.
+    """
+    pudo, pendientes = estado_git(workspace)
+    if not pudo:
+        return "!git no arranco: ni siquiera pude mirar si habia algo que guardar"
+    if not pendientes:
         return ""
     git(workspace, "add", "-A")
     r = git(workspace, "commit", "-q", "-m", mensaje)
+    if _no_arranco(r):
+        return "!git no arranco: esta tarea se queda SIN checkpoint"
     if r.returncode != 0:
-        return ""
+        detalle = (r.stderr or b"").decode("utf-8", "replace").strip()[:120]
+        return f"!git commit fallo: {detalle}" if detalle else "!git commit fallo"
     return git(workspace, "rev-parse", "--short", "HEAD").stdout.decode().strip()
 
 
-def descartar_cambios(workspace: str) -> None:
-    git(workspace, "checkout", "--", ".")
-    git(workspace, "clean", "-fdq")
+def descartar_cambios(workspace: str) -> bool:
+    """Vuelve al ultimo checkpoint. Devuelve si lo consiguio.
+
+    ES LA RED MAS PELIGROSA DE LAS DOS, porque su fallo es invisible: si no
+    revierte y no lo dice, el siguiente intento empieza encima de los ficheros
+    rotos del anterior creyendo que parte de limpio, y el diagnostico que el
+    modelo reciba sera sobre un estado que nadie entiende.
+    """
+    a = git(workspace, "checkout", "--", ".")
+    b = git(workspace, "clean", "-fdq")
+    return not (_no_arranco(a) or _no_arranco(b) or a.returncode != 0 or b.returncode != 0)
 
 
 def evidencia(workspace: str, tarea_id: str, intento: int, humo_url: str = "",

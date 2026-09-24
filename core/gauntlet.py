@@ -163,6 +163,14 @@ def correr(manifiesto: dict, router, on_evento=None, parar=None) -> dict:
     Path(ws).mkdir(parents=True, exist_ok=True)
     contrato.guardar_manifiesto(manifiesto)
     contrato.asegurar_constitucion()
+    # SIN GIT NO SE EMPIEZA. Ver `verificar.git_vivo`: sin el no hay checkpoint
+    # ni forma de deshacer un intento fallido, y una corrida de dos horas sin
+    # nadie delante apilaria intentos encima de lo roto y terminaria con un
+    # informe que dice PASS. Se pregunta una vez, aqui, y cuesta 20 ms.
+    hay_git, por_que = verificar.git_vivo(ws)
+    if not hay_git:
+        contrato.anotar(gid, f"NO SE EMPIEZA: {por_que}")
+        return {"success": False, "id": gid, "error": por_que}
     verificar.asegurar_git(ws)
     empezo = time.time()
     limite = empezo + manifiesto["duracion_min"] * 60
