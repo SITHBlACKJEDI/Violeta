@@ -1,5 +1,21 @@
 # Violeta · de proyecto a producto
 
+> **LA FECHA QUEDA LIBERADA — 24 de septiembre de 2026, decisión de Alfa.**
+>
+> Se retira el **2 de diciembre** como fecha de venta y el congelamiento de
+> capacidades del **30 de septiembre**. Violeta vuelve a ser un **proyecto
+> personal**, con **marzo de 2027 como intención** y sin camisa de fuerza.
+>
+> El motivo no es que se abandone el producto: es que Alfa tiene dos frentes
+> que sí dan ingresos —Operiva y la asistente personal que construye con Marc
+> para Curiva— y la presión de diciembre le impedía construir bien lo único
+> que de verdad necesita de Violeta hoy: **que le funcione como secretaria**.
+>
+> **El criterio de prioridad ya no es el calendario, es el uso:** ¿esto hace
+> que Violeta le sirva mañana por la mañana? Todo lo que este documento dice
+> sobre las trece semanas, el congelamiento y el orden de octubre queda como
+> historial, no como plan vigente.
+
 **Del 2026-09-02 al 2026-12-02.** Trece semanas. Un ejecutable que se instala,
 con licencias que se venden.
 
