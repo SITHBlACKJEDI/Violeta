@@ -17,7 +17,24 @@ from __future__ import annotations
 from .base import Herramienta
 
 ETIQUETA = {"fact": "hecho", "preference": "preferencia", "project": "proyecto",
-            "skill": "habilidad", "learning": "observación", "episode": "sesión"}
+            "skill": "habilidad", "learning": "observación", "episode": "sesión",
+            "daily_log": "diario"}
+
+
+def _de(periodo: str) -> str:
+    """«Del 21 de septiembre». La contraccion, que el castellano exige.
+
+    `fechas.legible()` devuelve «el 21 de septiembre» o «del 14 al 20», que se
+    leen bien sueltos. Pegarles «De » delante daba «De el 21 de septiembre» y
+    «De del 14 al 20», que salieron tal cual en la primera prueba contra la
+    memoria real. Una frase mal construida en cada respuesta es de las cosas
+    que hacen que una asistente suene a maquina.
+    """
+    p = (periodo or "").strip()
+    for prefijo in ("del ", "el "):
+        if p.lower().startswith(prefijo):
+            return "Del " + p[len(prefijo):]
+    return "De " + p
 
 
 def lineas_de_resultados(resultados: list) -> list[str]:
@@ -35,6 +52,12 @@ def lineas_de_resultados(resultados: list) -> list[str]:
             out.append(f"{t} · {d.get('observation', '')}")
         elif tipo == "episode":
             out.append(f"{t} {str(d.get('timestamp', ''))[:10]} · {d.get('summary', '')}")
+        elif tipo == "daily_log":
+            # SIN EL DICCIONARIO CRUDO. Al consultar por fecha el 24-sep
+            # salia «daily_log · {'entry': ..., 'category': ...}»: el modelo
+            # lee eso y puede enseñarselo a Alfa con llaves y comillas, que es
+            # una fuga de implementacion en mitad de una conversacion.
+            out.append(f"{t} · {d.get('entry', '')}")
         else:
             out.append(f"{t} · {str(d)[:120]}")
     return out
@@ -47,22 +70,43 @@ class MemoriaBuscar(Herramienta):
         "proyectos, habilidades, observaciones y sesiones pasadas. Úsala cuando te "
         "pregunten si recuerdas algo, qué sabes de algo, qué te dijeron o apuntaste "
         "otro día, o cuando el índice de tu memoria nombre una clave que no está en "
-        "tu prompt. Es local e instantánea. Si no encuentra nada, dilo: no lo inventes.")
-    args = {"consulta": "palabra o clave a buscar (por ejemplo: cumpleaños, proyecto, hecho_012)"}
+        "tu prompt.\n"
+        "PUEDES PREGUNTAR POR DÍAS con `cuando`: «ayer», «el martes», «esta "
+        "semana», «la semana pasada», «los ultimos 3 dias» o una fecha. Úsalo "
+        "SIEMPRE que te pregunten qué pasó, qué hicisteis o qué aprendiste un "
+        "día concreto. Los dos argumentos se combinan: `consulta` para el tema "
+        "y `cuando` para el periodo.\n"
+        "Es local e instantánea. Si no encuentra nada, dilo: no lo inventes.")
+    args = {"consulta": "palabra o clave a buscar (por ejemplo: cumpleaños, proyecto, hecho_012)",
+            "cuando": "periodo del pasado: ayer, el martes, esta semana, 2026-09-21"}
     pide_permiso = False
     icono = "🧠"
 
     def ejecutar(self, args, cwd):
         consulta = str(args.get("consulta") or args.get("query") or args.get("clave") or "").strip()
+        cuando = str(args.get("cuando") or args.get("fecha") or args.get("periodo") or "").strip()
+        from ..memory import Memory
+        # CON PERIODO manda `por_fecha`, que mira la marca de tiempo de todas
+        # las categorias; `search()` solo mira los textos y por eso
+        # «2026-09-21» le devolvia cero con entradas de ese dia.
+        if cuando:
+            r = Memory().por_fecha(cuando, consulta=consulta)
+            if not r.get("success"):
+                return r
+            return {**r, "resultados": r["resultados"][:20]}
         if not consulta:
             return {"success": False,
-                    "error": "Falta la consulta: dime qué palabra o clave buscar en la memoria."}
-        from ..memory import Memory
+                    "error": ("Falta la consulta: dime qué palabra buscar, o "
+                              "`cuando` si quieres lo de un día concreto.")}
         resultados = Memory().search(consulta)
         return {"success": True, "consulta": consulta, "total": len(resultados),
                 "resultados": resultados[:20]}
 
     def para_humano(self, args):
+        cuando = str(args.get("cuando") or args.get("fecha") or "").strip()
+        if cuando:
+            tema = str(args.get("consulta") or "").strip()
+            return (f"🧠 Recordar {cuando}" + (f" · {tema[:30]}" if tema else ""))
         # CON PUNTOS SI SE CORTA. Escrita esta misma manana con un `[:40]`
         # mudo, y a las tres horas se vio el efecto en la pantalla de Alfa: el
         # rotulo decia «lasagna hamburguesas pizza wafles comida» y el
@@ -77,17 +121,32 @@ class MemoriaBuscar(Herramienta):
         r = resultado.get("result", resultado)
         if not r.get("success"):
             return r.get("error", "falló")
+        periodo = r.get("periodo")
         if not r.get("total"):
+            # SE NOMBRA EL PERIODO al decir que no hay nada. Sin eso, «no hay
+            # nada» no distingue «ese dia no paso nada» de «entendi otro dia».
+            if periodo:
+                return (f"No hay nada guardado {_de(periodo).lower()}. No te lo "
+                        f"inventes: si el usuario esperaba algo de ese día, "
+                        f"díselo así.")
             return (f"No hay nada en la memoria sobre «{r.get('consulta')}». "
                     f"Si el usuario te lo cuenta ahora, guárdalo con [MEMORY:save].")
         lineas = lineas_de_resultados(r.get("resultados", []))
-        return (f"En la memoria, sobre «{r.get('consulta')}» ({r.get('total')}):\n"
-                + self.recorte(lineas, 12, "resultados", r.get("total", 0)))[:tope]
+        if periodo:
+            tema = r.get("consulta")
+            cab = (_de(periodo) + (f", sobre «{tema}»" if tema else "")
+                   + f" ({r.get('total')}):")
+        else:
+            cab = f"En la memoria, sobre «{r.get('consulta')}» ({r.get('total')}):"
+        return (cab + "\n" + self.recorte(lineas, 12, "resultados",
+                                           r.get("total", 0)))[:tope]
 
     def resumen(self, resultado):
         r = resultado.get("result", resultado)
         if not r.get("success"):
             return r.get("error", "falló")
+        if r.get("periodo"):
+            return f"{r.get('total', 0)} {_de(r['periodo']).lower()}"
         return f"{r.get('total', 0)} resultados para «{r.get('consulta', '?')}»"
 
 

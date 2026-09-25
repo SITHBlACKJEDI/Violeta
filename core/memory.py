@@ -629,6 +629,71 @@ class Memory:
             return True
         return False
 
+    # === CONSULTAR POR FECHA ===
+    #
+    # «Que hicimos el martes» no tenia respuesta hasta el 24-sep-2026. Los
+    # datos llevaban su marca de tiempo desde siempre --doce episodios,
+    # veintiseis del diario, diez hechos-- y `search()` recorria los textos y
+    # nunca el `timestamp`: `search("2026-09-21")` devolvia CERO con entradas
+    # de ese dia. Un dato que no se puede consultar no esta guardado, esta
+    # enterrado.
+
+    # Que campo lleva la fecha en cada categoria, y como se llama cada una al
+    # contarla. `projects` usa `updated` y no `timestamp`: se respeta en vez
+    # de migrarlo, que es la regla de esta casa desde `_sincronizar`.
+    FECHADAS = {
+        "daily_log": ("daily_log", "timestamp"),
+        "episodes": ("episode", "timestamp"),
+        "facts": ("fact", "timestamp"),
+        "preferences": ("preference", "timestamp"),
+        "learning": ("learning", "timestamp"),
+        "skills": ("skill", "timestamp"),
+        "projects": ("project", "updated"),
+    }
+
+    def por_fecha(self, cuando: str, consulta: str = "", ahora=None) -> dict:
+        """Todo lo que paso en ese periodo, de todas las categorias con fecha.
+
+        `consulta` filtra ademas por texto: «que dijimos de Operiva la semana
+        pasada» son DOS filtros, no uno.
+
+        La respuesta dice SOBRE QUE PERIODO contesto. Sin eso, un «no hay
+        nada» no distingue entre «ese dia no paso nada» y «entendi otro dia»,
+        y un malentendido de fechas se disfraza de memoria vacia.
+        """
+        from .fechas import legible, periodo
+
+        rango = periodo(cuando, ahora=ahora)
+        if rango is None:
+            return {"success": False,
+                    "error": (f"No he entendido que periodo es «{cuando}». "
+                              f"Dimelo como «ayer», «el martes», «la semana "
+                              f"pasada», «los ultimos 3 dias» o una fecha.")}
+        desde, hasta = rango
+        aguja = (consulta or "").strip().lower()
+
+        fuera = []
+        for categoria, (tipo, campo) in self.FECHADAS.items():
+            for x in self._data.get(categoria, []) or []:
+                if not isinstance(x, dict):
+                    continue
+                try:
+                    d = datetime.fromisoformat(str(x.get(campo, "")))
+                except ValueError:
+                    continue
+                if not (desde <= d <= hasta):
+                    continue
+                if aguja and aguja not in json.dumps(x, ensure_ascii=False).lower():
+                    continue
+                fuera.append({"type": tipo, "data": x,
+                              "cuando": d.isoformat(timespec="seconds")})
+
+        fuera.sort(key=lambda r: r["cuando"])
+        return {"success": True, "periodo": legible(desde, hasta),
+                "desde": desde.isoformat(timespec="seconds"),
+                "hasta": hasta.isoformat(timespec="seconds"),
+                "consulta": consulta, "total": len(fuera), "resultados": fuera}
+
     # === SEARCH ===
     def search(self, query: str):
         """Busca en toda la memoria."""
