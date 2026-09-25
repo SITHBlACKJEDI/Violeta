@@ -15,7 +15,7 @@ import json
 import os
 import unicodedata
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 _POR_DEFECTO = Path(__file__).parent.parent / "data" / "tareas.json"
@@ -88,6 +88,10 @@ def _sincronizar(t: dict) -> dict:
         t["completada"] = datetime.now().isoformat()
     if not t["hecha"]:
         t["completada"] = None
+    # Las 160 tareas de Alfa nacieron sin este campo. Se rellena aqui, que es
+    # el sitio donde esta clase de hueco se rellena desde siempre: sin
+    # migracion ni script que haya que acordarse de correr.
+    t.setdefault("vence", None)
     return t
 
 
@@ -140,10 +144,16 @@ def _limpiar_etiquetas(etiquetas) -> list:
 
 
 def crear(texto: str, etiquetas=None, prioridad: str = "normal",
-          nota: str = "", estado: str = ESTADO_INICIAL) -> dict:
+          nota: str = "", estado: str = ESTADO_INICIAL, vence: str = "") -> dict:
     texto = (texto or "").strip()
     if not texto:
         return {"success": False, "error": "La tarea necesita un texto."}
+
+    # LA FECHA SE INTERPRETA ANTES DE CREAR NADA. Crear la tarea sin la fecha
+    # que pidio es peor que no crearla: se queda creyendo que le van a avisar.
+    iso, error = _interpretar_fecha(vence)
+    if error:
+        return {"success": False, "error": error}
 
     tarea = {
         "id": uuid.uuid4().hex[:12],
@@ -157,11 +167,13 @@ def crear(texto: str, etiquetas=None, prioridad: str = "normal",
         "nota": (nota or "").strip(),
         "creada": datetime.now().isoformat(),
         "completada": None,
+        "vence": iso,
     }
     _sincronizar(tarea)
     datos = _leer()
     datos.setdefault("tareas", []).append(tarea)
     _escribir(datos)
+    _alarma_de(tarea)
     return {"success": True, "tarea": tarea}
 
 
@@ -263,6 +275,8 @@ def marcar(tid: str, hecha: bool = True) -> dict:
         t["completada"] = datetime.now().isoformat() if hecha else None
         _sincronizar(t)
         _escribir(datos)
+        # Completar quita la alarma; desmarcar la devuelve.
+        _alarma_de(t)
         return {"success": True, "tarea": t}
     return {"success": False, "error": f"No encuentro la tarea {tid}."}
 
@@ -283,8 +297,16 @@ def editar(tid: str, **cambios) -> dict:
             t["fijada"] = bool(cambios["fijada"])
         if cambios.get("estado") in ESTADOS:
             t["estado"] = cambios["estado"]
+        if "vence" in cambios and cambios["vence"] is not None:
+            # Cadena vacia = quitarle la fecha. Es la unica forma de decir
+            # «ya no vence» sin inventar otro argumento.
+            iso, error = _interpretar_fecha(cambios["vence"])
+            if error:
+                return {"success": False, "error": error}
+            t["vence"] = iso
         _sincronizar(t)
         _escribir(datos)
+        _alarma_de(t)
         return {"success": True, "tarea": t}
     return {"success": False, "error": f"No encuentro la tarea {tid}."}
 
@@ -292,6 +314,7 @@ def editar(tid: str, **cambios) -> dict:
 def borrar(tid: str) -> dict:
     datos = _leer()
     antes = len(datos.get("tareas", []))
+    _alarma_de({"id": tid, "vence": None, "hecha": True})
     datos["tareas"] = [t for t in datos.get("tareas", []) if t.get("id") != tid]
     if len(datos["tareas"]) == antes:
         return {"success": False, "error": f"No encuentro la tarea {tid}."}
@@ -327,6 +350,112 @@ def resumen() -> dict:
         "urgentes": [t["texto"] for t in pendientes if t.get("prioridad") == "alta"][:5],
         "proximas": [t["texto"] for t in _ordenar(pendientes)][:5],
     }
+
+# ─────────────────────────────────────────────── la fecha de vencimiento
+#
+# EL MOTOR DE AVISOS NO SE REESCRIBE, SE ENCHUFA. `core/alarmas.py` ya
+# entiende «en 20 minutos» y «a las 15:30», marca las vencidas y el reloj de
+# la interfaz las consulta solo. Un segundo sistema de recordatorios serian
+# dos relojes que pueden contradecirse, que es justo el fallo que
+# `_sincronizar` existe para impedir.
+#
+# Import perezoso: el tablero tiene que poder leerse aunque las alarmas
+# fallen. Perder el aviso es malo; perder las tareas es estar rota.
+
+
+def _interpretar_fecha(texto: str):
+    """(iso, error). Primero ISO, luego lenguaje natural. NUNCA adivina.
+
+    Una fecha inventada en un recordatorio hace mas dano que la ausencia,
+    porque en un recordatorio se confia. Es la misma regla de
+    `alarmas.cuando()` y por el mismo motivo.
+    """
+    texto = (texto or "").strip()
+    if not texto:
+        return None, None
+    try:
+        return datetime.fromisoformat(texto).isoformat(timespec="seconds"), None
+    except ValueError:
+        pass
+    try:
+        from .alarmas import cuando
+    except Exception:
+        return None, "No puedo interpretar fechas ahora mismo."
+    d = cuando(texto)
+    if d is None:
+        return None, (f"No he entendido cuando es «{texto}». Dimelo como "
+                      f"«manana a las 9», «a las 15:30» o «en 20 minutos», o "
+                      f"dame la fecha exacta.")
+    return d.isoformat(timespec="seconds"), None
+
+
+def _alarma_de(t: dict) -> None:
+    """Deja la alarma de esta tarea igual que su fecha: una, ninguna, o la nueva.
+
+    Se llama despues de CUALQUIER cambio, y por eso empieza quitando: asi
+    cambiar la fecha no deja dos alarmas, y completar la tarea no deja una que
+    suene por algo ya hecho. Una alarma huerfana ensena a ignorar las alarmas,
+    y a las tres veces ya no se mira ninguna.
+    """
+    try:
+        from . import alarmas
+    except Exception:
+        return
+    try:
+        alarmas.quitar_de_tarea(t["id"])
+        if t.get("vence") and not t.get("hecha"):
+            alarmas.poner(t.get("texto", "tarea"), para=t["vence"], tarea=t["id"])
+    except Exception:
+        pass
+
+
+def por_vencer(dias: int = 0, ahora: datetime | None = None) -> dict:
+    """Lo que vence de aqui a `dias`, sin hacer, de lo mas cercano a lo mas lejano.
+
+    Es lo que permite contestar «que tengo hoy» con cinco tareas en vez de
+    volcar las ciento sesenta del tablero. Un tablero que solo sabe volcarse
+    entero deja de poder consultarse en cuanto crece.
+    """
+    # `ahora` se puede fijar, y no es un adorno de pruebas: una funcion cuyo
+    # resultado depende de la hora del reloj del sistema solo se puede probar
+    # esperando a esa hora. La primera version de la prueba de «lo que vence
+    # hoy» pasaba por la manana y fallaba a las once de la noche, porque
+    # «dentro de tres horas» cruzaba la medianoche.
+    ahora = ahora or datetime.now()
+    tope = ahora.replace(hour=23, minute=59, second=59) + timedelta(days=max(0, dias))
+    fuera = []
+    for t in _leer().get("tareas", []):
+        if t.get("hecha") or not t.get("vence"):
+            continue
+        try:
+            if datetime.fromisoformat(t["vence"]) <= tope:
+                fuera.append(t)
+        except ValueError:
+            continue
+    fuera.sort(key=lambda x: x["vence"])
+    return {"tareas": fuera, "total": len(fuera)}
+
+
+def vencidas(ahora: datetime | None = None) -> dict:
+    """Lo que ya se paso y sigue sin hacer, con cuantos dias lleva esperando.
+
+    «Se te paso esto» es la frase que justifica todo el mecanismo: sin ella,
+    una fecha de vencimiento es decoracion.
+    """
+    ahora = ahora or datetime.now()
+    fuera = []
+    for t in _leer().get("tareas", []):
+        if t.get("hecha") or not t.get("vence"):
+            continue
+        try:
+            d = datetime.fromisoformat(t["vence"])
+        except ValueError:
+            continue
+        if d < ahora:
+            fuera.append({**t, "dias_de_retraso": (ahora - d).days})
+    fuera.sort(key=lambda x: x["vence"])
+    return {"tareas": fuera, "total": len(fuera)}
+
 
 def linea_pendientes() -> str:
     """Una linea para el saludo. Vacia si no hay nada pendiente.

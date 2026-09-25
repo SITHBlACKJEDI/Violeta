@@ -130,8 +130,15 @@ def cuando(texto: str, ahora: datetime | None = None) -> datetime | None:
 
 # ───────────────────────────────────────────────────────── la lista
 
-def poner(texto: str, para: str = "", segundos: float = 0) -> dict:
-    """Pone una alarma. `para` es una fecha ISO, o `segundos` desde ahora."""
+def poner(texto: str, para: str = "", segundos: float = 0,
+          tarea: str = "") -> dict:
+    """Pone una alarma. `para` es una fecha ISO, o `segundos` desde ahora.
+
+    `tarea` enlaza la alarma con una tarea del tablero, para que pueda
+    seguirla: si la tarea se completa, se borra o cambia de fecha, su alarma
+    hace lo mismo (ver `tareas._alarma_de`). Sin ese enlace habria que
+    adivinar cual es de cual por el texto, y el texto cambia.
+    """
     texto = (texto or "").strip()
     if not texto:
         return {"success": False, "error": "Una alarma sin texto no avisa de nada."}
@@ -154,6 +161,8 @@ def poner(texto: str, para: str = "", segundos: float = 0) -> dict:
          "vence": vence.isoformat(timespec="seconds"),
          "puesta": datetime.now().isoformat(timespec="seconds"),
          "sonada": False}
+    if tarea:
+        a["tarea"] = tarea
     alarmas = _leer()
     alarmas.append(a)
     _escribir(alarmas)
@@ -175,6 +184,23 @@ def quitar(ident: str) -> dict:
               if a.get("id") != ident and aguja not in _plano(a.get("texto", ""))]
     if len(quedan) == len(alarmas):
         return {"success": False, "error": f"No encuentro ninguna alarma «{ident}»."}
+    _escribir(quedan)
+    return {"success": True, "quitadas": len(alarmas) - len(quedan)}
+
+
+def quitar_de_tarea(tid: str) -> dict:
+    """Quita las alarmas de una tarea. Sin tarea, no quita nada.
+
+    Por id y no por texto: `quitar()` busca por un trozo del texto, y con eso
+    borrar la tarea «llamar a Marc» se llevaria por delante la alarma «llamar
+    a Marc por lo del sabado» que puso Alfa a mano.
+    """
+    if not tid:
+        return {"success": False, "quitadas": 0}
+    alarmas = _leer()
+    quedan = [a for a in alarmas if a.get("tarea") != tid]
+    if len(quedan) == len(alarmas):
+        return {"success": True, "quitadas": 0}
     _escribir(quedan)
     return {"success": True, "quitadas": len(alarmas) - len(quedan)}
 

@@ -120,14 +120,33 @@ class TareasVer(Herramienta):
     nombre = "tareas_ver"
     descripcion = ("Mira el tablero de tareas de Alfa: que tiene pendiente y que "
                    "ya hizo. Usala cuando pregunte que le queda por hacer.")
-    args = {"solo": "pendientes|hechas|vacio para todas", "etiqueta": "string opcional"}
+    args = {"solo": "pendientes|hechas|hoy|semana|vencidas|vacio para todas",
+            "etiqueta": "string opcional"}
     icono = "✅"
 
     def ejecutar(self, args, cwd):
-        from ..tareas import listar
-        return {"success": True, **listar(args.get("solo", ""), args.get("etiqueta", ""))}
+        from ..tareas import listar, por_vencer, vencidas
+        solo = str(args.get("solo") or "").strip().lower()
+        # LAS TRES VISTAS QUE HACEN QUE EL TABLERO SE PUEDA CONSULTAR. Con 160
+        # tareas, volcarlo entero no contesta «que tengo hoy»: lo entierra. El
+        # 24 de septiembre el modelo veia 40 de 160 y lo decia, que es
+        # honesto, pero seguia sin poder contestar la pregunta.
+        if solo in ("hoy", "today"):
+            return {"success": True, "vista": "vence hoy", **por_vencer(dias=0)}
+        if solo in ("semana", "esta semana", "week"):
+            return {"success": True, "vista": "vence esta semana", **por_vencer(dias=7)}
+        if solo in ("vencidas", "atrasadas", "se paso"):
+            return {"success": True, "vista": "se pasaron", **vencidas()}
+        return {"success": True, **listar(solo, args.get("etiqueta", ""))}
 
     def para_humano(self, args):
+        solo = str(args.get("solo") or "").strip().lower()
+        if solo in ("hoy", "today"):
+            return "Ver lo que vence hoy"
+        if solo in ("semana", "esta semana", "week"):
+            return "Ver lo que vence esta semana"
+        if solo in ("vencidas", "atrasadas", "se paso"):
+            return "Ver lo que se pasó de fecha"
         return "Ver el tablero de tareas"
 
     # Alfa, 15 de septiembre: pregunto al chat que tareas tenia y Violeta le
@@ -172,22 +191,36 @@ class TareasVer(Herramienta):
 class TareasCrear(Herramienta):
     nombre = "tareas_crear"
     descripcion = ("Anade una tarea al tablero de Alfa. Usala cuando te pida "
-                   "apuntar algo que tiene que hacer.")
+                   "apuntar algo que tiene que hacer. Si dice CUANDO —«para "
+                   "manana», «el viernes a las 9», «en dos horas»— ponlo en "
+                   "`vence` y quedara un recordatorio que le avisa solo; si no "
+                   "dice cuando, dejalo vacio y NO te inventes una fecha.")
     args = {"texto": "string", "prioridad": "alta|normal|baja",
-            "etiquetas": "lista de strings opcional"}
+            "etiquetas": "lista de strings opcional",
+            "vence": "opcional: cuando hay que tenerlo hecho, como lo diga Alfa"}
     pide_permiso = True
     icono = "✅"
 
     def ejecutar(self, args, cwd):
         from ..tareas import crear
         return crear(args.get("texto", ""), args.get("etiquetas"),
-                     args.get("prioridad", "normal"), args.get("nota", ""))
+                     args.get("prioridad", "normal"), args.get("nota", ""),
+                     vence=str(args.get("vence") or ""))
 
     def para_humano(self, args):
-        return f"Apuntar tarea: {args.get('texto', '?')}"
+        cuando = str(args.get("vence") or "").strip()
+        return (f"Apuntar tarea: {args.get('texto', '?')}"
+                + (f" · para {cuando}" if cuando else ""))
 
     def para_modelo(self, resultado, tope=800):
-        return f"Apuntada: {_r(resultado).get('tarea', {}).get('texto', '?')}"
+        t = _r(resultado).get("tarea", {})
+        # SE DICE QUE HAY RECORDATORIO, y no es un adorno: si el modelo no
+        # sabe que la alarma quedo puesta, se lo callara, y Alfa no sabra si
+        # puede olvidarse del asunto o no. Media gracia de poner la fecha es
+        # poder dejar de pensar en ello.
+        return (f"Apuntada: {t.get('texto', '?')}"
+                + (f". Le avisaré {_cuando_legible(t.get('vence'))}."
+                   if t.get("vence") else ""))
 
     def resumen(self, resultado):
         return f"apuntada: {_r(resultado).get('tarea', {}).get('texto', '?')}"
@@ -196,6 +229,33 @@ class TareasCrear(Herramienta):
 # -------------------------------------------------------------------- avisos
 
 # ------------------------------------------------- encontrar una tarea
+
+def _cuando_legible(iso: str) -> str:
+    """«el viernes 26 a las 09:00». Para que el modelo lo diga como se habla.
+
+    Un ISO en una respuesta de chat es una fuga de implementacion: Alfa no
+    piensa en 2026-09-26T09:00:00, piensa en el viernes.
+    """
+    from datetime import datetime
+    DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+    MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+             "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+    try:
+        d = datetime.fromisoformat(str(iso))
+    except (TypeError, ValueError):
+        return str(iso)
+    hoy = datetime.now().date()
+    dias = (d.date() - hoy).days
+    if dias == 0:
+        cuando = "hoy"
+    elif dias == 1:
+        cuando = "mañana"
+    elif 0 < dias < 7:
+        cuando = f"el {DIAS[d.weekday()]}"
+    else:
+        cuando = f"el {d.day} de {MESES[d.month - 1]}"
+    return f"{cuando} a las {d.strftime('%H:%M')}"
+
 
 def _referida(referencia: str):
     """La tarea a la que se refiere el modelo. Por id, o por lo que dice.
@@ -293,7 +353,8 @@ class TareasEditar(Herramienta):
     args = {"tarea": "un trozo del texto actual, o su id",
             "texto": "el texto nuevo (opcional)",
             "prioridad": "alta | normal | baja (opcional)",
-            "nota": "una nota larga (opcional)"}
+            "nota": "una nota larga (opcional)",
+            "vence": "cuando hay que tenerlo hecho; cadena vacia para quitarle la fecha"}
     pide_permiso = True
     icono = "\u270f\ufe0f"
 
@@ -304,6 +365,11 @@ class TareasEditar(Herramienta):
             return {"success": False, "error": fallo}
         cambios = {k: args[k] for k in ("texto", "prioridad", "nota")
                    if args.get(k) not in (None, "")}
+        # `vence` entra aunque sea cadena vacia: es la unica forma de decir
+        # «quitale la fecha», y tratarla como «no me has dicho nada» dejaria
+        # esa orden sin manera de expresarse.
+        if args.get("vence") is not None:
+            cambios["vence"] = str(args["vence"])
         if not cambios:
             return {"success": False,
                     "error": "No me has dicho qué cambiar de esa tarea."}
