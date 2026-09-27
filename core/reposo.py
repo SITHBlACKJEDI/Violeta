@@ -234,9 +234,32 @@ class RespetaReposo:
     comprobaciones vayan primero.
     """
 
+    def _gasta_memoria_local(self) -> bool:
+        """Este backend, con lo que tiene puesto, ocupa RAM o GPU de aqui?
+
+        Por defecto SI: un backend nuevo se bloquea dormida mientras no diga
+        lo contrario, que es el lado seguro del error. Lo sobreescribe quien
+        pueda demostrar que no gasta nada de esta maquina.
+        """
+        return True
+
     def _en_reposo(self) -> bool:
+        """Bloquear o no. Y la pregunta NO es «esta dormida».
+
+        26 de septiembre de 2026. Alfa eligio Ollama Cloud en el selector y le
+        contesto «estoy en reposo: he soltado los modelos para dejarte libre la
+        RAM y la GPU». La frase es verdad y el bloqueo no tenia sentido: un
+        modelo que corre en los servidores de Ollama no ocupa un byte de esta
+        maquina, asi que dormida se negaba a hacer justo lo unico que si podia
+        hacer sin gastar memoria.
+
+        La regla estaba bien y el alcance estaba mal. Esto preguntaba «esta
+        dormida?» cuando la pregunta es «esto va a gastar memoria de esta
+        maquina?». Dos preguntas que daban la misma respuesta mientras todo
+        era local, y que dejaron de darla en cuanto hubo nube.
+        """
         try:
-            return dormida()
+            return dormida() and self._gasta_memoria_local()
         except Exception:
             return False   # ante la duda, despierta: es lo util
 

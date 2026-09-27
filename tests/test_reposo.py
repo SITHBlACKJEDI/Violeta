@@ -134,3 +134,76 @@ class TestLasPuertasDelServidor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class ElReposoNoAplicaALaNUBE(BaseReposo):
+    """Dormida no puede impedir hablar con un modelo que no gasta su memoria.
+
+    EL CASO — 26 de septiembre de 2026. Alfa eligió Ollama Cloud en el
+    selector, escribió «hola Violeta ¿estás activa?» y le contestó:
+
+        Estoy en reposo: he soltado los modelos para dejarte libre la RAM y la
+        GPU. Dale al botón de reposo cuando quieras que vuelva.
+
+    La frase es verdad y el bloqueo no tiene sentido. **El reposo existe para
+    liberar RAM y GPU**, y un modelo que corre en los servidores de Ollama no
+    ocupa un byte de esta máquina. Dormida, Violeta se negaba a hacer lo único
+    que sí podía hacer sin gastar memoria.
+
+    La regla estaba bien y el alcance estaba mal: `_en_reposo()` preguntaba
+    «¿está dormida?» cuando la pregunta es **«¿esto va a gastar memoria de
+    esta máquina?»**. Dos preguntas distintas que coincidían mientras todo era
+    local.
+
+    LOS DOS CAMINOS A LA NUBE, y los dos cuentan: el backend `ollama_cloud`
+    contra api.ollama.com, y el Ollama de casa sirviendo un modelo `:cloud`,
+    que es proxy y tampoco carga nada aquí.
+    """
+
+    def backend(self, **kw):
+        from backends.ollama_backend import OllamaBackend
+        return OllamaBackend(**kw)
+
+    def test_dormida_SIGUE_bloqueando_lo_local(self):
+        # Lo que no puede romperse: es la razón por la que existe el reposo.
+        self.poner(True)
+
+        self.assertTrue(self.backend(model="ornith-1.5:35b")._en_reposo())
+
+    def test_pero_NO_bloquea_el_backend_de_nube(self):
+        self.poner(True)
+
+        self.assertFalse(self.backend(model="glm-5", cloud=True)._en_reposo())
+
+    def test_ni_un_modelo_cloud_servido_por_el_ollama_de_casa(self):
+        # `minimax-m3:cloud` lo lista el demonio local pero lo ejecuta Ollama
+        # en sus servidores: aquí no se carga nada.
+        self.poner(True)
+
+        self.assertFalse(self.backend(model="minimax-m3:cloud")._en_reposo())
+
+    def test_tambien_con_el_guion_delante(self):
+        self.poner(True)
+
+        self.assertFalse(self.backend(model="qwen3-coder:480b-cloud")._en_reposo())
+
+    def test_despierta_no_bloquea_nada_de_nada(self):
+        self.poner(False)
+
+        self.assertFalse(self.backend(model="ornith-1.5:35b")._en_reposo())
+        self.assertFalse(self.backend(model="minimax-m3:cloud")._en_reposo())
+
+    def test_un_nombre_que_solo_MENCIONA_la_palabra_no_cuela(self):
+        # «cloudy-llama» es un modelo local con una palabra dentro. Si colara,
+        # el reposo se saltaría solo y Alfa se quedaría sin RAM sin saber por qué.
+        self.poner(True)
+
+        self.assertTrue(self.backend(model="cloudy-llama:7b")._en_reposo())
+        self.assertTrue(self.backend(model="nubecloud")._en_reposo())
+
+    def test_llamacpp_SIEMPRE_respeta_el_reposo(self):
+        # llama.cpp es local por definición: no hay variante de nube.
+        from backends.llamacpp_backend import LlamacppBackend
+        self.poner(True)
+
+        self.assertTrue(LlamacppBackend()._en_reposo())

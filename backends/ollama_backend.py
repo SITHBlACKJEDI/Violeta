@@ -316,6 +316,22 @@ class OllamaBackend(RespetaReposo):
         else:
             self.base_url = base_url.rstrip("/")
 
+    def _gasta_memoria_local(self) -> bool:
+        """Falso cuando el modelo corre en los servidores de Ollama.
+
+        Hay DOS caminos a la nube y los dos cuentan: este backend en modo
+        `cloud` contra api.ollama.com, y el Ollama de casa sirviendo un modelo
+        `:cloud`, que es un proxy y tampoco carga nada aqui.
+
+        El sufijo se comprueba al FINAL del nombre y no en cualquier sitio: un
+        `cloudy-llama:7b` es local, y si colara, el reposo se saltaria solo y
+        Alfa se quedaria sin RAM sin entender por que.
+        """
+        if self.cloud:
+            return False
+        nombre = str(self.model or "").lower()
+        return not (nombre.endswith(":cloud") or nombre.endswith("-cloud"))
+
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
                         parar=None, cuentas=None, razonando=None):
         """Va soltando el texto según el modelo lo genera.
