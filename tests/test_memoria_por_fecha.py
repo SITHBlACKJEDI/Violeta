@@ -169,6 +169,7 @@ class LaHerramientaLoEXPONE(ConHistoria):
     def test_memoria_buscar_acepta_cuando(self):
         from core.herramientas.memoria import MemoriaBuscar
         h = MemoriaBuscar()
+        h.ahora = JUEVES   # el reloj clavado: si no, la prueba caduca el lunes
 
         r = h.ejecutar({"cuando": "el martes"}, ".")
 
@@ -178,6 +179,7 @@ class LaHerramientaLoEXPONE(ConHistoria):
     def test_lo_que_lee_el_modelo_dice_el_periodo(self):
         from core.herramientas.memoria import MemoriaBuscar
         h = MemoriaBuscar()
+        h.ahora = JUEVES   # el reloj clavado: si no, la prueba caduca el lunes
         r = h.ejecutar({"cuando": "el martes"}, ".")
 
         visto = h.para_modelo({"result": r})
@@ -188,12 +190,33 @@ class LaHerramientaLoEXPONE(ConHistoria):
     def test_y_un_periodo_vacio_se_lo_dice_sin_que_lo_invente(self):
         from core.herramientas.memoria import MemoriaBuscar
         h = MemoriaBuscar()
+        h.ahora = JUEVES   # el reloj clavado: si no, la prueba caduca el lunes
         r = h.ejecutar({"cuando": "2026-01-05"}, ".")
 
         visto = h.para_modelo({"result": r})
 
         self.assertIn("No hay nada", visto)
         self.assertIn("enero", visto)
+
+    def test_el_reloj_clavado_llega_HASTA_la_memoria(self):
+        """El seguro del seguro: que `ahora` no se quede en el camino.
+
+        `por_fecha` aceptaba `ahora` desde el 26 de septiembre y la herramienta
+        no se lo pasaba. Nadie lo vio porque las pruebas que entraban por aquí
+        usaban el reloj de verdad y esa semana coincidía. Si alguien vuelve a
+        soltar el hilo, esto se pone rojo el mismo día y no el lunes siguiente.
+        """
+        from core.herramientas.memoria import MemoriaBuscar
+        h = MemoriaBuscar()
+
+        h.ahora = JUEVES                                   # jueves 24-sep
+        con = h.ejecutar({"cuando": "el martes"}, ".")     # -> martes 22
+        h.ahora = JUEVES + timedelta(days=7)               # jueves 1-oct
+        sin = h.ejecutar({"cuando": "el martes"}, ".")     # -> martes 29, vacío
+
+        self.assertIn("Gauntlet Zero", str(con))
+        self.assertEqual(sin["total"], 0,
+                         "el reloj no llega a la memoria: `ahora` se pierde")
 
     def test_la_descripcion_le_dice_que_puede_preguntar_por_dias(self):
         from core.herramientas.memoria import MemoriaBuscar
@@ -224,6 +247,7 @@ class SeLEE_COMO_SE_HABLA(ConHistoria):
     def leer(self, cuando):
         from core.herramientas.memoria import MemoriaBuscar
         h = MemoriaBuscar()
+        h.ahora = JUEVES   # el reloj clavado: si no, la prueba caduca el lunes
         return h, h.ejecutar({"cuando": cuando}, ".")
 
     def test_no_dice_DE_EL_sino_DEL(self):

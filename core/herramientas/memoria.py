@@ -82,6 +82,15 @@ class MemoriaBuscar(Herramienta):
     pide_permiso = False
     icono = "🧠"
 
+    # EL RELOJ, PARA PODER CLAVARLO. `por_fecha` ya aceptaba `ahora` y la
+    # herramienta no, asi que las pruebas que entran POR AQUI tenian que usar
+    # el reloj de verdad: sembraban el martes 22 de septiembre y preguntaban
+    # «el martes». Funcionaron esa semana y empezaron a fallar la siguiente,
+    # cuando «el martes» paso a ser el 29 y alli no habia nada. Cinco rojos el
+    # 5 de octubre por esto. El codigo nunca estuvo mal; la prueba dependia
+    # del dia en que se corriera, que es la forma mas cara de mentir.
+    ahora = None
+
     def ejecutar(self, args, cwd):
         consulta = str(args.get("consulta") or args.get("query") or args.get("clave") or "").strip()
         cuando = str(args.get("cuando") or args.get("fecha") or args.get("periodo") or "").strip()
@@ -90,7 +99,7 @@ class MemoriaBuscar(Herramienta):
         # las categorias; `search()` solo mira los textos y por eso
         # «2026-09-21» le devolvia cero con entradas de ese dia.
         if cuando:
-            r = Memory().por_fecha(cuando, consulta=consulta)
+            r = Memory().por_fecha(cuando, consulta=consulta, ahora=self.ahora)
             if not r.get("success"):
                 return r
             return {**r, "resultados": r["resultados"][:20]}
