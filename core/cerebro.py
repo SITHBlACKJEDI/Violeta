@@ -479,6 +479,50 @@ def _mudar_si_no_caben(par: dict) -> dict:
             "chat_mudado": d["motivo"]}
 
 
+# El orden en que se busca quien sirve un modelo huerfano. Lo local primero: si
+# `ornith-1.5-35b` esta en llama.cpp y en Ollama, se prefiere el que no manda
+# nada a internet. La nube la ultima, y solo si es la unica que lo tiene.
+_MOTORES = ("llamacpp", "ollama_local", "ollama_cloud")
+
+
+def _arreglar_chat(par: dict) -> dict:
+    """Que el par del CHAT exista, igual que se exige el del agente.
+
+    EL FALLO — 11 de octubre de 2026. En disco habia `chat_backend:
+    ollama_cloud` con `chat_model: ornith-1.5-35b`. Ornith es un modelo local:
+    no esta en api.ollama.com y nunca lo estuvo. Cada mensaje del chat salia a
+    internet a pedir un modelo que vive en el disco duro de Alfa y volvia con
+    un 401 en ingles, en un segundo. La barra mostraba «ornith-1.5-35b», que es
+    el MODELO, asi que desde la pantalla parecia todo correcto.
+
+    `par_valido()` existe desde el 15 de septiembre y su docstring describe
+    este fallo exacto. Se llamaba en dos sitios, los dos para el par del
+    agente. Al del chat no lo miraba nadie. Pieza construida y enchufada a
+    medias, que es el fallo que mas se repite aqui.
+
+    MANDA EL MODELO, NO EL MOTOR. Es lo que Alfa eligio y lo que la barra le
+    enseña; el motor es fontaneria. Se le pone el que SI sirve ese modelo. Solo
+    si el modelo no esta en ninguna parte se cambia de modelo, y entonces se
+    dice: un cambio callado le deja preguntandose por que contesta raro, que es
+    peor que un error a la cara.
+    """
+    b, m = par.get("chat_backend"), par.get("chat_model")
+    if not m or par_valido(b, m):
+        return par
+
+    for cand in _MOTORES:
+        if cand != b and par_valido(cand, m):
+            return {**par, "chat_backend": cand, "chat_motor_corregido": b or "(vacio)"}
+
+    # Ni ahi: el modelo ya no existe en ninguna parte. Pasa con los `:cloud`
+    # que Ollama retira --probados siete el 26 de septiembre, seis daban 410--
+    # y con cualquier modelo que Alfa borre del disco.
+    return {**par,
+            "chat_backend": "ollama_local",
+            "chat_model": _mayor_de_ollama() or "qwen3.5:9b",
+            "chat_por_descarte": m}
+
+
 def seleccion_activa() -> dict:
     """El par chat/agente que rige AHORA. La unica fuente de verdad.
 
@@ -515,7 +559,7 @@ def seleccion_activa() -> dict:
         # Alfa esperó nueve minutos por cuatro líneas con los dos cargados. El
         # aviso se calculaba, se le enseñaba en pantalla, y no actuaba nadie.
         # La pieza estaba hecha y no estaba enchufada.
-        par = _mudar_si_no_caben(dict(guardado))
+        par = _mudar_si_no_caben(_arreglar_chat(dict(guardado)))
         _ULTIMA = (time.monotonic(), dict(par))
         return par
 
@@ -558,7 +602,7 @@ def seleccion_activa() -> dict:
     # Solo si llama.cpp esta VIVO. Mudar el chat a un servidor apagado deja a
     # Alfa sin chat: el agente puede esperar a que arranque, una conversacion
     # no.
-    par = _mudar_si_no_caben({**chat, **agente})
+    par = _mudar_si_no_caben(_arreglar_chat({**chat, **agente}))
     _ULTIMA = (time.monotonic(), dict(par))
     return par
 
