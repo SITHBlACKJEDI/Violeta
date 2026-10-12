@@ -293,6 +293,25 @@ def explicar_fallo(e: Exception, modelo: str) -> str:
     if "404" in str(e):
         return (f"Ollama no tiene el modelo '{modelo}'. Mira cuáles hay con "
                 f"`ollama list`.")
+
+    # LOS TRES DE LA NUBE. Medidos contra su Ollama el 11 de octubre de 2026,
+    # mientras buscaba por qué no le contestaba el chat. Al usuario le llegaban
+    # los tres iguales: un volcado en inglés con una URL interna dentro. Son
+    # tres cosas distintas y cada una tiene su salida.
+    texto = str(e)
+    if "402" in texto:
+        return (f"La cuenta de Ollama Cloud se ha quedado sin créditos, así que "
+                f"'{modelo}' no va a contestar. Cámbiala en la aplicación de "
+                f"Ollama, o elige un modelo local y seguimos sin salir de aquí.")
+    if "410" in texto:
+        return (f"'{modelo}' ya no existe: Ollama lo ha retirado. Elige otro en "
+                f"el selector. Pasa a menudo con los modelos de nube.")
+    if "401" in texto:
+        return (f"Ese camino a la nube pide una llave de API que no tenemos. "
+                f"Los modelos de nube funcionan por el Ollama de tu máquina, "
+                f"que hace de puente y no pide llave: vuelve a elegir "
+                f"'{modelo}' en el selector y saldrá por ahí.")
+
     return f"Ollama falló: {e}"
 
 
