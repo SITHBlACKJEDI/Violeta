@@ -122,6 +122,19 @@ HABLAR = {"responder", "respuesta", "informar", "decir", "contestar",
           # Preguntarle algo a Alfa tambien es terminar hablando.
           "preguntar", "ask"}
 
+# Cuantas repeticiones se le aguantan a un modelo antes de cortar la tanda.
+#
+# EL 12 DE OCTUBRE DE 2026, probando que modelos de nube sirven para modo
+# agente, `nemotron-3-super:cloud` gasto 26 pasos y 5 minutos 28 releyendo el
+# mismo fichero. Violeta LO VIO --la deteccion existe desde el 1 de septiembre
+# y disparo ocho veces-- y se limito a meterle un aviso en el historial. Un
+# aviso que el modelo ignora no es una guarda: es un comentario.
+#
+# TRES, NO UNO. A la primera un modelo decente se corrige solo, y cortar ahi
+# castigaria a los buenos. A la tercera ya no se corrige, y cada vuelta mas es
+# una llamada pagada de los creditos de Alfa y un minuto suyo.
+TOPE_REPETIDOS = 3
+
 # === DEFINICIÓN DE HERRAMIENTAS (declaradas al modelo) ===
 AGENT_TOOLS = [
     {
@@ -971,6 +984,10 @@ def run_agent_loop(
         _run_step(approved_step, len(history), force=True)
         hechos.add(_huella(approved_step.get("action"),
                            approved_step.get("args")))
+    # Las repeticiones de ESTA tanda. No se siembra del historial: tras una
+    # confirmacion el bucle se vuelve a llamar, y arrastrar la cuenta cortaria
+    # una tanda larga y legitima por repeticiones de hace media hora.
+    repetidos = 0
     parse_retries = 0
     max_parse_retries = 2
     
@@ -1237,6 +1254,24 @@ def run_agent_loop(
                 "success": False,
                 "repetido": True,      # no se ejecuto: es solo el aviso
             })
+
+            # Y SI NO HACE CASO, SE CORTA. Hasta hoy esta rama solo avisaba y
+            # seguia: el aviso entraba en el historial, el modelo lo ignoraba y
+            # la tanda corria hasta `max_steps`. Ver TOPE_REPETIDOS.
+            repetidos += 1
+            if repetidos >= TOPE_REPETIDOS:
+                aviso = (
+                    f"Me he parado: el modelo se estaba repitiendo. Ha pedido "
+                    f"«{step_to_human(step)}» {repetidos} veces con los mismos "
+                    f"datos, y avisarle no sirvio de nada.\n\n"
+                    f"Lo hecho hasta aqui se queda: no he deshecho nada. Si "
+                    f"estas probando modelos, este no vale para modo agente; "
+                    f"con otro, o diciendoselo en pasos mas pequeños, suele ir."
+                )
+                emitir("repitiendose", {"veces": repetidos,
+                                        "accion": step.get("action"),
+                                        "humano": step_to_human(step)})
+                return terminar("repitiendose", final_answer=aviso)
             continue
         hechos.add(huella)
 

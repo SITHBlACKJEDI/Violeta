@@ -2167,6 +2167,17 @@ function pintarEvento(ev) {
                 + ` — ya lo hice con los mismos datos, no lo repito</span>`,
                 FRANJA_PROCESO + ' cli-saltado');
             break;
+        // Y SI NO HACE CASO, SE CORTA. El aviso de arriba entraba en el
+        // historial y nemotron-3-super lo ignoro ocho veces seguidas: 26 pasos
+        // y 5:28 releyendo el mismo fichero, el 12 de octubre de 2026. Sin
+        // esta linea la tanda se parara igual, pero en pantalla pareceria que
+        // termino sola y Alfa no sabria por que.
+        case 'repitiendose':
+            matarLineaViva();
+            cliPrint(`⏹ Paro: se estaba repitiendo (${ev.veces} veces «${ev.humano}»)`,
+                     'cli-warn', FRANJA_PROCESO);
+            avatarSet('parada', 3000);
+            break;
         case 'redactando':
             vivo(`${marcaCli('escribiendo')} escribiendo…`, 'cli-dim', FRANJA_RESPUESTA);
             avatarSet('hablando');
