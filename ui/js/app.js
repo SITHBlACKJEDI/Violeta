@@ -3378,20 +3378,39 @@ async function chatStream(cuerpo) {
 
     function pintar(e) {
         const durmiendo = !!e.dormida;
+        // TRES ESTADOS, NO DOS. El interruptor puede estar puesto y Violeta
+        // estar trabajando igual, porque el modelo elegido corre fuera de esta
+        // maquina. El 12 de octubre de 2026 Alfa estaba en modo agente con
+        // gpt-oss:120b-cloud --creando carpetas, escribiendo ficheros-- y este
+        // panel decia DORMIDA en gris con un boton de DESPERTAR.
+        //
+        // Las dos frases eran verdad por separado y juntas mentian: el panel
+        // contesta «¿puedo escribirle ahora?», y decia que no cuando era que si.
+        const nube = !!e.nube;
+        const quieta = durmiendo && !nube;
+
         boton.setAttribute('aria-pressed', durmiendo ? 'true' : 'false');
         texto.textContent = durmiendo ? 'Despertar' : 'Liberar RAM';
-        boton.title = durmiendo
+        boton.title = nube
+            ? 'Violeta trabaja por la nube: no gasta ni RAM ni GPU de esta maquina'
+            : durmiendo
             ? 'Violeta esta dormida: no cargara ningun modelo hasta que la despiertes'
             : 'Suelta los modelos y libera la RAM y la GPU';
-        app?.classList.toggle('dormida', durmiendo);
+        // La clase `dormida` lo pinta todo en gris. Solo cuando esta quieta de
+        // verdad: si sigue puesta trabajando por la nube, da igual lo que diga
+        // el rotulo, porque lo que Alfa mira es el color.
+        app?.classList.toggle('dormida', quieta);
+        app?.classList.toggle('en-nube', nube);
 
         const estado = document.getElementById('avatar-estado');
-        if (estado) estado.textContent = durmiendo ? 'DORMIDA' : 'LISTA';
+        if (estado) estado.textContent = nube ? 'NUBE' : durmiendo ? 'DORMIDA' : 'LISTA';
+        window.violetaAvatar?.setEstado?.(nube ? 'nube' : durmiendo ? 'dormida' : 'reposo');
 
         // El numero es lo que Alfa mira cuando esta a punto de cargar otro
         // modelo. "Dormida" a secas no le dice si le cabe.
         const trozos = [];
-        if (durmiendo) trozos.push('No cargara ningun modelo');
+        if (nube) trozos.push('Trabajando por la nube, sin gastar esta maquina');
+        else if (durmiendo) trozos.push('No cargara ningun modelo');
         if (e.libre_gb != null) trozos.push(`${e.libre_gb} GB libres de ${e.total_gb}`);
         if (!durmiendo && e.modelos?.length) {
             trozos.push(e.modelos.map(m => `${m.nombre} (${m.gb} GB)`).join(', '));

@@ -76,6 +76,25 @@
       caos: 0.02, anillos: 0.1, part: 6, glitch: 0, escala: 0.9,
       ritmo: 0.012, veloz: 0.006, hacia: 'dentro', estela: 0.10,
     },
+    nube: {
+      // DORMIDA PERO TRABAJANDO. El 12 de octubre de 2026 Alfa estaba en modo
+      // agente con gpt-oss:120b-cloud, creando carpetas y escribiendo
+      // ficheros, y este panel decía DORMIDA en gris. Sus palabras: «aparece
+      // en gris como cuando está dormida, pero ahí está trabajando».
+      //
+      // Azul cielo porque las otras siete casillas de la paleta están
+      // ocupadas --cian, violeta, rosa, verde, rojo, ámbar y gris-- y el azul
+      // es la única familia libre; que además se lea como «nube» es suerte.
+      //
+      // Y EL MOVIMIENTO DICE EL RESTO, que es lo que el color solo no puede:
+      // los pulsos se ESCAPAN del cuerpo y dejan estela larga. El trabajo está
+      // ocurriendo en otro sitio, y eso se ve sin leer el rótulo. «Lista»
+      // también va hacia fuera, pero lenta y sin rastro: aquí se nota que algo
+      // sale. La escala no se encoge como en dormida porque no está apagada.
+      txt: 'NUBE', color: '#60A5FA', giro: 0.30, pulso: 0.9,
+      caos: 0.04, anillos: 0.35, part: 12, glitch: 0, escala: 1.0,
+      ritmo: 0.18, veloz: 0.020, hacia: 'fuera', estela: 0.65,
+    },
   };
 
   const cv = document.getElementById('avatar-canvas');

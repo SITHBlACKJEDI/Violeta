@@ -109,12 +109,44 @@ def _soltar(nombre: str) -> bool:
         return False
 
 
+def _en_la_nube() -> bool:
+    """Si lo elegido ahora mismo corre fuera de esta maquina.
+
+    Mira los DOS carriles. El 12 de octubre Alfa estaba en modo agente con
+    `gpt-oss:120b-cloud`, creando carpetas y escribiendo ficheros, y el panel
+    decia DORMIDA en gris. Mirar solo el chat habria dejado su caso fuera.
+
+    ANTE LA DUDA, NO SE PROMETE NADA. Mismo lado seguro que `frena()`: decirle
+    que puede escribirle y que luego no conteste es peor que decir que duerme.
+    """
+    try:
+        from backends.ollama_backend import es_de_nube
+        from core.cerebro import seleccion_activa
+        s = seleccion_activa()
+        return es_de_nube(s.get("chat_model")) or es_de_nube(s.get("agent_model"))
+    except Exception:
+        return False
+
+
 def estado() -> dict:
+    """Lo que el panel enseña. No es el interruptor: es QUE PUEDE HACER.
+
+    Son tres estados y no dos, y el que faltaba es el que mentia:
+
+        despierta          -> LISTA
+        dormida + nube     -> NUBE     puede trabajar, sin gastar esta maquina
+        dormida + local    -> DORMIDA  no contesta hasta que la despierten
+
+    `dormida` sigue diciendo la verdad del interruptor y no se toca; `nube` es
+    lo que le falta al panel para no contradecir lo que Alfa esta viendo.
+    """
     try:
         d = json.loads(_ruta().read_text(encoding="utf-8"))
     except Exception:
         d = {}
-    return {"dormida": bool(d.get("dormida")),
+    durmiendo = bool(d.get("dormida"))
+    return {"dormida": durmiendo,
+            "nube": durmiendo and _en_la_nube(),
             "desde": d.get("desde", ""),
             "motivo": d.get("motivo", ""),
             "modelos": cargados(),

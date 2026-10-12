@@ -899,6 +899,18 @@ body {
 
 .app.dormida .avatar-container { opacity: 0.45; filter: grayscale(0.7); }
 
+/* NUBE: el interruptor esta puesto y Violeta trabaja igual, porque el modelo
+   elegido corre fuera de esta maquina. La clase `dormida` no se le pone --el
+   gris de arriba es justo lo que Alfa vio el 12 de octubre mientras ella
+   escribia ficheros en modo agente--, asi que aqui solo hay que darle su
+   color. Azul cielo, la unica familia libre de la paleta del avatar. */
+.app.en-nube .pulse-dot {
+    background: #60A5FA;
+    box-shadow: 0 0 8px #60A5FA;
+}
+
+.app.en-nube #avatar-estado { color: #60A5FA; }
+
 .memory-section {
     flex: 1;
     padding: 16px;
