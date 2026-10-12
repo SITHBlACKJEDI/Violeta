@@ -116,14 +116,26 @@ class TestLasPuertasDelServidor(unittest.TestCase):
     def fuente(self):
         return (Path(__file__).parent.parent / "server.py").read_text(encoding="utf-8")
 
-    def test_los_tres_endpoints_lo_comprueban(self):
+    def test_los_CUATRO_endpoints_lo_comprueban(self):
+        """Cuatro, y preguntando por el modelo.
+
+        Dos arreglos del 12 de octubre de 2026. Esta prueba vigilaba TRES
+        puertas y hay cuatro: `/api/agent/run` tiene su propio guardia desde el
+        susto de los 7,1 GB y se le quedaba fuera. Una puerta que nadie vigila
+        es la que se queda con el candado viejo.
+
+        Y el candado pregunta ahora `frena(modelo)` en vez de `dormida()`,
+        porque el reposo existe para liberar RAM y un modelo de nube no gasta
+        ninguna. Ver tests/test_reposo_no_frena_la_nube.py.
+        """
         s = self.fuente()
         for endpoint in ('@app.post("/api/chat")',
                          '@app.post("/api/chat/stream")',
+                         '@app.post("/api/agent/run")',
                          '@app.post("/api/agent/stream")'):
             i = s.find(endpoint)
             self.assertGreater(i, 0, f"no existe {endpoint}")
-            self.assertIn("_dormida()", s[i:i + 1800],
+            self.assertIn("_frena(", s[i:i + 1800],
                           f"{endpoint} puede cargar un modelo estando dormida")
 
     def test_hay_interruptor(self):

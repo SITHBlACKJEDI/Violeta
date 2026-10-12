@@ -122,11 +122,37 @@ def estado() -> dict:
 
 
 def dormida() -> bool:
-    """Lo consultan el chat y el agente antes de pedirle nada al modelo."""
+    """Si el interruptor esta puesto. La pregunta cruda, sin matices."""
     try:
         return bool(json.loads(_ruta().read_text(encoding="utf-8")).get("dormida"))
     except Exception:
         return False
+
+
+def frena(modelo) -> bool:
+    """Si hay que parar ESTO que piden. La pregunta que deben hacer las puertas.
+
+    No es lo mismo que `dormida()`. El reposo existe para liberar RAM y GPU, asi
+    que la pregunta util no es «¿esta dormida?» sino **«¿esto va a gastar
+    memoria de esta maquina?»**. Coincidian mientras todo era local.
+
+    EL 26 DE SEPTIEMBRE se arreglo esto mismo en `OllamaBackend._en_reposo()`.
+    Pero los endpoints cortan ANTES de llegar al backend, asi que por la puerta
+    principal el arreglo no se notaba: el 12 de octubre un `glm-5.2:cloud`
+    recibio «Estoy en reposo: he soltado los modelos para dejarte libre la RAM».
+
+    Y dormida es EXACTAMENTE cuando Alfa quiere la nube: con la maquina llena
+    --programando en Operiva, con dos brokers y TradingView-- pedir un modelo
+    que corre fuera es el caso de uso, no la excepcion.
+
+    SIN SABER QUE MODELO ES, SE FRENA. Equivocarse hacia el otro lado le
+    revienta un experimento y le llena la memoria; este lado solo le hace darle
+    al boton.
+    """
+    if not dormida():
+        return False
+    from backends.ollama_backend import es_de_nube
+    return not es_de_nube(modelo)
 
 
 def _guardar(d: dict) -> None:

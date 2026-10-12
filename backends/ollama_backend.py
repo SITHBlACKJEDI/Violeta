@@ -315,7 +315,45 @@ def explicar_fallo(e: Exception, modelo: str) -> str:
     return f"Ollama falló: {e}"
 
 
+# Lo que delata a los tres fallos que sólo arregla Alfa, mirando tanto el
+# volcado crudo como el mensaje ya traducido: el servidor ve el segundo, porque
+# `explicar_fallo()` traduce aquí dentro.
+_SUYOS = ("402", "410", "401", "créditos", "ya no existe", "llave")
+
+
+def lo_arregla_alfa(error) -> bool:
+    """Si saltar a otro motor TAPARIA el problema en vez de resolverlo.
+
+    El 11 de octubre Alfa escribió al chat teniendo la nube elegida, y le
+    contestó `qwen3.5:9b` --cinco veces más pequeño que el que había elegido--
+    porque el servidor fue bajando por la lista de respaldo hasta que algo
+    contestó. Tardó 59 s, contestó peor, y lo único que lo delataba era un
+    aviso que la interfaz no enseña.
+
+    El respaldo no está mal: si llama-server se cae, seguir por Ollama es lo
+    útil. Pero sin créditos, con un modelo retirado o sin llave, el arreglo lo
+    tiene él y tarda diez segundos. Saltar ahí le gasta otro cerebro sin
+    decírselo y le esconde el problema hasta mañana.
+
+    ANTE LA DUDA, SE SALTA: dejarle sin chat por un fallo que no entendemos es
+    peor que contestarle con otro motor y decirlo.
+    """
+    t = str(error or "").lower()
+    return bool(t) and any(x in t for x in _SUYOS)
+
+
 from core.reposo import RespetaReposo
+
+
+def es_de_nube(modelo: str) -> bool:
+    """Si ese modelo corre en los servidores de Ollama y no en esta maquina.
+
+    El sufijo se comprueba al FINAL del nombre y no en cualquier sitio: un
+    `cloudy-llama:7b` es local, y si colara, el reposo se saltaria solo y Alfa
+    se quedaria sin RAM sin entender por que.
+    """
+    n = str(modelo or "").lower()
+    return n.endswith(":cloud") or n.endswith("-cloud")
 
 
 class OllamaBackend(RespetaReposo):
@@ -327,29 +365,24 @@ class OllamaBackend(RespetaReposo):
     ):
         self.model = model
         self.cloud = cloud
-        # La nube de Ollama necesita llave. Si no la hay, este backend no
-        # existe: se dice y no se pregunta. Ver health_check.
-        self.api_key = os.environ.get("OLLAMA_API_KEY", "").strip()
-        if cloud:
-            self.base_url = "https://api.ollama.com"
-        else:
-            self.base_url = base_url.rstrip("/")
+        # SIEMPRE EL DEMONIO DE CASA, tambien para la nube.
+        #
+        # Aqui ponia `https://api.ollama.com` cuando `cloud`, y ese camino pide
+        # una llave de API. Alfa no tiene ninguna y no va a tenerla: lo que
+        # hace --lo mismo que con Claude Code-- es entrar con una cuenta de
+        # Gmail en la app de Ollama de la barra de tareas, gastar los creditos
+        # gratuitos, salir y entrar con otra. Con esa sesion abierta, el
+        # demonio de localhost:11434 sirve los modelos `:cloud` haciendo de
+        # puente, sin llave ninguna.
+        #
+        # Asi que solo hay UN Ollama, y algunos de sus modelos corren fuera. Lo
+        # que distingue a los dos backends no es a quien llaman, sino que
+        # modelos listan. Ver `list_models`.
+        self.base_url = base_url.rstrip("/")
 
     def _gasta_memoria_local(self) -> bool:
-        """Falso cuando el modelo corre en los servidores de Ollama.
-
-        Hay DOS caminos a la nube y los dos cuentan: este backend en modo
-        `cloud` contra api.ollama.com, y el Ollama de casa sirviendo un modelo
-        `:cloud`, que es un proxy y tampoco carga nada aqui.
-
-        El sufijo se comprueba al FINAL del nombre y no en cualquier sitio: un
-        `cloudy-llama:7b` es local, y si colara, el reposo se saltaria solo y
-        Alfa se quedaria sin RAM sin entender por que.
-        """
-        if self.cloud:
-            return False
-        nombre = str(self.model or "").lower()
-        return not (nombre.endswith(":cloud") or nombre.endswith("-cloud"))
+        """Falso cuando el modelo corre en los servidores de Ollama."""
+        return not (self.cloud or es_de_nube(self.model))
 
     def generate_stream(self, prompt: str, system: str = "", temperature: float = 0.7,
                         parar=None, cuentas=None, razonando=None):
@@ -669,20 +702,21 @@ class OllamaBackend(RespetaReposo):
             }
 
     def _cabeceras(self) -> dict:
-        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        # NADA. El demonio de casa no pide credencial, y mandarle un Bearer
+        # --vacio o de otro sitio-- es una credencial viajando sin motivo.
+        return {}
 
     def health_check(self) -> bool:
         """Mira el PUERTO antes de hablar HTTP.
 
         Preguntarle a un servidor apagado con requests cuesta segundos, y esto
         se pregunta al abrir la aplicacion para cada backend. Ver core/red.py.
+
+        La nube ya no se declara muerta por no tener llave: depende del mismo
+        demonio que lo local. Mientras estuvo asi, el chequeo decia
+        `ollama_cloud: false` con la nube perfectamente utilizable.
         """
         from core.red import de_url
-        if self.cloud and not self.api_key:
-            # Sin llave, api.ollama.com contesta 401. La respuesta es la misma
-            # —no esta disponible— y preguntarselo cuesta un viaje por internet
-            # cada vez que se abre la aplicacion.
-            return False
         if not de_url(self.base_url):
             return False
         try:
@@ -692,9 +726,19 @@ class OllamaBackend(RespetaReposo):
             return False
 
     def list_models(self) -> list:
+        """Los modelos de ESTE backend: de nube o del disco, nunca mezclados.
+
+        Los dos preguntan al mismo `/api/tags` y se reparten lo que vuelve. El
+        reparto es lo unico que los distingue, y hace falta que sea limpio: un
+        `:cloud` colado en la lista local le haria creer a Alfa que esa
+        respuesta no sale de su maquina.
+
+        Antes devolvia [] en nube sin llave, y de ahi salieron cuatro capas de
+        parche: selector vacio -> lista escrita a mano en app.js -> esa lista
+        envejecio -> 7 de 12 modelos daban 410. Y nadie lo noto porque el
+        backend fallaba siempre.
+        """
         from core.red import de_url
-        if self.cloud and not self.api_key:
-            return []
         if not de_url(self.base_url):
             return []
         try:
@@ -702,7 +746,8 @@ class OllamaBackend(RespetaReposo):
                                 headers=self._cabeceras(), timeout=3)
             if resp.status_code == 200:
                 data = resp.json()
-                return [m["name"] for m in data.get("models", [])]
+                return [m["name"] for m in data.get("models", [])
+                        if es_de_nube(m["name"]) == bool(self.cloud)]
         except Exception:
             pass
         return []

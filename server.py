@@ -392,13 +392,31 @@ async def reposo_cambiar(req: dict = Body(default={})):
     return dormir(req.get("motivo", "")) if quiere else despertar()
 
 
+def _modelo_pedido(req, carril: str = "chat") -> str:
+    """Que modelo va a usar ESTA peticion. Lo necesita el guardia del reposo.
+
+    Si la peticion no lo dice, manda la seleccion guardada, que es lo que el
+    servidor usaria de todas formas. Sin esto el guardia no puede distinguir
+    un modelo de nube de uno local, y los frena a los dos.
+    """
+    m = getattr(req, "model", None)
+    if m:
+        return str(m)
+    try:
+        from core.cerebro import seleccion_activa
+        return str(seleccion_activa().get(
+            "agent_model" if carril == "agente" else "chat_model") or "")
+    except Exception:
+        return ""
+
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     # Dormida: no se carga ningun modelo. Descargarlos y no bloquear aqui
     # seria inutil, porque la siguiente frase que escriba Alfa volveria a
     # subir los 19 GB y le reventaria el experimento sin avisar.
-    from core.reposo import dormida as _dormida, AVISO as _AVISO
-    if _dormida():
+    from core.reposo import frena as _frena, AVISO as _AVISO
+    if _frena(_modelo_pedido(req, "chat")):
         return {"success": True, "response": _AVISO, "reposo": True,
                 "backend_used": "reposo", "model_used": "ninguno"}
 
@@ -457,9 +475,18 @@ async def chat(req: ChatRequest):
             if backend_name != active_name:
                 fallback_notice = f"{active_name} no respondió, usé {backend_name}"
             break
-        else:
-            # This backend failed, try next
-            continue
+
+        # HAY FALLOS QUE EL RESPALDO TAPA EN VEZ DE RESOLVER. Sin creditos de
+        # Ollama Cloud, con un modelo retirado o sin llave, el arreglo lo tiene
+        # Alfa y tarda diez segundos; bajar al siguiente motor le contesta con
+        # otro cerebro sin decirselo. Ver backends/ollama_backend.py.
+        from backends.ollama_backend import lo_arregla_alfa
+        if lo_arregla_alfa(result.get("error")):
+            break
+
+        # Este motor no esta: se prueba el siguiente, que es para lo que existe
+        # la lista de respaldo.
+        continue
 
     if result is None or not result["success"]:
         error_msg = result["error"] if result else "No hay backends disponibles"
@@ -1881,8 +1908,8 @@ async def agent_run(req: AgentRunRequest):
     # Dormida: no se carga ningun modelo. Descargarlos y no bloquear aqui
     # seria inutil, porque la siguiente frase que escriba Alfa volveria a
     # subir los 19 GB y le reventaria el experimento sin avisar.
-    from core.reposo import dormida as _dormida, AVISO as _AVISO
-    if _dormida():
+    from core.reposo import frena as _frena, AVISO as _AVISO
+    if _frena(_modelo_pedido(req, "agente")):
         async def _dormida_sse():
             import json as _j
             yield "data: " + _j.dumps({"tipo": "fin", "respuesta": _AVISO,
@@ -1959,8 +1986,8 @@ async def chat_stream(req: ChatRequest):
     # Dormida: no se carga ningun modelo. Descargarlos y no bloquear aqui
     # seria inutil, porque la siguiente frase que escriba Alfa volveria a
     # subir los 19 GB y le reventaria el experimento sin avisar.
-    from core.reposo import dormida as _dormida, AVISO as _AVISO
-    if _dormida():
+    from core.reposo import frena as _frena, AVISO as _AVISO
+    if _frena(_modelo_pedido(req, "chat")):
         async def _dormida_sse():
             import json as _j
             yield "data: " + _j.dumps({"tipo": "texto", "fragmento": _AVISO},
@@ -2222,8 +2249,8 @@ async def agent_stream(req: AgentRunRequest):
     # /api/agent/run en vez de aqui, y el modo agente cargo 7,1 GB con Violeta
     # supuestamente dormida, en mitad del experimento de Alfa. Descargar sin
     # bloquear no sirve de nada: la siguiente peticion lo vuelve a subir.
-    from core.reposo import dormida as _dormida, AVISO as _AVISO
-    if _dormida():
+    from core.reposo import frena as _frena, AVISO as _AVISO
+    if _frena(_modelo_pedido(req, "agente")):
         async def _dormida_sse():
             import json as _j
             yield "data: " + _j.dumps({"tipo": "fin", "respuesta": _AVISO,

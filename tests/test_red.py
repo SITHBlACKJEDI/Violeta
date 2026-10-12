@@ -133,15 +133,24 @@ class TestBackendsUsanLaSonda(unittest.TestCase):
             self.assertEqual(b.list_models(), [])
         pedir.assert_not_called()
 
-    def test_la_nube_sin_llave_no_sale_a_internet(self):
-        """Sin OLLAMA_API_KEY, api.ollama.com contesta 401.
+    def test_la_nube_NUNCA_sale_a_internet(self):
+        """Lo mismo que protegia antes, en una forma mas fuerte.
 
-        La respuesta es la misma —no esta disponible— y preguntarselo costaba
-        un viaje por internet cada vez que se abria la aplicacion.
+        Hasta el 12 de octubre de 2026 este backend apuntaba a
+        api.ollama.com, y la guarda era: sin llave no preguntes, que cuesta un
+        viaje por internet al abrir la aplicacion. Ahora la nube entra por el
+        demonio de casa --que es quien hace de puente cuando Alfa tiene sesion
+        abierta en la app de Ollama-- asi que ya no PUEDE salir a internet.
+
+        La propiedad que se vigila es la misma: abrir Violeta no cuesta una
+        vuelta a un servidor remoto. Y ademas, con el demonio apagado falla
+        por la sonda de puerto, sin hablar HTTP.
         """
         from backends.ollama_backend import OllamaBackend
-        b = OllamaBackend(cloud=True)
-        b.api_key = ""
+
+        self.assertNotIn("api.ollama.com", OllamaBackend(cloud=True).base_url)
+
+        b = OllamaBackend(cloud=True, base_url="http://127.0.0.1:9")
         with patch("requests.get") as pedir:
             self.assertFalse(b.health_check())
             self.assertEqual(b.list_models(), [])

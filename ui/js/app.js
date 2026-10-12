@@ -73,9 +73,20 @@ let refrescarCerebros = () => {};
 let memoryData = {};
 let agentMemoryData = {};
 
+// VACIAS LAS TRES. Los modelos los sabe Ollama, no este archivo.
+//
+// Aqui habia doce nombres de modelos de nube escritos a mano, y
+// `fetchBackendModels()` solo los pisa `if (models.length > 0)`. Como el
+// backend de nube devolvia [] --iba a api.ollama.com sin llave-- esta lista no
+// se pisaba NUNCA. Para octubre de 2026, siete de esos doce modelos ya no
+// existian: elegir uno era elegir un 410. El Ollama de Alfa sirve 30.
+//
+// Un nombre escrito aqui es una foto de un dia que envejece sin que nadie se
+// entere. Si manana vuelve a verse el selector vacio, el fallo esta en quien
+// lista los modelos, no aqui.
 let BACKEND_MODELS = {
     ollama_local: [],
-    ollama_cloud: ['deepseek-v4-flash:cloud', 'deepseek-v3.2:cloud', 'deepseek-v4-pro:cloud', 'minimax-m2.5:cloud', 'glm-5.2:cloud', 'qwen3-coder:480b-cloud', 'mistral-large-3:675b-cloud', 'gemma4:31b-cloud', 'gemini-3-flash-preview:cloud', 'devstral-2:123b-cloud', 'kimi-k2.6:cloud', 'qwen3.5:397b-cloud'],
+    ollama_cloud: [],
     llamacpp: [],
 };
 
@@ -755,13 +766,21 @@ function pintarModelos(select, backend, elegido) {
     models.forEach(m => {
         const opt = document.createElement('option');
         opt.value = m;
+        const nube = /(:cloud|-cloud)$/i.test(m);
         let nombre = m.split('/').pop().split(':')[0].replace(/-cloud$/, '');
         // Que se VEA lo que va a costar. Los tres estados no son lo mismo:
         // uno ya esta dentro, otro cuesta una carga de 20 GB, y el tercero ni
         // siquiera tiene servidor. Un desplegable que los pinta iguales miente
         // sobre cuanto va a tardar el siguiente mensaje.
         const info = MODELOS_ESTADO[m];
-        if (info && info.estado === 'apagado') nombre += ' · apagado';
+        // Y QUE SE VEA SI SALE DE LA MAQUINA. Las dos lineas de arriba quitan
+        // el sufijo que distingue un modelo que corre en los servidores de
+        // Ollama, asi que `glm-5.2` y `ornith-1.5` salian pintados igual. Eso
+        // es lo que mantuvo escondido una semana el par imposible del 11 de
+        // octubre: la barra enseñaba el modelo y callaba el resto. Un coste de
+        // 20 GB se avisa; que los datos salgan de casa, mas.
+        if (nube) nombre += ' · nube';
+        else if (info && info.estado === 'apagado') nombre += ' · apagado';
         else if (info && info.estado === 'disponible') nombre += ' · sin cargar';
         opt.textContent = nombre;
         select.appendChild(opt);

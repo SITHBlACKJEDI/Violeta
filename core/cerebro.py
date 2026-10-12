@@ -470,6 +470,21 @@ def _mudar_si_no_caben(par: dict) -> dict:
     """
     if par.get("agent_backend") != "llamacpp" or par.get("agente_apagado"):
         return par
+
+    # UN MODELO DE NUBE NO COMPITE POR ESTA MEMORIA, asi que no hay nada que
+    # repartir y no hay motivo para mudarlo. Alfa elige nube PRECISAMENTE
+    # cuando su maquina esta ocupada --programando en Operiva, con dos brokers
+    # y TradingView abiertos--, que es justo cuando `diagnostico()` dice que no
+    # caben. Sin esto, Violeta le devolveria a local a escondidas en el unico
+    # momento en que menos le conviene.
+    #
+    # Mismo fallo de alcance que tuvo el reposo hasta el 26 de septiembre:
+    # preguntaba «¿estan los dos cargados?» cuando la pregunta es «¿este gasta
+    # memoria de esta maquina?».
+    from backends.ollama_backend import es_de_nube
+    if es_de_nube(par.get("chat_model")):
+        return par
+
     d = diagnostico()
     if d["caben"]:
         return par
