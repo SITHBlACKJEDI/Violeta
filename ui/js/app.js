@@ -95,10 +95,50 @@ let BACKEND_MODELS = {
 // estado de cada uno. {alias: {motor, nombre, encendido, aviso}}
 let MODELOS_ESTADO = {};
 
+// Como se ENSEÑA cada motor. Esto es un diccionario de nombres bonitos, NO la
+// lista de los que hay: `ollama_local` en un desplegable es feo y nada mas.
+// Quien existe lo decide el servidor, y un motor que no este aqui aparece
+// igual, con su clave por nombre. Esa es toda la diferencia entre traducir y
+// decidir, y confundirlas nos costo once veces la misma pieza.
+const NOMBRE_MOTOR = {
+    ollama_local: 'Ollama Local',
+    ollama_cloud: 'Ollama Cloud',
+    llamacpp: 'llama.cpp',
+    anthropic: 'Anthropic · Claude',
+};
+
+// LOS MOTORES SALEN DEL SERVIDOR. Estaban escritos a mano en index.html, en
+// dos `<select>` con tres `<option>` fijos, asi que el 13 de octubre de 2026
+// registre el motor de Anthropic, las pruebas pasaron, el endpoint lo devolvia
+// --y Alfa abrio el selector y seguia viendo tres--.
+//
+// Es el mismo fallo que la lista de modelos de nube de este mismo archivo,
+// arreglado el dia ANTES, un piso mas abajo. Se corrigio el nivel de los
+// modelos y nadie miro el de encima.
+function pintarMotores(backends) {
+    const nombres = Object.keys(backends || {});
+    if (!nombres.length) return;      // sin datos, se deja lo que hubiera
+    for (const sel of [backendSelect, agentBackendSelect]) {
+        if (!sel) continue;
+        const elegido = sel.value;
+        sel.innerHTML = '';
+        nombres.forEach((clave) => {
+            const opt = document.createElement('option');
+            opt.value = clave;
+            opt.textContent = NOMBRE_MOTOR[clave] || clave;
+            sel.appendChild(opt);
+        });
+        if (elegido && nombres.includes(elegido)) sel.value = elegido;
+    }
+}
+
 async function fetchBackendModels() {
     try {
         const resp = await fetch('/api/backends/models');
         const data = await resp.json();
+        // Primero los motores: si el desplegable no tiene la opcion, elegir su
+        // modelo no sirve de nada.
+        pintarMotores(data);
         for (const [key, models] of Object.entries(data)) {
             if (models && models.length > 0) {
                 BACKEND_MODELS[key] = models;
@@ -109,6 +149,10 @@ async function fetchBackendModels() {
     }
     await refrescarEstadoModelos();
 }
+
+// Para que al pegar la llave de Anthropic en Config aparezcan sus modelos sin
+// recargar la pagina. Ver ui/js/telegram.js.
+window.refrescarModelos = fetchBackendModels;
 
 async function refrescarEstadoModelos() {
     try {

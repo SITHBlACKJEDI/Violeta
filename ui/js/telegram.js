@@ -142,3 +142,70 @@
 
     window.VioletaTelegram = { pintar };
 })();
+
+/* ==========================================================================
+   ANTHROPIC · la llave de Claude
+   --------------------------------------------------------------------------
+   Vive aqui y no en un archivo propio porque es exactamente el mismo problema
+   que el token de Telegram y se resuelve igual: un secreto que va a `data/`,
+   que NO vuelve por el endpoint, y del que esta ventana solo sabe SI hay uno
+   puesto. Un archivo nuevo para catorce lineas seria repetirse.
+
+   Alfa, 13 de octubre de 2026: «no veo la funcion o donde presiono o donde
+   configuro la cuenta». No la veia porque no existia: el motor estaba
+   registrado en el servidor y la interfaz no tenia donde meter la llave.
+   ========================================================================== */
+(function () {
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+
+    async function pintar() {
+        const est = $('ant-estado');
+        if (!est) return;
+        try {
+            const r = await (await fetch('/api/anthropic')).json();
+            est.textContent = r.hay_llave ? 'llave puesta' : 'sin llave todavia';
+        } catch (e) { /* sin servidor no hay nada que decir */ }
+    }
+
+    function arrancar() {
+        const btn = $('ant-guardar');
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+            const campo = $('ant-llave');
+            const est = $('ant-estado');
+            const llave = (campo?.value || '').trim();
+            if (!llave) { if (est) est.textContent = 'pega la llave primero'; return; }
+            btn.disabled = true;
+            if (est) est.textContent = 'guardando…';
+            try {
+                const r = await (await fetch('/api/anthropic', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ llave }),
+                })).json();
+                // EL CAMPO SE VACIA. La llave ya esta en data/; dejarla escrita
+                // en pantalla la mete en la siguiente captura que haga Alfa.
+                if (campo) campo.value = '';
+                if (est) {
+                    est.textContent = r.modelos
+                        ? `llave puesta · ${r.modelos} modelos disponibles`
+                        : 'llave guardada, pero no he podido listar modelos: revisala';
+                }
+                // El selector tiene que enterarse sin recargar la pagina.
+                if (typeof window.refrescarModelos === 'function') window.refrescarModelos();
+            } catch (e) {
+                if (est) est.textContent = 'no he podido guardarla';
+            } finally {
+                btn.disabled = false;
+            }
+        });
+        pintar();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', arrancar);
+    } else {
+        arrancar();
+    }
+})();

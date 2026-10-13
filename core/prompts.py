@@ -186,17 +186,6 @@ def build_system_prompt(
     except Exception:
         pass
 
-    # Las habilidades que APLICAN a lo que acaba de pedir, no todas. Meterlas
-    # todas ahogaria el contexto igual que lo ahogaban las catorce
-    # herramientas del servidor MCP: el mismo error con otra ropa.
-    try:
-        from .skills import bloque_prompt as _skills_bloque
-        bloque = _skills_bloque(conversation[-1500:] if conversation else "")
-        if bloque:
-            parts.append(bloque)
-    except Exception:
-        pass
-
     parts.append("""REGLAS BASE:
 1. Responde en español a menos que te pidan otro idioma.
 1b. NO saludes en cada mensaje. El "¡Hola, ALFA!" va en el primero de la
@@ -250,6 +239,38 @@ def build_system_prompt(
         # ir pegada a él, no a doscientas líneas de distancia.
         parts.append("CONVERSACIÓN YA EMPEZADA (no vuelvas a saludar: sigue "
                      f"desde aquí):\n{conversation}")
+
+    # LAS HABILIDADES QUE APLICAN A LO QUE ACABA DE PEDIR, no todas: meterlas
+    # todas ahogaria el contexto igual que lo ahogaban las catorce herramientas
+    # del servidor MCP.
+    #
+    # Y VAN AQUI, AL FINAL, no en el segundo bloque como hasta el 13 de octubre
+    # de 2026. Dependen del ultimo mensaje y `bloque_prompt()` devuelve cadena
+    # vacia si ninguna dispara, asi que no solo cambiaban de contenido:
+    # APARECIAN Y DESAPARECIAN turno a turno, en la posicion 2 de 9.
+    #
+    # Medido antes de moverlo, con la memoria y la personalidad reales:
+    #
+    #     prompt completo                 10.325 caracteres
+    #     primer byte que difiere              497
+    #     prefijo REPROCESADO                   96 %
+    #
+    # El bloque mide 573 caracteres cuando dispara. Costaba 573 y tiraba 9.828.
+    #
+    # Lo peor es que la regla ya estaba escrita DOS VECES en este mismo fichero
+    # --en el comentario de la ficha y en el del reloj, aqui debajo-- y el
+    # bloque la rompia siete lineas antes de la segunda. El hallazgo vino del
+    # chat REPOS analizando un paper que no se adopto.
+    #
+    # Despues de la conversacion y no antes: la charla crece por el final, asi
+    # que su prefijo es estable; el bloque de habilidades no lo es.
+    try:
+        from .skills import bloque_prompt as _skills_bloque
+        bloque = _skills_bloque(conversation[-1500:] if conversation else "")
+        if bloque:
+            parts.append(bloque)
+    except Exception:
+        pass
 
     # EL RELOJ VA EL ÚLTIMO, y no es descuido. Cambia cada minuto: puesto
     # delante, invalidaría la caché de prefijo de llama.cpp en cada mensaje y

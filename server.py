@@ -2435,6 +2435,38 @@ def _contestar_desde_canal(quien, texto: str) -> str:
     return r.get("content") or "(me quede sin nada que decir)"
 
 
+class AnthropicRequest(BaseModel):
+    llave: Optional[str] = None
+
+
+@app.get("/api/anthropic")
+async def anthropic_estado():
+    """SI hay llave, nunca CUAL.
+
+    Misma regla que el token de Telegram: si el endpoint la devolviera,
+    acabaria en el log del navegador y en cualquier captura de pantalla que
+    Alfa haga de la ventana de Config.
+    """
+    from backends.anthropic_backend import ajustes
+    return {"hay_llave": bool((ajustes().get("llave") or "").strip())}
+
+
+@app.post("/api/anthropic")
+async def anthropic_guardar(req: AnthropicRequest):
+    from backends.anthropic_backend import AnthropicBackend, guardar
+    cambios = {k: v for k, v in req.model_dump().items() if v is not None}
+    guardar(cambios)
+    # Lo que Violeta sabia de sus motores acaba de dejar de ser verdad.
+    try:
+        from core.cerebro import olvidar
+        olvidar()
+    except Exception:
+        pass
+    b = AnthropicBackend()
+    return {"success": True, "hay_llave": bool(b.llave),
+            "modelos": len(b.list_models())}
+
+
 @app.get("/api/canales")
 async def canales_estado():
     from core.canales import todos

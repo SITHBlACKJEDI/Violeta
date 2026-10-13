@@ -200,9 +200,6 @@
                                     Conversar <em>rápido</em>
                                 </div>
                                 <select id="backend-select" class="cyber-select">
-                                    <option value="ollama_local">Ollama Local</option>
-                                    <option value="ollama_cloud">Ollama Cloud</option>
-                                    <option value="llamacpp">llama.cpp</option>
                                 </select>
                                 <select id="model-select" class="cyber-select"></select>
                             </div>
@@ -212,9 +209,6 @@
                                     Trabajar <em>capaz</em>
                                 </div>
                                 <select id="agent-backend-select" class="cyber-select">
-                                    <option value="ollama_local">Ollama Local</option>
-                                    <option value="ollama_cloud">Ollama Cloud</option>
-                                    <option value="llamacpp">llama.cpp</option>
                                 </select>
                                 <select id="agent-model-select" class="cyber-select"></select>
                             </div>
@@ -933,6 +927,30 @@
                     <div style="display:flex; gap:10px; align-items:center; margin-top:12px">
                         <button type="button" class="est-restaurar" id="tg-escuchar" style="margin:0">Empezar a escuchar</button>
                         <span class="modal-nota" id="tg-estado" style="margin:0"></span>
+                    </div>
+                </div>
+
+                <!-- ANTHROPIC. Alfa, 13 de octubre: el tercer carril, para
+                     cuando le haga falta potencia. La llave va a data/, que no
+                     se versiona, y NO vuelve por el endpoint: si volviera
+                     acabaria en cualquier captura de pantalla de esta ventana.
+                     Misma regla que el token de Telegram. -->
+                <div class="config-group" style="border-top:1px solid var(--border);
+                     padding-top:16px; margin-top:4px">
+                    <label style="font-size:12px; letter-spacing:.14em">ANTHROPIC · CLAUDE DE PAGO</label>
+                    <p class="modal-nota" style="margin:6px 0 12px">Con la llave
+                    puesta aparecen tus modelos de Claude en el selector,
+                    marcados <strong>· nube</strong>. Se paga por token, asi que
+                    <strong>no entra por defecto</strong>: solo se usa si lo
+                    eliges tu. Si llama.cpp se cae, el chat NO salta aqui.</p>
+                    <div>
+                        <label for="ant-llave">Llave de la API <em style="font-style:normal;color:var(--text-dim)">la de tu cuenta, empieza por sk-ant-</em></label>
+                        <input type="password" id="ant-llave" class="config-input"
+                               placeholder="sk-ant-..." autocomplete="off" spellcheck="false">
+                    </div>
+                    <div style="display:flex; gap:10px; align-items:center; margin-top:12px">
+                        <button type="button" class="est-restaurar" id="ant-guardar" style="margin:0">Guardar llave</button>
+                        <span class="modal-nota" id="ant-estado" style="margin:0"></span>
                     </div>
                 </div>
 
