@@ -347,6 +347,16 @@ def par_valido(backend: str, modelo: str) -> bool:
                 return False
             r = requests.get(f"{OLLAMA}/api/tags", timeout=3)
             return modelo in [m["name"] for m in (r.json().get("models") or [])]
+        if backend == "anthropic":
+            # Sin llave no vale ningun par: el motor no puede contestar. Y con
+            # llave, que el modelo este de verdad en SU cuenta --no todas
+            # tienen los mismos--. Sin esta rama caia al `return True` del
+            # final y cualquier nombre inventado se daba por bueno hasta
+            # fallar en el primer mensaje, que es justo lo que `par_valido`
+            # existe para evitar.
+            from backends.anthropic_backend import AnthropicBackend
+            b = AnthropicBackend()
+            return bool(b.llave) and modelo in b.list_models()
     except Exception:
         return False   # el servidor no contesta: no se puede prometer que valga
     return True
@@ -497,7 +507,11 @@ def _mudar_si_no_caben(par: dict) -> dict:
 # El orden en que se busca quien sirve un modelo huerfano. Lo local primero: si
 # `ornith-1.5-35b` esta en llama.cpp y en Ollama, se prefiere el que no manda
 # nada a internet. La nube la ultima, y solo si es la unica que lo tiene.
-_MOTORES = ("llamacpp", "ollama_local", "ollama_cloud")
+#
+# ANTHROPIC VA EL ULTIMO, y a proposito: si un modelo huerfano puede
+# resolverse sin pagar, se resuelve sin pagar. Ademas solo puede ganar con los
+# `claude-*`, que no los sirve nadie mas.
+_MOTORES = ("llamacpp", "ollama_local", "ollama_cloud", "anthropic")
 
 
 def _arreglar_chat(par: dict) -> dict:

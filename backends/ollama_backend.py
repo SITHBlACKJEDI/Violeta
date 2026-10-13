@@ -346,14 +346,27 @@ from core.reposo import RespetaReposo
 
 
 def es_de_nube(modelo: str) -> bool:
-    """Si ese modelo corre en los servidores de Ollama y no en esta maquina.
+    """Si ese modelo corre FUERA de esta maquina, sea de quien sea.
 
-    El sufijo se comprueba al FINAL del nombre y no en cualquier sitio: un
-    `cloudy-llama:7b` es local, y si colara, el reposo se saltaria solo y Alfa
-    se quedaria sin RAM sin entender por que.
+    De esta funcion cuelga todo lo que se monto entre el 26 de septiembre y el
+    12 de octubre: que el reposo no frene la nube, que el panel diga NUBE en
+    vez de DORMIDA, y que `_mudar_si_no_caben` no se lo cambie por falta de
+    RAM. Un modelo remoto que no se reconozca aqui vuelve a sufrir los tres.
+
+    DOS FAMILIAS, y el nombre es lo unico que las distingue:
+
+      `...:cloud` / `...-cloud`   Ollama sirviendolos de proxy
+      `claude-...`                la API de Anthropic. No existe un claude que
+                                  corra en el disco de Alfa, asi que el prefijo
+                                  basta y no hay caso ambiguo
+
+    Se comprueba al PRINCIPIO o al FINAL del nombre, nunca en medio: un
+    `cloudy-llama:7b` o un `mi-claude-casero:7b` son locales, y si colaran, el
+    reposo se saltaria solo y Alfa se quedaria sin RAM sin entender por que.
     """
     n = str(modelo or "").lower()
-    return n.endswith(":cloud") or n.endswith("-cloud")
+    return (n.endswith(":cloud") or n.endswith("-cloud")
+            or n.startswith("claude-"))
 
 
 class OllamaBackend(RespetaReposo):

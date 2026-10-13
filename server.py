@@ -116,6 +116,14 @@ agent = VioletaAgent()
 agent.router.register("ollama_local", OllamaBackend(model="qwen3.5:9b", cloud=False))
 agent.router.register("ollama_cloud", OllamaBackend(model="deepseek-v4-flash:cloud", cloud=True))
 agent.router.register("llamacpp", LlamacppBackend(base_url="http://127.0.0.1:8080"))
+# REGISTRADO, PERO NO POR DEFECTO. Alfa lo pidio el 13 de octubre de 2026 para
+# tener los tres carriles --local, nube gratis y Anthropic de pago-- y eligio
+# expreso que el arranque siguiera siendo el de siempre. Por eso esta aqui y
+# NO esta en `fallback_order`: un fallo de llama.cpp que saltara solo a un
+# modelo de pago le cobraria sin avisar. Sin llave, se declara muerto y no
+# estorba. Ver backends/anthropic_backend.py.
+from backends.anthropic_backend import AnthropicBackend
+agent.router.register("anthropic", AnthropicBackend())
 
 # El router arranca con LO QUE DICE LA FUENTE DE VERDAD, no con un nombre
 # escrito aqui. Estaba fijado a `carstenuhlig/omnicoder-9b:latest` mientras

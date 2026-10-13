@@ -65,6 +65,13 @@ class SE_VE_CUANDO_SALE_DE_LA_MAQUINA(unittest.TestCase):
                       "un modelo de nube pintado igual que uno local no dice "
                       "que los datos salen de la máquina")
 
+    def test_y_tambien_los_de_anthropic(self):
+        """Un `claude-opus-5-5` no acaba en `:cloud`, así que la regla del
+        sufijo lo deja sin marcar — y es el que MÁS hay que marcar: sale de la
+        máquina y además se paga por token."""
+        self.assertIn("claude", self.pintar().lower(),
+                      "los modelos de Anthropic salen sin marcar: parecen locales")
+
     def test_y_NO_borra_el_sufijo_sin_decir_nada(self):
         """`.replace(/-cloud$/, '')` a secas es lo que escondía la señal."""
         f = self.pintar()

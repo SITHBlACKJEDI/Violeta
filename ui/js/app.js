@@ -88,6 +88,7 @@ let BACKEND_MODELS = {
     ollama_local: [],
     ollama_cloud: [],
     llamacpp: [],
+    anthropic: [],
 };
 
 // Los modelos que se pueden ELEGIR aunque su motor este apagado, con el
@@ -766,7 +767,11 @@ function pintarModelos(select, backend, elegido) {
     models.forEach(m => {
         const opt = document.createElement('option');
         opt.value = m;
-        const nube = /(:cloud|-cloud)$/i.test(m);
+        // Las dos familias que corren fuera de esta maquina. Un
+        // `claude-opus-5-5` no lleva sufijo `:cloud`, y es justo el que mas
+        // hay que marcar: sale de aqui Y se paga por token. Espejo de
+        // `es_de_nube()` en backends/ollama_backend.py.
+        const nube = /(:cloud|-cloud)$/i.test(m) || /^claude-/i.test(m);
         let nombre = m.split('/').pop().split(':')[0].replace(/-cloud$/, '');
         // Que se VEA lo que va a costar. Los tres estados no son lo mismo:
         // uno ya esta dentro, otro cuesta una carga de 20 GB, y el tercero ni
