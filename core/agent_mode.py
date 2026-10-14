@@ -828,7 +828,13 @@ def result_for_model(action: str, result: dict, max_chars: int = 800) -> str:
     r = result.get("result", {})
     h_reg = _registro_buscar(action)
     if h_reg is not None:
-        return h_reg.para_modelo(result, max_chars)
+        # EL TOPE DE LA HERRAMIENTA MANDA SI ES MAYOR. `max_chars` es un suelo
+        # razonable para la mayoria --devuelven un resumen y 800 les sobra--,
+        # pero algunas tienen por oficio entregar contenido y necesitan mas.
+        # `fs_read` con 800 le daba al modelo doce lineas de un fichero de 464,
+        # y leer uno entero costaba seis llamadas: el presupuesto de
+        # repeticiones cortaba la tanda antes de terminar.
+        return h_reg.para_modelo(result, max(max_chars, getattr(h_reg, "TOPE", 0)))
     if action.startswith("mcp_"):
         t = (r.get("texto") or "").strip()
         if not t:

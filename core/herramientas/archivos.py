@@ -60,10 +60,24 @@ class FsList(Herramienta):
 
 class FsRead(Herramienta):
     nombre = "fs_read"
-    descripcion = "Lee el contenido de un archivo de texto."
-    args = {"path": "string", "start_line": "int opcional",
+    descripcion = ("Lee el contenido de un archivo de texto. Si es largo te "
+                   "llega un trozo y se te dice con qué `start_line` SEGUIR "
+                   "desde donde se cortó; subir `max_lines` no sirve para eso.")
+    args = {"path": "string",
+            "start_line": "int opcional · desde qué línea, para SEGUIR leyendo "
+                          "un archivo que llegó cortado",
             "max_lines": "int opcional (default 500)"}
     icono = "📄"
+
+    # LEER UN ARCHIVO TIENE POR UNICO TRABAJO ENTREGAR CONTENIDO.
+    #
+    # Las demas herramientas devuelven un resumen y 800 caracteres les sobran.
+    # Aqui 800 son unas doce lineas: no es leer un archivo, es asomarse. Un .md
+    # de notas corriente son dos o tres mil caracteres y tiene que caber de una
+    # vez. El tope no se quita --volcar 26 KB en cada paso llena la ventana del
+    # agente y el problema vuelve disfrazado-- pero se pone a la altura del
+    # oficio.
+    TOPE = 6000
 
     def ejecutar(self, args, cwd):
         return read_file(args.get("path", ""), int(args.get("start_line", 0)),
@@ -72,13 +86,47 @@ class FsRead(Herramienta):
     def para_humano(self, args):
         return f"📄 Leer: {args.get('path', '?')}"
 
-    def para_modelo(self, resultado, tope=800):
+    def para_modelo(self, resultado, tope=None):
+        """Y si corta, DICE COMO SEGUIR.
+
+        EL 13 DE OCTUBRE DE 2026 Alfa pidio «muestrame el ROADMAP_20.md» y
+        Violeta lo leyo diez veces seguidas. El mensaje de antes era:
+
+            ... (truncado, 464 lineas total)
+
+        Le decia que habia mas y no le decia como llegar. El modelo dedujo lo
+        unico razonable --«me falta subir el limite»-- y subio `max_lines`, que
+        no es lo que cortaba. Mismo trozo, otra vuelta, hasta que el
+        presupuesto de repeticiones paro la tanda.
+
+        Un recorte sin salida convierte a cualquier modelo en un bucle, y eso
+        no es culpa del modelo. Es la misma regla del 15 de septiembre --«un
+        recorte callado es peor que no enseñar nada»-- con un paso mas: no
+        basta con decir cuanto falta, hay que decir como pedirlo.
+        """
         r = _r(resultado)
         if r.get("binary"):
             return f"[binario, {r.get('size', 0)} bytes]"
         content = r.get("content", "")
+        tope = self.TOPE if tope is None else tope
+
+        total = r.get("total_lines") or 0
+        desde = r.get("start_line") or 0
+        dadas = len(content.splitlines())
+
         if len(content) > tope:
-            content = content[:tope] + f"\n... (truncado, {r.get('total_lines', '?')} líneas total)"
+            content = content[:tope]
+            # Las lineas que de verdad caben despues del corte, que no son las
+            # que se leyeron: si se cuentan mal, el modelo relee lo mismo o se
+            # salta un trozo.
+            dadas = len(content.splitlines())
+        siguiente = desde + dadas
+
+        if siguiente < total:
+            content += (f"\n\n[CORTADO AQUI. Te he dado las lineas "
+                        f"{desde + 1}-{siguiente} de {total}. Para seguir desde "
+                        f"donde se corto, vuelve a llamar a fs_read con "
+                        f"start_line={siguiente}. Subir max_lines NO sirve.]")
         return content
 
     def resumen(self, resultado):
