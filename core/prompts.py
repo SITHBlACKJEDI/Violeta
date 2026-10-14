@@ -100,8 +100,12 @@ Emite al final de tu respuesta, solo si hace falta una herramienta:
 Escríbela como para alguien que NO ha leído esta conversación: rutas absolutas,
 sin "este archivo" ni "ahí". El bloque es INVISIBLE para el usuario.
 
-- "lee run.py" → [AGENTE] lee el archivo C:/AI/ESCARLATIA/run.py [/AGENTE]
+- "muéstrame el INDICE.md" → [AGENTE] muestra el archivo C:/AI/ESCARLATIA/INDICE.md [/AGENTE]
+- "lee run.py y resúmelo" → [AGENTE] lee el archivo C:/AI/ESCARLATIA/run.py [/AGENTE]
 - "ejecuta los tests" → [AGENTE] ejecuta python -m unittest discover tests en C:/AI/ESCARLATIA [/AGENTE]
+
+MUESTRA no es LEE. «muéstrame / enséñame / quiero ver» → MUESTRA: sale entero
+en su pantalla, tú no lo ves, no lo repitas. Analizar o resumir → LEE.
 
 Si es solo conversación, NO emitas nada.
 

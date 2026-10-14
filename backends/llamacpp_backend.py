@@ -132,6 +132,63 @@ ESPERA_LARGA = 900
 TECHO_RAZONAR = 1500
 
 
+def explicar_fallo_llamacpp(e: Exception) -> str:
+    """El fallo de llama.cpp en castellano, con los numeros que trae dentro.
+
+    EL CASO — 14 de octubre de 2026. Alfa bajo el contexto a «medio» y el chat
+    Y el modo agente dejaron de funcionar los dos, con esto en pantalla:
+
+        Error en llama.cpp: HTTPError: 400 Client Error: Bad Request for url:
+        http://127.0.0.1:8080/v1/chat/completions
+
+    Ni una palabra de lo que pasaba, y estuvimos buscando el fallo en el codigo
+    de ese dia. Lo que llama.cpp devolvia EN EL CUERPO del 400, y que nadie
+    leia, era exactamente esto:
+
+        request (12545 tokens) exceeds the available context size (8192
+        tokens), try increasing it
+
+    Los dos numeros que hacen falta para arreglarlo, tirados a la basura.
+
+    Misma regla que los errores de Ollama del 12 de octubre: un volcado en
+    ingles con una URL dentro no dice que hacer. Y lo que no se entienda se
+    sigue enseñando entero: tragarselo seria peor.
+    """
+    texto = str(e)
+    cuerpo = ""
+    try:
+        cuerpo = getattr(e, "response").text or ""
+    except Exception:
+        pass
+
+    if "exceed_context_size" in cuerpo or "exceeds the available context" in cuerpo:
+        import re as _re
+        hacen = _re.search(r"request \((\d+) tokens\)", cuerpo)
+        hay = _re.search(r"context size \((\d+) tokens\)", cuerpo)
+        if hacen and hay:
+            # Con puntos de millar: son numeros para mirar, no para parsear.
+            n1 = f"{int(hacen.group(1)):,}".replace(",", ".")
+            n2 = f"{int(hay.group(1)):,}".replace(",", ".")
+            return (f"No cabe en el contexto: hacen falta {n1} tokens y la "
+                    f"ventana esta en {n2}. Subela en el Laboratorio, en los "
+                    f"niveles de contexto del modelo, y vuelve a intentarlo. "
+                    f"El modo agente gasta mas que el chat porque lleva la "
+                    f"lista de herramientas dentro.")
+        return ("No cabe en el contexto. Sube la ventana del modelo en el "
+                "Laboratorio y vuelve a intentarlo.")
+
+    if cuerpo:
+        # No se entiende, pero el cuerpo dice mas que la URL: se enseña ESO.
+        import json as _json
+        try:
+            msg = (_json.loads(cuerpo).get("error") or {}).get("message")
+            if msg:
+                return f"llama.cpp lo rechazo: {msg}"
+        except Exception:
+            pass
+    return f"Error en llama.cpp: {type(e).__name__}: {e}"
+
+
 class LlamacppBackend(RespetaReposo):
     """Backend para llama.cpp server con /v1/chat/completions (OpenAI-compatible).
 
@@ -508,7 +565,7 @@ class LlamacppBackend(RespetaReposo):
             except requests.exceptions.Timeout:
                 last_error = f"Timeout: llama.cpp no respondió en {self.timeout}s (intento {attempt + 1}/2)"
             except Exception as e:
-                last_error = f"Error en llama.cpp: {type(e).__name__}: {e}"
+                last_error = explicar_fallo_llamacpp(e)
 
         return {
             "success": False,
@@ -595,7 +652,7 @@ class LlamacppBackend(RespetaReposo):
             except requests.exceptions.Timeout:
                 last_error = f"Timeout: llama.cpp no respondio en {self.timeout}s (intento {attempt + 1}/2)"
             except Exception as e:
-                last_error = f"Error en llama.cpp: {type(e).__name__}: {e}"
+                last_error = explicar_fallo_llamacpp(e)
 
         return {
             "success": False,
@@ -637,7 +694,7 @@ class LlamacppBackend(RespetaReposo):
             except requests.exceptions.Timeout:
                 last_error = f"Timeout: llama.cpp no respondió en {self.timeout}s (intento {attempt + 1}/2)"
             except Exception as e:
-                last_error = f"Error en llama.cpp: {type(e).__name__}: {e}"
+                last_error = explicar_fallo_llamacpp(e)
 
         return {
             "success": False,

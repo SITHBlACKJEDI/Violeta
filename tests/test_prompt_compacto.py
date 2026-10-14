@@ -110,7 +110,30 @@ class TestElPromptEntero(VioletaTestCase):
     # minutos 45 (fs_search por nombre, findstr sin UTF-8, y un os.walk a mano
     # con python_run). Con ella: un paso y 35 ms, medido. El tope vigila que el
     # prompt no se infle solo, no que Violeta no aprenda a hacer su trabajo.
-    TOPE = 6600
+    #
+    # 14 DE OCTUBRE: +48 por el tercer ejemplo del bloque [AGENTE], el de
+    # MOSTRAR un archivo. Lo pago lo que costaba no tenerlo, medido el mismo
+    # dia con la MISMA peticion en los dos modos:
+    #
+    #     modo agente:  fs_mostrar · 1 paso · 464 lineas, byte a byte
+    #     modo chat:    fs_read    · «tengo solo las lineas 1 a 179 de 464»
+    #
+    # En agente funciona porque alli el modelo TIENE la lista de herramientas.
+    # En el chat no hay lista: lo unico que ve del modo agente son los ejemplos
+    # de este bloque, y los dos que habia eran «lee» y «ejecuta». Alfa decia
+    # «muestrame» y el modelo lo mapeaba al mas parecido que tenia: «lee».
+    #
+    # Es el C6a de su propio roadmap, escrito el 7 de septiembre --«el bloque
+    # [AGENTE] da dos ejemplos y los dos son de archivos, asi que el modelo
+    # generaliza de lo que ve»-- mordiendo cinco semanas despues con otra
+    # herramienta. Para el chat, una capacidad sin ejemplo no existe.
+    #
+    # Antes de mover el numero se recortaron 85 caracteres del propio bloque:
+    # «muestra EN PANTALLA el archivo» (lo dice la linea de debajo) y la
+    # explicacion, de cinco lineas a dos.
+    # El tope es el TECHO, no la medida: la comprobacion es `<`. 6.649 es
+    # lo que mide hoy mas uno, o sea «ni un caracter mas sin motivo».
+    TOPE = 6649
 
     def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
         prompt = VioletaAgent()._build_context()
