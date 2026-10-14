@@ -1177,6 +1177,25 @@ class VioletaAgent:
                 # Guardar qué modelo planificó los pasos del agente
                 agent_model_used = agent_result.get("model_used", agent_model or "")
                 
+                # LOS FICHEROS QUE ALFA PIDIO VER, antes de lo que diga ella.
+                #
+                # Van en un bloque con vallas: asi los resalta el renderizador
+                # que ya existe y `copiar.js` les pone su boton de copiar sin
+                # tocar nada. Reutilizar lo que funciona en vez de inventar
+                # otro camino para lo mismo.
+                #
+                # El contenido NO ha pasado por el modelo --`fs_mostrar` solo
+                # le da un acuse-- asi que es byte a byte lo que hay en disco.
+                for _m in (agent_result.get("mostrados") or []):
+                    _cab = f"{_m.get('nombre','archivo')} · {_m.get('lineas',0)} lineas"
+                    if _m.get("cortado"):
+                        _cab += " · CORTADO por tamaño, no esta entero"
+                    _salto = chr(10)
+                    clean_content += (
+                        _salto * 2 + f"**{_cab}**" + _salto * 2
+                        + "```" + str(_m.get("lenguaje", "texto")) + _salto
+                        + str(_m.get("contenido", "")) + _salto + "```")
+
                 # Si el agente produce resultado, añadirlo a la respuesta
                 if agent_status == "done" and agent_final_answer:
                     clean_content += f"\n\n{agent_final_answer}"

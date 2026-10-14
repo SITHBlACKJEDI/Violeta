@@ -922,12 +922,19 @@ def run_agent_loop(
                                    permitidas=herramientas_permitidas)
         if exec_result.get("needs_confirm"):
             return exec_result  # no se registra: aún no ha pasado nada
+        # LO QUE HAY QUE ENSEÑAR VIAJA CON EL EVENTO. `fs_mostrar` prepara el
+        # fichero entero para la pantalla de Alfa y el modelo no lo ve; si no
+        # sale de aqui, no lo ve nadie. Ver core/herramientas/archivos.py.
+        _mostrar = (exec_result.get("result") or {}).get("mostrar")
+        if _mostrar:
+            mostrados.append(_mostrar)
         emitir("resultado", {
             "paso": step_num + 1,
             "accion": step.get("action"),
             "humano": step_to_human(step),
             "ok": bool(exec_result.get("success")),
             "detalle": result_to_human(step.get("action"), exec_result),
+            "mostrar": _mostrar,
         })
         history.append({
             "human": step_to_human(step),
@@ -971,6 +978,7 @@ def run_agent_loop(
             "backend_used": (router.active_backend.__class__.__name__
                              if router.active_backend else None),
             "model_used": getattr(router, "active_model", None),
+            "mostrados": mostrados,
             **extra,
         }
 
@@ -993,6 +1001,8 @@ def run_agent_loop(
     # Las repeticiones de ESTA tanda. No se siembra del historial: tras una
     # confirmacion el bucle se vuelve a llamar, y arrastrar la cuenta cortaria
     # una tanda larga y legitima por repeticiones de hace media hora.
+    # Los ficheros que Alfa tiene que ver. No pasan por el modelo.
+    mostrados = []
     repetidos = 0
     parse_retries = 0
     max_parse_retries = 2
@@ -1434,6 +1444,12 @@ def run_agent_loop(
         "final_answer": final_answer or "Pasos ejecutados sin respuesta final explícita.",
         "history": history,
         "steps_executed": len(history),
+        # OJO: ESTA ES UNA SEGUNDA SALIDA. El docstring de `terminar()` dice
+        # desde el 2 de septiembre que el es «la UNICA salida del bucle». No lo
+        # es: el camino de EXITO sale por aqui. Se descubrio el 13 de octubre
+        # de 2026 al añadir `mostrados` alli y ver que no llegaba nunca. Lo que
+        # se añada al resultado hay que añadirlo en LOS DOS SITIOS.
+        "mostrados": mostrados,
         "backend_used": router.active_backend.__class__.__name__ if router.active_backend else None,
         "model_used": router.active_model,
     }

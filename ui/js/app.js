@@ -2138,7 +2138,7 @@ function terminarDeEscribir() {
 // terminal con los iconos viejos a un terminal sin marcas.
 const MARCAS_POR_DEFECTO = {
     pensando: '\u{1F9E0}', plan: '\u{1F9E0}', ejecutando: '\u2699\uFE0F',
-    repetido: '\u21A9\uFE0F',
+    repetido: '\u21A9\uFE0F', ver: '\u{1F4D6}',
     ok: '\u2713', mal: '\u2717', texto: '\u{1F4AC}', fin: '\u{1F3C1}',
     escribiendo: '\u270D\uFE0F',
 };
@@ -2205,6 +2205,28 @@ function pintarEvento(ev) {
             const cls = ev.ok ? 'cli-ok' : 'cli-err';
             cliPrintHtml(`<span class="${cls}">   ${marca} ${escapeHtml(ev.detalle || '')}</span>`,
                          FRANJA_PROCESO);
+            // EL FICHERO QUE ALFA PIDIO VER, entero y sin pasar por el modelo.
+            //
+            // Alfa, 13 de octubre de 2026: «si le pido un archivo no me esta
+            // mostrando el archivo... el humano abriria el explorador, ubica
+            // el archivo, le da abrir con Visual Studio Code y lo observa. La
+            // idea es que Violeta le de una linda salida para todo ese trabajo
+            // rapidamente».
+            //
+            // Se pinta con la cabecera que tendria un editor --nombre, lineas,
+            // tamaño-- y el cuerpo con su resaltado. Un recorte se DICE en la
+            // cabecera: media verdad que parece entera es peor que nada.
+            if (ev.mostrar && ev.mostrar.contenido) {
+                const m = ev.mostrar;
+                const kb = Math.max(1, Math.round((m.bytes || 0) / 1024));
+                let cab = `${m.nombre} · ${m.lineas} lineas · ${kb} KB`;
+                if (m.cortado) cab += ' · CORTADO por tamaño, no esta entero';
+                cliPrintHtml(
+                    `<div class="cli-archivo">`
+                    + `<div class="cli-archivo-cab">${marcaCli('ver')} ${escapeHtml(cab)}</div>`
+                    + `<pre class="cli-archivo-cuerpo"><code>${escapeHtml(m.contenido)}</code></pre>`
+                    + `</div>`, FRANJA_RESPUESTA);
+            }
             break;
         }
         // UN PASO SALTADO LO DICE. Hasta el 21 de septiembre esta rama del

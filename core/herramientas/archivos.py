@@ -6,6 +6,8 @@ hacen. Los tests de antes tienen que seguir pasando sin tocarlos.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from ..filesystem import (
     list_dir, read_file, write_file, edit_file, mkdir,
     delete as borrar, search_files, grep_files,
@@ -134,6 +136,128 @@ class FsRead(Herramienta):
         if r.get("binary"):
             return f"binario, {r.get('size', 0)} bytes"
         return f"{r.get('total_lines', 0)} líneas, {r.get('size', 0)} bytes"
+
+
+# Lo que el resaltador de la interfaz sabe pintar. El sufijo es lo unico que
+# tenemos: adivinar el lenguaje por el contenido es caro y se equivoca.
+_LENGUAJE = {
+    ".md": "markdown", ".markdown": "markdown", ".py": "python",
+    ".js": "javascript", ".mjs": "javascript", ".ts": "typescript",
+    ".json": "json", ".html": "html", ".htm": "html", ".css": "css",
+    ".sh": "bash", ".bat": "batch", ".ps1": "powershell", ".yml": "yaml",
+    ".yaml": "yaml", ".toml": "toml", ".sql": "sql", ".xml": "xml",
+    ".ini": "ini", ".cfg": "ini", ".txt": "texto", ".log": "texto",
+    ".csv": "texto", ".env": "texto",
+}
+
+# Hasta donde se pega en la pantalla de una vez. No es el limite del modelo
+# --el modelo no ve nada de esto-- sino el del navegador: un fichero de varios
+# megabytes dentro de una burbuja deja la pagina pegada.
+TOPE_PANTALLA = 400_000
+
+
+class FsMostrar(Herramienta):
+    """El fichero, tal cual, en la pantalla de Alfa. Sin pasar por el modelo.
+
+    PEDIDO POR ALFA — 13 de octubre de 2026:
+
+        «si le pido un archivo no me esta mostrando el archivo, me esta
+         mostrando miles de otras posibilidades y tablas comparativas... si le
+         digo muestrame el archivo .md deberia mostrarme el contenido exacto y
+         literal. El humano abriria el explorador de Windows, ubica el archivo,
+         le da abrir con Visual Studio Code y lo observa. La idea es que
+         Violeta le de una linda salida para todo ese trabajo rapidamente.»
+
+    LA CAUSA NO ERA EL FORMATO. Con `fs_read`, el contenido va AL MODELO y el
+    modelo lo reescribe token a token para enseñarlo. Un modelo que reescribe,
+    resume: no por desobediencia, sino porque es lo que hace un modelo.
+    Pedirle «se literal» ayuda un poco y falla siempre que el fichero sea
+    grande. Y cuesta minutos de generacion para algo que el disco ya tiene.
+
+    AQUI EL MODELO NO VE EL CONTENIDO. Recibe un acuse --«enseñado, 464
+    lineas»-- y nada mas. **No puede parafrasear lo que no ha visto.** Es una
+    garantia estructural, no una instruccion que se obedece a ratos.
+
+    Dos herramientas porque son dos trabajos: `fs_read` para que el modelo
+    TRABAJE con el fichero, `fs_mostrar` para que Alfa lo VEA.
+    """
+    nombre = "fs_mostrar"
+    descripcion = (
+        "MUESTRA un archivo entero en la pantalla de Alfa, tal cual, con su "
+        "formato y su resaltado. Úsala cuando te diga «muéstrame», «enséñame», "
+        "«ábreme», «quiero ver» o «déjame ver» un archivo: lo que quiere es "
+        "VERLO, como si lo abriera en un editor.\n"
+        "TÚ NO VAS A VER EL CONTENIDO, y no hace falta: se le enseña a él "
+        "directamente. No intentes repetirlo ni resumirlo después.\n"
+        "Para LEER un archivo y trabajar con lo que dice —analizarlo, "
+        "resumirlo, buscar algo dentro— esa es `fs_read`, no ésta.")
+    args = {"path": "string · ruta del archivo que quiere ver"}
+    icono = "📖"
+
+    def ejecutar(self, args, cwd):
+        r = read_file(args.get("path", ""), 0, 10**9)
+        if not r.get("success"):
+            return r
+        if r.get("binary"):
+            # Volcar bytes crudos en una burbuja no enseña nada y rompe la
+            # pagina. Se dice lo que es y se deja ahi.
+            return {**r, "mostrar": None}
+        # EL FICHERO TAL CUAL, leido aparte. `read_file` trocea por lineas con
+        # `splitlines()` y las vuelve a unir, asi que se come el salto final y
+        # normaliza los finales de linea. Para leer da igual; para una
+        # herramienta que promete «tal cual», no: si decimos byte a byte, es
+        # byte a byte. El `read_file` de arriba se queda por lo que si hace
+        # bien --sandbox, existe, es binario, cuantas lineas tiene--.
+        try:
+            contenido = Path(r["path"]).read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            contenido = r.get("content") or ""
+        cortado = len(contenido) > TOPE_PANTALLA
+        if cortado:
+            contenido = contenido[:TOPE_PANTALLA]
+        p = Path(r.get("path", args.get("path", "")))
+        return {**r, "mostrar": {
+            "nombre": p.name,
+            "ruta": str(p),
+            "lenguaje": _LENGUAJE.get(p.suffix.lower(), "texto"),
+            "contenido": contenido,
+            "lineas": r.get("total_lines", 0),
+            "bytes": r.get("size", 0),
+            # UN RECORTE CALLADO ES PEOR QUE NO ENSEÑAR NADA: sin esto Alfa se
+            # lleva media verdad creyendo que es entera.
+            "cortado": cortado,
+        }}
+
+    def para_humano(self, args):
+        return f"📖 Mostrar: {args.get('path', '?')}"
+
+    def para_modelo(self, resultado, tope=800):
+        """UN ACUSE DE RECIBO. Nunca el contenido: ese es todo el invento.
+
+        Y un acuse mudo tampoco vale: el modelo creeria que fallo y volveria a
+        intentarlo, que es el bucle que acabamos de quitar de `fs_read`.
+        """
+        r = _r(resultado)
+        if not r.get("success"):
+            return f"[ERROR] {r.get('error', 'no se pudo')}"
+        if r.get("binary"):
+            return (f"Es un archivo binario ({r.get('size', 0)} bytes), no se "
+                    f"puede enseñar como texto. Díselo a Alfa.")
+        m = r.get("mostrar") or {}
+        aviso = " (cortado por tamaño, se le ha dicho)" if m.get("cortado") else ""
+        return (f"Hecho: Alfa ya está viendo «{m.get('nombre', '?')}» completo en "
+                f"su pantalla, {m.get('lineas', 0)} líneas{aviso}. "
+                f"NO lo repitas ni lo resumas: ya lo tiene delante. Dile una "
+                f"frase corta de qué es, o contesta lo que te haya preguntado.")
+
+    def resumen(self, resultado):
+        r = _r(resultado)
+        if not r.get("success"):
+            return r.get("error", "falló")
+        m = r.get("mostrar") or {}
+        if not m:
+            return f"binario, {r.get('size', 0)} bytes"
+        return f"{m.get('lineas', 0)} líneas en pantalla"
 
 
 class FsSearch(Herramienta):
@@ -347,5 +471,5 @@ class FsDelete(Herramienta):
 # `fs_grep` va pegada a `fs_search` y no al final: son las dos «buscar» y el
 # modelo las lee seguidas, que es justo cuando puede comparar sus descripciones
 # y elegir bien. Añadida el 21-sep-2026.
-TODAS = [FsList(), FsRead(), FsSearch(), FsGrep(), FsCwd(), FsMkdir(),
+TODAS = [FsList(), FsRead(), FsMostrar(), FsSearch(), FsGrep(), FsCwd(), FsMkdir(),
          FsWrite(), FsEdit(), FsDelete()]

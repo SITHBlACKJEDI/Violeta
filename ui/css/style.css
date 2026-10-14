@@ -6238,3 +6238,34 @@ body::after {
    encima de 30 tok/s va suelta, por debajo de 12 se nota la espera. */
 .marcador.rapido .marcador-n { color: #7dffb0; text-shadow: 0 0 10px rgba(125,255,176,.5); }
 .marcador.lento  .marcador-n { color: #ffcf7d; text-shadow: 0 0 10px rgba(255,207,125,.5); }
+
+/* UN ARCHIVO ENSEÑADO EN EL TERMINAL DEL AGENTE.
+   Alfa, 13 de octubre de 2026: queria que Violeta le ahorrara el viaje de
+   abrir el explorador, buscar el fichero y abrirlo con un editor. Asi que se
+   pinta como lo pintaria un editor: cabecera con nombre y cuentas, cuerpo
+   monoespaciado, y scroll propio para que un fichero de 500 lineas no empuje
+   el resto del terminal fuera de la pantalla. */
+.cli-archivo {
+    margin: 8px 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--bg-2, rgba(0, 0, 0, .25));
+}
+.cli-archivo-cab {
+    padding: 6px 10px;
+    font-size: 12px;
+    letter-spacing: .04em;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, .03);
+}
+.cli-archivo-cuerpo {
+    margin: 0;
+    padding: 10px 12px;
+    max-height: 60vh;      /* que no empuje el terminal fuera de la pantalla */
+    overflow: auto;
+    white-space: pre;
+    font-size: 12.5px;
+    line-height: 1.5;
+}
