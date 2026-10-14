@@ -170,6 +170,52 @@ def consultas_de_memoria_nativas(texto: str) -> list[str]:
     return fuera
 
 
+def instruccion_de_tool_calls_nativas(texto: str) -> str:
+    """Lo que el modelo pidio en SU dialecto, dicho para el modo agente.
+
+    EL CASO — 13 de octubre de 2026. Alfa pidio en el chat «muestrame el
+    INDICE.md» y Violeta le contesto, dos veces seguidas:
+
+        «Iba a usar una herramienta desde el chat, que no es donde se usan.
+         Pidemelo otra vez y lo hago en modo agente.»
+
+    Ornith no habla el dialecto de Violeta: cuando quiere leer un fichero emite
+    `<tool_call>`. El chat sabia de eso desde el 21 de septiembre y lo resolvio
+    bien PARA LA MITAD: `consultas_de_memoria_nativas()` rescataba las de
+    memoria, y todas las demas --leer, listar, buscar en la web-- se tiraban.
+
+    Y el chat SI sabe ejecutar herramientas: para eso esta el bloque [AGENTE],
+    que el propio prompt le enseña. El problema nunca fue que no se pudiera,
+    sino que lo pedido en otro idioma no se traducia. «Primero se ENTIENDE y
+    luego se quita» estaba aplicado a una sola familia.
+
+    SE DEVUELVE UNA INSTRUCCION, NO UNA EJECUCION. La hace el modo agente, que
+    es quien pide confirmacion antes de tocar nada: leer no rompe, y escribir o
+    borrar siguen pasando por donde ya pasaban.
+
+    Las de memoria se quedan fuera a proposito: ya se resuelven por la segunda
+    pasada del chat, y mandarlas tambien aqui las haria dos veces.
+    """
+    partes = []
+    for m in _bloques_nativos(texto or ""):
+        dentro = m.group(1) or ""
+        nombres = ["".join(g for g in par if g) for par in _NOMBRE_LLAMADO.findall(dentro)]
+        nombres = [n for n in nombres if n and not _HUELE_A_MEMORIA.search(n)]
+        if not nombres:
+            continue
+        # Los argumentos tal cual los escribio: el agente los lee mejor crudos
+        # que resumidos, y sin la ruta tendria que adivinar de que habla.
+        args = dentro.strip()
+        if len(args) > 400:
+            args = args[:400] + "…"
+        partes.append(f"{nombres[0]} con {args}")
+    if not partes:
+        return ""
+    return ("Haz lo que ya habias decidido hacer: "
+            + "; ".join(partes)
+            + ". Y contestale a Alfa con el resultado.")
+
+
 def limpiar_pensamiento(texto: str) -> str:
     """Quita el razonamiento del modelo del texto que ve Alfa.
 
@@ -1008,6 +1054,9 @@ class VioletaAgent:
             # se perdio —Violeta dijo «no lo tengo a mano», pidio buscar, nadie
             # la escucho, y el bloque crudo llego a la pantalla de Alfa—.
             _consultas_nativas = consultas_de_memoria_nativas(raw_content)
+            # Guardado ANTES de quitarlos: si se traduce despues, ya no hay nada
+            # que traducir. Es lo que convirtio esta rama en un callejon.
+            _texto_nativo = raw_content
             raw_content, _nativas = quitar_tool_calls_nativas(raw_content)
             if _nativas:
                 # Se anota igual que las inventadas, y por el mismo motivo:
@@ -1020,13 +1069,23 @@ class VioletaAgent:
                            donde="chat")
                 except Exception:
                     pass
+            # LO QUE PIDIO EN SU DIALECTO, SE HACE. No se le manda a Alfa a
+            # repetirlo. El 13 de octubre de 2026 le pidio «muestrame el
+            # INDICE.md» y recibio «pidemelo otra vez» DOS VECES: Ornith emitia
+            # `<tool_call>`, aqui solo se rescataban las de memoria, y el resto
+            # iba a la basura. El chat sabe ejecutar herramientas --para eso
+            # esta [AGENTE]-- y lo unico que faltaba era traducir.
+            _instruccion_nativa = instruccion_de_tool_calls_nativas(_texto_nativo)
             if _nativas and not raw_content.strip() and not _consultas_nativas:
-                # Intento usar una herramienta desde el chat, que no es donde
-                # se usan. Sin esta linea la burbuja queda VACIA, y una burbuja
-                # vacia es indistinguible de que Violeta no funcione.
-                raw_content = ("Iba a usar una herramienta desde el chat, que no es "
-                               "donde se usan. Pídemelo otra vez y lo hago en modo "
-                               "agente.")
+                if _instruccion_nativa:
+                    raw_content = f"[AGENTE] {_instruccion_nativa} [/AGENTE]"
+                else:
+                    # No se entendio que queria. Sin esta linea la burbuja queda
+                    # VACIA, y una burbuja vacia es indistinguible de que
+                    # Violeta no funcione.
+                    raw_content = ("Iba a usar una herramienta desde el chat y no "
+                                   "he entendido cual. Dímelo con otras palabras y "
+                                   "lo hago.")
             # Parsear bloques [MEMORY:*] ejecutándolos en backend
             clean_content, actions = self._parse_memory_blocks(raw_content)
             clean_content, animo = self._parse_animo(clean_content)
