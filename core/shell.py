@@ -159,6 +159,10 @@ def run_command(cmd_str: str, cwd: Optional[str] = None, timeout: int = DEFAULT_
             shell=False,  # CRÍTICO: no shell injection
             encoding="utf-8",
             errors="replace",
+            # SIN VENTANA. En Windows abre una consola aunque se capture la
+            # salida, y le roba el foco a Alfa mientras escribe en otra
+            # pantalla. Ver tests/test_sin_ventanitas_negras.py.
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0),
         )
         return {
             "success": True,

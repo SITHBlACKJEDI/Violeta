@@ -15,6 +15,7 @@ Un Gauntlet que no tenía git lo gana al empezar: sin él no hay a dónde volver
 from __future__ import annotations
 
 import re
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -48,13 +49,27 @@ def parsear_unittest(texto: str) -> dict:
     return {"pasados": max(0, total - fall - err), "fallados": fall, "errores": err}
 
 
+# SIN VENTANA. En Windows, `subprocess.run` abre una consola aunque la salida
+# se capture, y este fichero llama a pytest y a git EN CADA TAREA del Gauntlet.
+#
+# Alfa, 13 de octubre de 2026, en su primera corrida: «cada vez que iniciaba
+# alguna de las tareas empezaban a salir ventanas emergentes... si estaba
+# trabajando en Claude Code en otra pantalla estos parpadeos tomaban la
+# atencion y ademas se interrumpia lo que estuviera escribiendo».
+#
+# No es estetico: le roba el foco mientras escribe. Y la bandera ya estaba
+# puesta en once sitios del codigo; estos tres se quedaron fuera.
+SIN_VENTANA = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
+
 def _hay_pytest() -> bool:
     """Una vez por proceso: preguntar a Python si tiene pytest cuesta medio segundo."""
     global _HAY_PYTEST
     if _HAY_PYTEST is None:
         try:
             r = subprocess.run([sys.executable, "-m", "pytest", "--version"],
-                               capture_output=True, timeout=30)
+                               capture_output=True, timeout=30,
+                               creationflags=SIN_VENTANA)
             _HAY_PYTEST = r.returncode == 0
         except Exception:
             _HAY_PYTEST = False
@@ -77,7 +92,8 @@ def correr_suite(workspace: str, timeout: int = 300) -> dict:
         cmd = [sys.executable, "-m", "unittest", "discover", "-s", ".", "-p", "test*.py"]
         parsear = parsear_unittest
     try:
-        r = subprocess.run(cmd, cwd=workspace, capture_output=True, timeout=timeout)
+        r = subprocess.run(cmd, cwd=workspace, capture_output=True,
+                           timeout=timeout, creationflags=SIN_VENTANA)
         salida = (r.stdout + r.stderr).decode("utf-8", "replace")
         codigo = r.returncode
     except subprocess.TimeoutExpired:
@@ -106,7 +122,8 @@ def git(workspace: str, *args, timeout: int = 60) -> subprocess.CompletedProcess
     """
     try:
         return subprocess.run(["git", *args], cwd=workspace,
-                              capture_output=True, timeout=timeout)
+                              capture_output=True, timeout=timeout,
+                              creationflags=SIN_VENTANA)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(
             ["git", *args], 124, b"",

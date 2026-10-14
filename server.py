@@ -1485,6 +1485,10 @@ async def fs_abrir(req: FsAbrirRequest):
         args = ["explorer.exe", str(p)] if p.is_dir() else [
             "explorer.exe", "/select," + str(p)]
         # explorer.exe devuelve 1 aunque le salga bien: no se mira el codigo.
+        # VENTANA A PROPOSITO: esto ABRE el explorador de archivos porque Alfa
+        # le ha dado a «mostrar en el explorador». Es la unica llamada de todo
+        # el codigo que debe verse; el resto corre callada. Ver
+        # tests/test_sin_ventanitas_negras.py.
         subprocess.Popen(args, shell=False)
         return {"success": True, "path": str(p)}
     except Exception as e:
