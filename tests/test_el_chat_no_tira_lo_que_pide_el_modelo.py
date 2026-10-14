@@ -129,3 +129,45 @@ class EL_CHAT_LA_USA(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class LA_INSTRUCCION_LLEVA_LO_QUE_PIDIO_ALFA(unittest.TestCase):
+    """No se le dicta al agente la herramienta: se le dice el ENCARGO.
+
+    EL CASO — 13 de octubre de 2026. Alfa pidio «muestrame el INDICE.md» y
+    recibio una parafrasis, no el fichero. ¿Por que, si `fs_mostrar` existe?
+
+    Porque el modelo del CHAT no la conoce: en el prompt del chat no hay lista
+    de herramientas, asi que Ornith pidio `fs_read`, que es la que le sale de
+    memoria. Y esta traduccion repetia ese nombre al pie de la letra, asi que
+    el agente ejecutaba `fs_read` aunque TUVIERA `fs_mostrar` delante con su
+    descripcion.
+
+    El chat adivinaba la herramienta y se la imponia a quien si sabe elegirla.
+
+    LA REGLA: la instruccion lleva LAS PALABRAS DE ALFA. El agente tiene la
+    lista entera y la descripcion de cada una; que elija el que puede.
+    """
+
+    def test_las_palabras_de_alfa_van_en_la_instruccion(self):
+        i = instruccion_de_tool_calls_nativas(LEER, "muestrame el INDICE.md")
+
+        self.assertIn("muestrame el INDICE.md", i,
+                      "el agente no sabe que pidio Alfa: solo que herramienta "
+                      "adivino el modelo del chat")
+
+    def test_sigue_llevando_la_pista_del_fichero(self):
+        """Lo que el modelo ya averiguo --la ruta-- no se tira: ahorra un paso."""
+        i = instruccion_de_tool_calls_nativas(LEER, "muestrame el INDICE.md")
+
+        self.assertIn("INDICE.md", i)
+
+    def test_y_NO_le_ordena_usar_esa_herramienta(self):
+        """«Haz lo que ya habias decidido» era una orden. Ahora es una pista."""
+        i = instruccion_de_tool_calls_nativas(LEER, "muestrame el INDICE.md").lower()
+
+        self.assertNotIn("haz lo que ya habias decidido", i)
+
+    def test_sin_mensaje_sigue_funcionando_como_antes(self):
+        """No puede romperse si quien llama no pasa el mensaje."""
+        self.assertTrue(instruccion_de_tool_calls_nativas(LEER))

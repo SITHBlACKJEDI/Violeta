@@ -170,7 +170,7 @@ def consultas_de_memoria_nativas(texto: str) -> list[str]:
     return fuera
 
 
-def instruccion_de_tool_calls_nativas(texto: str) -> str:
+def instruccion_de_tool_calls_nativas(texto: str, peticion: str = "") -> str:
     """Lo que el modelo pidio en SU dialecto, dicho para el modo agente.
 
     EL CASO — 13 de octubre de 2026. Alfa pidio en el chat «muestrame el
@@ -211,9 +211,26 @@ def instruccion_de_tool_calls_nativas(texto: str) -> str:
         partes.append(f"{nombres[0]} con {args}")
     if not partes:
         return ""
-    return ("Haz lo que ya habias decidido hacer: "
-            + "; ".join(partes)
-            + ". Y contestale a Alfa con el resultado.")
+
+    # LAS PALABRAS DE ALFA MANDAN, NO LA HERRAMIENTA QUE ADIVINO EL CHAT.
+    #
+    # El 13 de octubre de 2026 Alfa pidio «muestrame el INDICE.md» y recibio
+    # una parafrasis en vez del fichero, teniendo `fs_mostrar` hecha. El modelo
+    # del CHAT no la conoce --en el prompt del chat no hay lista de
+    # herramientas-- asi que pidio `fs_read`, que es la que le sale de memoria.
+    # Y esto repetia ese nombre al pie de la letra: el agente ejecutaba
+    # `fs_read` aunque tuviera `fs_mostrar` delante con su descripcion.
+    #
+    # El chat adivinaba la herramienta y se la imponia a quien si sabe
+    # elegirla. Ahora va el ENCARGO, y la herramienta del modelo queda como
+    # pista: el agente tiene la lista entera y decide el.
+    pista = "; ".join(partes)
+    if peticion.strip():
+        return (f"Alfa ha pedido esto, con sus palabras: «{peticion.strip()}». "
+                f"Hazlo con la herramienta que mejor sirva para lo que pide. "
+                f"(Como pista, iba a usar {pista}.)")
+    return (f"Lo que hacia falta: {pista}. Usa la herramienta que mejor sirva "
+            f"y contestale a Alfa con el resultado.")
 
 
 def limpiar_pensamiento(texto: str) -> str:
@@ -635,7 +652,22 @@ class VioletaAgent:
     # En cuanto asoma uno, el stream deja de enseñar texto: lo que va detrás se
     # procesa, no se lee. Se cortan por el prefijo completo y no por el simple
     # "[", porque "[1, 2, 3]" es texto legítimo y no se puede comer.
-    MARCAS_INVISIBLES = ("[MEMORY:", "[AGENTE]")
+    # Lo que NO se le enseña a Alfa aunque el modelo lo escriba: en cuanto una
+    # de estas asoma, el chat en vivo deja de pintar.
+    #
+    # LAS DOS ULTIMAS SE AÑADIERON EL 13 DE OCTUBRE DE 2026, y tarde. El
+    # dialecto nativo de Ornith ya se limpiaba desde el 21 de septiembre... en
+    # el camino SIN streaming. El chat en vivo suelta trozos segun llegan, asi
+    # que Alfa vio esto en su pantalla mientras Violeta trabajaba:
+    #
+    #     <tool_call>
+    #     <function=fs_read>
+    #     <parameter=path>
+    #     C:/AI/ESCARLATIA/INDICE.md
+    #
+    # El mecanismo ya estaba y hacia justo esto para las otras dos. No habia
+    # que inventar nada: habia que apuntarlas aqui.
+    MARCAS_INVISIBLES = ("[MEMORY:", "[AGENTE]", "<tool_call", "<function=")
 
     def _con_adjuntos(self, user_message: str, adjuntos: list):
         """Mete lo adjuntado DENTRO del mensaje, recortado a lo que quepa.
@@ -1075,7 +1107,7 @@ class VioletaAgent:
             # `<tool_call>`, aqui solo se rescataban las de memoria, y el resto
             # iba a la basura. El chat sabe ejecutar herramientas --para eso
             # esta [AGENTE]-- y lo unico que faltaba era traducir.
-            _instruccion_nativa = instruccion_de_tool_calls_nativas(_texto_nativo)
+            _instruccion_nativa = instruccion_de_tool_calls_nativas(_texto_nativo, user_message)
             if _nativas and not raw_content.strip() and not _consultas_nativas:
                 if _instruccion_nativa:
                     raw_content = f"[AGENTE] {_instruccion_nativa} [/AGENTE]"
@@ -1187,7 +1219,7 @@ class VioletaAgent:
                 # El contenido NO ha pasado por el modelo --`fs_mostrar` solo
                 # le da un acuse-- asi que es byte a byte lo que hay en disco.
                 for _m in (agent_result.get("mostrados") or []):
-                    _cab = f"{_m.get('nombre','archivo')} · {_m.get('lineas',0)} lineas"
+                    _cab = f"{_m.get('nombre','archivo')} · {_m.get('lineas',0)} líneas"
                     if _m.get("cortado"):
                         _cab += " · CORTADO por tamaño, no esta entero"
                     _salto = chr(10)
