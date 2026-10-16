@@ -137,7 +137,30 @@ class TareasVer(Herramienta):
             return {"success": True, "vista": "vence esta semana", **por_vencer(dias=7)}
         if solo in ("vencidas", "atrasadas", "se paso"):
             return {"success": True, "vista": "se pasaron", **vencidas()}
-        return {"success": True, **listar(solo, args.get("etiqueta", ""))}
+        # EL TOTAL SIN SU ETIQUETA NO ES UN DATO, es la mitad de un dato.
+        #
+        # El 16 de octubre de 2026 Violeta miro el tablero dos veces y le dio
+        # a Alfa 175 y 147, y le aviso en negrita de que «el tablero devuelve
+        # dos numeros distintos segun la vez, conviene que mires por que».
+        # No habia nada roto: 175 son TODAS y 147 las PENDIENTES, y la
+        # diferencia son las 28 hechas, exacta. Pero esto devolvia `total` a
+        # secas, sin decir de que vista, asi que el modelo no podia distinguir
+        # dos respuestas legitimas de una contradiccion. Alfa se llevo una
+        # alarma falsa sobre sus propios datos.
+        #
+        # Las vistas de fecha ya lo decian con `vista`. Esta no.
+        #
+        # Y VAN LAS TRES CUENTAS, para contestar «cuantas me quedan» sin una
+        # segunda vuelta del modelo --que aqui son minutos-- y sobre todo para
+        # que dos respuestas buenas no vuelvan a parecer contradictorias.
+        from ..tareas import listar as _listar
+        r = listar(solo, args.get("etiqueta", ""))
+        return {"success": True,
+                "vista": {"pendientes": "pendientes", "hechas": "hechas"}.get(solo, "todas"),
+                "cuentas": {"todas": _listar()["total"],
+                            "pendientes": _listar("pendientes")["total"],
+                            "hechas": _listar("hechas")["total"]},
+                **r}
 
     def para_humano(self, args):
         solo = str(args.get("solo") or "").strip().lower()

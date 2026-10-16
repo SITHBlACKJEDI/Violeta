@@ -1232,7 +1232,36 @@ class VioletaAgent:
                 if agent_status == "done" and agent_final_answer:
                     clean_content += f"\n\n{agent_final_answer}"
                 elif agent_status == "needs_confirm":
-                    clean_content += "\n\nNecesito tu aprobación para ejecutar esta acción."
+                    # LO DE ARRIBA NO HA PASADO, Y HAY QUE DECIRLO.
+                    #
+                    # EL CASO — 16 de octubre de 2026. Alfa le pasó por
+                    # Telegram los mensajes de Marc para organizarlos y
+                    # Violeta contestó, con tabla y todo: «Tareas creadas
+                    # (las he lanzado al sistema de tareas)». Debajo, esta
+                    # línea. Las tareas NO se crearon: `tareas_crear` pide
+                    # permiso, el bucle se detuvo ahí, y el párrafo del
+                    # modelo --escrito antes de saberlo-- quedó arriba
+                    # afirmando en pasado que ya estaba hecho.
+                    #
+                    # Alfa se fue a descansar creyendo que su semana estaba
+                    # en el tablero. Pasó dos veces en la misma conversación.
+                    #
+                    # La regla ya existía y estaba en la rama de ERROR. Esta
+                    # era la única de las cuatro sin el aviso, y la que más lo
+                    # necesita: en un error el modelo suele quedarse a medias;
+                    # cuando se para por permiso ya ha escrito su párrafo
+                    # triunfal entero.
+                    _que = ""
+                    try:
+                        _que = str((agent_pending_step or {}).get("action") or "")
+                    except Exception:
+                        pass
+                    clean_content += (
+                        "\n\n⏸️ **Esperando tu permiso"
+                        + (f" para `{_que}`" if _que else "")
+                        + ".** Nada de lo de arriba se ha ejecutado todavía: "
+                        "si algo da a entender que ya está hecho, ignóralo, "
+                        "no lo está.")
                 elif agent_status == "parse_failed":
                     clean_content += "\n\nNo pude procesar la instrucción. ¿Puedes reformularla?"
                 elif agent_status == "error":
