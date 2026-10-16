@@ -146,13 +146,67 @@ class TestElPromptEntero(VioletaTestCase):
     # la prueba saltaba acusando al codigo de algo que habia hecho Alfa en la
     # interfaz. El margen cubre un nombre de modelo razonablemente mas largo;
     # cualquier crecimiento de verdad lo sigue cazando.
-    TOPE = 6720
+    # 16 DE OCTUBRE, SEGUNDA ANOTACIÓN: 6.720 → 6.800, y NO porque el prompt
+    # haya crecido. Cambió lo que se mide. Hasta hoy el bloque del cerebro
+    # entraba en la cuenta con el tamaño que tuviera ese rato —432 con el motor
+    # apagado, 558 con Ornith cargado—, así que el número medía el estado de la
+    # máquina tanto como el código. Ahora entra fijado en su forma más larga
+    # (580) y la cuenta es estable: +22 sobre la medida viva de hoy, más un
+    # margen de 14 para el reloj, que también se escribe solo.
+    #
+    # El tope viejo y el nuevo NO son comparables. Lo que sigue valiendo es
+    # para qué está: que nadie meta texto en el prompt sin darse cuenta.
+    TOPE = 6800
+
+    # EL BLOQUE DEL CEREBRO SE FIJA PARA MEDIR — 16 de octubre de 2026.
+    #
+    # Este tope empezó a saltar sin que nadie tocara un prompt. El bloque del
+    # cerebro no es texto fijo: lo escribe `describir()` con lo que llama-server
+    # conteste EN ESE MOMENTO. Con el motor apagado son 432 caracteres; con
+    # Ornith cargado y declarando su tamaño y su contexto son 558. **126 de
+    # diferencia, y el margen que había era de 14.**
+    #
+    # Así que la prueba acusaba al código de algo que había hecho el motor al
+    # encenderse. Una guarda que salta por el tiempo que hace se acaba
+    # desactivando, y entonces ya no guarda nada.
+    #
+    # Aquí se fija en su forma MÁS LARGA --los dos carriles descritos del todo,
+    # con nombres de modelo largos-- y lo que se mide es lo único que el código
+    # decide: todo lo demás. El bloque tiene su propia guarda debajo.
+    CEREBRO_LARGO = (
+        "TU CEREBRO AHORA MISMO (dato real, léelo de aquí; no lo adivines ni "
+        "digas que no puedes saberlo):\n"
+        "  En el chat: qwen3-coder-next-80b-a3b por llama.cpp · 80B · 262.144 "
+        "tokens de contexto · sabe usar herramientas, razonar antes de contestar\n"
+        "  En modo agente: qwen3-coder-next-80b-a3b por llama.cpp · 80B · "
+        "262.144 tokens de contexto · sabe usar herramientas, razonar antes de "
+        "contestar\n"
+        "Si Alfa te pregunta qué modelo eres, contéstale con esto. Puede "
+        "cambiarlo cuando quiera desde el selector, así que si te lo pregunta "
+        "otra vez más tarde, vuelve a mirar aquí: puede no ser el mismo.")
 
     def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
-        prompt = VioletaAgent()._build_context()
+        from unittest.mock import patch
+        from core import cerebro
+
+        with patch.object(cerebro, "bloque_prompt",
+                          return_value=self.CEREBRO_LARGO):
+            prompt = VioletaAgent()._build_context()
 
         self.assertLess(len(prompt), self.TOPE,
                         f"el prompt de chat son {len(prompt)} chars")
+
+    def test_y_el_bloque_del_cerebro_tampoco_se_infla(self):
+        """Fijarlo arriba no puede ser la puerta por la que crezca sin mirar.
+
+        Lo que se vigila aquí es la PLANTILLA, no el estado: por eso el tope
+        es el de la forma más larga con holgura, y no un número al milímetro
+        que vuelva a saltar cada vez que Alfa cambie de modelo.
+        """
+        from core import cerebro
+
+        self.assertLess(len(cerebro.bloque_prompt()), 900,
+                        "el bloque del cerebro ha crecido de verdad")
 
     def test_y_aun_asi_sabe_lo_que_puede_hacer(self):
         """Recortar no puede volver a dejarla creyendo que no tiene manos."""

@@ -164,8 +164,17 @@ class TestElRespaldo(BaseDeclarado):
     def test_EL_CHAT_NO_SE_MUDA_A_UN_SERVIDOR_APAGADO(self):
         """Había una regla buena —si no caben los dos, el chat se va al
         runtime que ya tiene el modelo cargado— aplicándose en el momento
-        malo. Con llama.cpp apagado, mudar el chat allí lo deja sin chat.
-        El agente puede esperar a que arranque; una conversación no.
+        malo. Con llama.cpp apagado no hay ningún modelo cargado allí, así
+        que la mudanza no ahorra nada: sólo mueve el chat por moverlo.
+
+        ESTO COMPROBABA `chat_backend == "ollama_local"`, y el 16 de octubre
+        de 2026 empezó a fallar. No porque volviera la mudanza: porque Alfa
+        pidió que el arranque fuera Ornith por llama.cpp y Ollama dejó de ser
+        el respaldo. La prueba medía el respaldo creyendo que medía la
+        mudanza, y las dos cosas coincidían por casualidad.
+
+        Ahora mira la mudanza y nada más: `chat_mudado` es la huella que deja
+        `_mudar_si_no_caben` cuando actúa. Sin huella, no actuó.
         """
         with patch.object(cerebro, "_llamacpp_vivo", return_value=False), \
              patch.object(cerebro, "_ruta_seleccion",
@@ -173,7 +182,9 @@ class TestElRespaldo(BaseDeclarado):
              patch.object(cerebro, "diagnostico",
                           return_value={"caben": False, "motivo": "no caben"}):
             s = cerebro.seleccion_activa()
-        self.assertEqual(s["chat_backend"], "ollama_local")
+        self.assertNotIn("chat_mudado", s,
+                         "ha mudado el chat a un llama-server que no está "
+                         "levantado: eso deja a Alfa sin conversación")
 
     def test_sin_nada_declarado_lo_dice_en_vez_de_fingir(self):
         """Un respaldo por descarte se marca como tal. Que la interfaz pueda

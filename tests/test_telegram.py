@@ -107,12 +107,27 @@ class ElCandado(Base):
             self.tg._atender(111, "hola", lambda q, t: "hola")
         self.assertEqual(dichos, ["hola"])
 
-    def test_sin_autorizados_NO_arranca(self):
-        # Arrancar con la lista vacía sería un bot abierto al mundo.
+    def test_sin_autorizados_SI_arranca_para_aprender_quien_es_alfa(self):
+        """Esto decía lo contrario, y su motivo era falso.
+
+        Decía: «arrancar con la lista vacía sería un bot abierto al mundo».
+        Pero las dos pruebas de `ElCandado`, en este mismo fichero, demuestran
+        que no: a un desconocido no se le contesta NADA y ni siquiera se le
+        pregunta a Violeta. Escuchar con la lista vacía es apuntar ids y no
+        hablar con nadie.
+
+        Y el 16 de octubre de 2026, encendiendo Telegram por primera vez, ese
+        miedo se convirtió en un callejón: para autorizar un id hacía falta un
+        id, y el id sólo aparece escuchando. El mensaje de error prometía
+        «escríbele al bot y su id aparecerá aquí» y el código lo impedía.
+        """
         self.config(token="t", permitidos=[])
-        r = self.tg.arrancar(lambda q, t: "x")
-        self.assertFalse(r["success"])
-        self.assertIn("autorizado", r["error"])
+        with patch.object(self.tg, "_escuchar"):
+            r = self.tg.arrancar(lambda q, t: "x")
+
+        self.assertTrue(r["success"])
+        self.assertTrue(r.get("aprendiendo"),
+                        "arranca sin decir que aun no le contesta a nadie")
 
     def test_sin_token_tampoco_y_dice_donde_conseguirlo(self):
         self.config(token="", permitidos=[111])

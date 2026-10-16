@@ -14,6 +14,7 @@
     ],
     "salud": "http://127.0.0.1:8080/v1/models",
     "puerto": 8080,
-    "aviso": "Sirve varios modelos y carga el que le pidas. Solo uno a la vez: al cambiar de modelo suelta el anterior y el nuevo tarda uno o dos minutos."
+    "aviso": "Sirve varios modelos y carga el que le pidas. Solo uno a la vez: al cambiar de modelo suelta el anterior y el nuevo tarda uno o dos minutos.",
+    "arranque": "ornith-1.5-35b"
   }
 }

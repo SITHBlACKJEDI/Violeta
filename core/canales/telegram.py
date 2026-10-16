@@ -77,6 +77,18 @@ def guardar(nuevos: dict) -> dict:
     for k in ("token", "permitidos", "activo", "desconocidos"):
         if k in nuevos:
             d[k] = nuevos[k]
+    # AUTORIZAR A ALGUIEN LO SACA DE PENDIENTES.
+    #
+    # `desconocidos` es un buzón, no un historial: lo que hay ahí es lo que
+    # está sin decidir. El 16 de octubre de 2026, al autorizar a Alfa por
+    # primera vez, su id se quedó en las dos listas y la interfaz le enseñaba
+    # un aviso de alguien a quien él mismo acababa de dar permiso.
+    #
+    # Por valor y no por tipo: Telegram los manda como número y la interfaz
+    # los devuelve como texto.
+    si = {str(x) for x in (d.get("permitidos") or [])}
+    d["desconocidos"] = [x for x in (d.get("desconocidos") or [])
+                         if str(x) not in si]
     p = _ruta()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -146,18 +158,26 @@ class Telegram(Canal):
             return {"success": False,
                     "error": "Falta el token del bot. Te lo da @BotFather en "
                              "Telegram, gratis, y se pega en Configuración."}
-        if not a.get("permitidos"):
-            return {"success": False,
-                    "error": "No hay ningún chat autorizado. Escríbele al bot "
-                             "una vez y su id aparecerá aquí para que lo "
-                             "autorices: un bot abierto lo puede usar "
-                             "cualquiera que dé con él."}
+        # SIN AUTORIZADOS SE ESCUCHA IGUAL, para aprender quién es Alfa.
+        #
+        # Aquí había un callejón sin salida, encontrado el 16 de octubre de
+        # 2026 al encender Telegram por primera vez: esto se negaba diciendo
+        # «escríbele al bot una vez y su id aparecerá aquí», y el id sólo
+        # aparece si está escuchando, porque lo apunta `_atender`. Para
+        # autorizar hacía falta un id, y para tener un id hacía falta estar
+        # autorizado. El mensaje prometía lo que el código impedía.
+        #
+        # Abrirlo es seguro porque el canal YA no le contesta a los
+        # desconocidos --ni siquiera «no estás autorizado», que confirmaría
+        # que hay algo detrás--: escuchar con cero autorizados es apuntar ids
+        # y no hablar con nadie.
+        aprendiendo = not a.get("permitidos")
         self._parar.clear()
         self._error = ""
         self._hilo = threading.Thread(target=self._escuchar, args=(al_llegar,),
                                       daemon=True, name="telegram")
         self._hilo.start()
-        return {"success": True}
+        return {"success": True, "aprendiendo": aprendiendo}
 
     def parar(self) -> dict:
         self._parar.set()

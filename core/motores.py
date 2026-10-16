@@ -279,6 +279,33 @@ def modelos_declarados() -> dict:
     return declarados
 
 
+def modelo_de_arranque() -> str:
+    """Con que modelo abre Violeta cuando nadie ha elegido todavia.
+
+    PEDIDO POR ALFA — 16 de octubre de 2026: «el predeterminado inicial con el
+    que inicie siempre la aplicacion de momento sera el ornith con llama.cpp
+    hasta que demostremos otra cosa».
+
+    Y SE DECLARA EN `data/motores.json`, NO AQUI. El codigo no opina que modelo
+    es el bueno: esa regla se escribio el 6 de septiembre, despues de que un
+    `qwen3-coder:30b` metido a pelo en `cerebro.py` volviera solo una y otra
+    vez y costara una tarde averiguar de donde salia. Un nombre dentro del
+    codigo ademas no sobrevive a otra maquina, donde ese GGUF no esta.
+
+    Sin `arranque` declarado vale el primero que haya, que es lo que hacia
+    antes. Y un `arranque` que no sirve NADIE se ignora: una errata al
+    escribirlo no puede dejar a Violeta muda el dia que se instala.
+    """
+    declarados = modelos_declarados()
+    for datos in _config().values():
+        if not isinstance(datos, dict):
+            continue
+        elegido = str(datos.get("arranque") or "").strip()
+        if elegido and elegido in declarados:
+            return elegido
+    return next(iter(declarados), "")
+
+
 def _responde(url: str, timeout: float = 2.5) -> bool:
     try:
         return requests.get(url, timeout=timeout).status_code < 500

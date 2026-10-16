@@ -199,6 +199,49 @@ def _calentar_motor():
 # maquina de quien la corre es un fallo, no un efecto secundario.
 #
 # `run.py` pone la variable; nadie mas. Ver la cabecera de run.py.
+#
+# Lo mismo vale para los canales, y por el mismo motivo: abrir Telegram es
+# sacar trafico a internet, y eso tampoco puede pasar por importar un modulo.
+
+
+def _encender_canales():
+    """Los canales que Alfa dejo encendidos vuelven solos.
+
+    ENCONTRADO EL 16 DE OCTUBRE DE 2026, reiniciando el servidor despues de
+    dejar Telegram funcionando: volvio con `escuchando: false`. El ajuste
+    `activo` se guardaba, se leia para pintar el interruptor... y no lo
+    obedecia nadie al arrancar.
+
+    Lo que costaba: Alfa reinicia Violeta --o se le reinicia el PC-- y le
+    escribe desde el movil el resto del dia sin que nadie conteste, porque
+    hay que volver al escritorio a darle a un boton. Un canal que se muere en
+    cada arranque no es un canal.
+
+    APAGADO ES APAGADO. Solo vuelve lo que el dejo encendido; encender por
+    nuestra cuenta seria peor que no encender nada.
+    """
+    from core.canales import todos
+    from core.canales.telegram import ajustes
+    if not ajustes().get("activo"):
+        return
+    for c in todos():
+        try:
+            c.arrancar(_contestar_desde_canal)
+        except Exception as e:
+            # NO SE TRAGA EN SILENCIO. La primera version tenia un
+            # `except Exception: pass` alrededor de todo, y escondio justo
+            # este fallo: el hilo se lanzaba a mitad del import y
+            # `_contestar_desde_canal` --que se define 2.200 lineas mas
+            # abajo-- todavia no existia. Violeta arrancaba con el canal
+            # apagado y sin una sola linea que dijera por que.
+            _ERRORES_AL_ENCENDER.append(f"{c.nombre}: {type(e).__name__}: {e}")
+
+
+# Lo que fallo al encender los canales, para que `/api/canales` pueda decirlo
+# en vez de dejar a Alfa mirando un interruptor apagado sin motivo.
+_ERRORES_AL_ENCENDER: list = []
+
+
 if os.environ.get("VIOLETA_CALENTAR_MOTOR") == "1":
     threading.Thread(target=_calentar_motor, daemon=True).start()
 
@@ -2433,6 +2476,18 @@ def _contestar_desde_canal(quien, texto: str) -> str:
     Violetas distintas segun por donde le escribas, que es exactamente lo
     contrario de lo que Alfa pidio con los proyectos.
     """
+    # UN COMANDO NO ES UNA CONVERSACION. `/modelo` se contesta al momento y sin
+    # cargar nada: mandarselo a un 35B para que adivine que queria son treinta
+    # segundos de espera y una respuesta improvisada sobre algo que el codigo
+    # sabe de cierto. Pedido por Alfa el 16 de octubre de 2026, al encender
+    # Telegram: poder cambiar de modelo desde el movil.
+    from core.canales.comandos import ES_COMANDO, atender as _comando
+    if ES_COMANDO(texto):
+        try:
+            return _comando(texto)
+        except Exception as e:
+            return f"Ese comando me ha dado un problema: {type(e).__name__}"
+
     r = agent.chat(texto)
     if not r.get("success"):
         return r.get("error") or "No he podido contestar a eso."
@@ -2608,3 +2663,18 @@ async def alarmas_vencidas():
     """
     from core.alarmas import vencidas
     return vencidas()
+
+
+# EL ENCENDIDO DE LOS CANALES VA AQUI ABAJO, Y NO ARRIBA CON EL MOTOR.
+#
+# Arriba se lanzaba a mitad del import, y `_encender_canales` usa
+# `_contestar_desde_canal`, que se define 2.200 lineas mas abajo: el hilo
+# ganaba la carrera, petaba con un NameError y Violeta arrancaba con Telegram
+# mudo. Encontrado el 16 de octubre de 2026 reiniciando el servidor.
+#
+# El motor no tiene ese problema porque no usa nada definido despues.
+#
+# Mismo interruptor del lanzador: importar `server` no puede abrir una
+# conexion a internet, y las 1.700 pruebas importan este modulo.
+if os.environ.get("VIOLETA_CALENTAR_MOTOR") == "1":
+    threading.Thread(target=_encender_canales, daemon=True).start()

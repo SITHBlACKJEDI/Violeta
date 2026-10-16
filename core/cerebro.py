@@ -99,6 +99,20 @@ def _llamacpp_vivo() -> bool:
 def _ollama_vivo() -> bool:
     return _puerto_abierto("127.0.0.1", 11434)
 
+
+def _modelos_vivos() -> list:
+    """Lo que llama-server dice servir AHORA MISMO. Vacio si no contesta.
+
+    Apartado en su propia funcion para poder probar a quien decide el arranque
+    sin fingir una respuesta HTTP: fingir el transporte prueba el transporte,
+    no la decision.
+    """
+    try:
+        r = requests.get(f"{LLAMACPP}/v1/models", timeout=2)
+        return [m["id"] for m in (r.json().get("data") or [])]
+    except Exception:
+        return []
+
 # Contexto por defecto cuando el servidor no lo dice. Conservador a propósito:
 # pasarse de largo corta la respuesta a mitad; quedarse corto solo desaprovecha.
 CONTEXTO_SUPUESTO = 8192
@@ -546,9 +560,17 @@ def _arreglar_chat(par: dict) -> dict:
     # Ni ahi: el modelo ya no existe en ninguna parte. Pasa con los `:cloud`
     # que Ollama retira --probados siete el 26 de septiembre, seis daban 410--
     # y con cualquier modelo que Alfa borre del disco.
+    #
+    # Y SE CAE A LO DECLARADO EN LOCAL, no a Ollama ni a la nube. Caer a la
+    # nube seria lo peor: un modelo retirado llevaria a Violeta a sacar la
+    # conversacion a internet sin que nadie lo haya pedido.
+    from core.motores import modelo_de_arranque
+    if (preferido := modelo_de_arranque()):
+        return {**par, "chat_backend": "llamacpp", "chat_model": preferido,
+                "chat_por_descarte": m}
     return {**par,
             "chat_backend": "ollama_local",
-            "chat_model": _mayor_de_ollama() or "qwen3.5:9b",
+            "chat_model": _mayor_de_ollama(),
             "chat_por_descarte": m}
 
 
@@ -601,29 +623,41 @@ def seleccion_activa() -> dict:
     # SPEC, que dice Qwen3.6-35B-A3B por llama.cpp.
     #
     # Lo declarado en data/motores.json es la preferencia, este o no encendido.
+    # Y DENTRO DE LO DECLARADO, EL QUE ALFA MARQUE con `arranque`: sus presets
+    # tienen qwen3.6 escrito arriba del todo, asi que «el primero de la lista»
+    # le abria Violeta en un modelo que no es el que queria. Pedido el 16 de
+    # octubre de 2026: el arranque es Ornith por llama.cpp.
+    from core.motores import modelo_de_arranque
+    preferido = modelo_de_arranque()
     agente = {}
-    try:
-        if _llamacpp_vivo():
-            r = requests.get(f"{LLAMACPP}/v1/models", timeout=2)
-            modelos = [m["id"] for m in (r.json().get("data") or [])]
-            if modelos:
-                agente = {"agent_backend": "llamacpp", "agent_model": modelos[0]}
-    except Exception:
-        pass
-    if not agente:
-        from core.motores import modelos_declarados
-        declarados = list(modelos_declarados())
-        if declarados:
-            agente = {"agent_backend": "llamacpp", "agent_model": declarados[0],
-                      "agente_apagado": True}
+    if _llamacpp_vivo():
+        vivos = _modelos_vivos()
+        if vivos:
+            agente = {"agent_backend": "llamacpp",
+                      "agent_model": preferido if preferido in vivos else vivos[0]}
+    if not agente and preferido:
+        agente = {"agent_backend": "llamacpp", "agent_model": preferido,
+                  "agente_apagado": True}
     if not agente:
         # Ni encendido ni declarado: el mayor de Ollama, y se dice que es un
         # apaño, no una preferencia.
         agente = {"agent_backend": "ollama_local",
-                  "agent_model": _mayor_de_ollama() or "qwen3.5:9b",
+                  "agent_model": _mayor_de_ollama(),
                   "agente_por_descarte": True}
-    chat = {"chat_backend": guardado.get("chat_backend") or "ollama_local",
-            "chat_model": guardado.get("chat_model") or "qwen3.5:9b"}
+
+    # EL CHAT ABRE DONDE ABRA EL AGENTE, no en Ollama.
+    #
+    # Aqui habia `ollama_local` + `qwen3.5:9b` escritos a pelo, y era el ultimo
+    # sitio por donde Ollama se colaba de predeterminado sin que nadie lo
+    # eligiera. Alfa, el 16 de octubre: «si quiero algun modelo local de ollama
+    # yo lo seleccionare».
+    #
+    # Y van al MISMO porque un runtime a la vez: repartir la memoria entre dos
+    # que no se hablan son 62 s por mensaje frente a 16 s, medido el 2 de
+    # septiembre. Abrir en dos modelos distintos paga esa cuenta desde el
+    # primer mensaje y sin que nadie lo haya pedido.
+    chat = {"chat_backend": guardado.get("chat_backend") or agente["agent_backend"],
+            "chat_model": guardado.get("chat_model") or agente["agent_model"]}
 
     # Si no caben los dos, el chat se muda al runtime que ya tiene el modelo
     # cargado. Repartir la memoria entre dos runtimes que no se hablan hace que
