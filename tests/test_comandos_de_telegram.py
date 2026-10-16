@@ -308,3 +308,84 @@ class LA_LISTA_CABE_EN_UN_MOVIL(BaseGrande):
 
         self.assertIn("deepseek-v4-pro:cloud", r)
         self.poner.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# LOS QUE NO TIENEN QUE PASAR POR EL MODELO — 16 de octubre de 2026.
+#
+# La lista de tareas tardo 192 SEGUNDOS medidos, y es un dato que esta en
+# disco. Preguntarselo a un 35B para que lo lea y lo reescriba paga tres
+# minutos por algo que se contesta en milisegundos.
+#
+# Y `/parar`: hoy un turno largo no se puede cortar desde el movil. Si se
+# lanza a algo de diez minutos, Alfa espera o se va al escritorio.
+# ---------------------------------------------------------------------------
+
+class PARAR(BaseComandos):
+
+    def test_existe_y_lo_dice(self):
+        with patch("core.canales.comandos._parar", return_value=True):
+            r = self.responder("/parar").lower()
+
+        self.assertTrue("par" in r or "cort" in r)
+
+    def test_si_no_habia_nada_corriendo_lo_dice_tambien(self):
+        """Callarlo deja a Alfa sin saber si llego a tiempo."""
+        with patch("core.canales.comandos._parar", return_value=False):
+            r = self.responder("/parar").lower()
+
+        self.assertIn("no", r)
+
+
+class TAREAS_Y_HOY_SALEN_DEL_DISCO(BaseComandos):
+
+    TABLERO = {"vista": "pendientes", "total": 2,
+               "cuentas": {"todas": 5, "pendientes": 2, "hechas": 3},
+               # COMO SON DE VERDAD, leido del tablero de Alfa: el campo
+               # es `texto`, no `titulo`, y los estados son los suyos. Lo
+               # escribi inventado y la prueba lo dio por bueno: al
+               # ejecutarlo salieron 25 «(sin titulo)» seguidos. Un dato de
+               # prueba inventado prueba la invencion.
+               "tareas": [{"texto": "Definir eval suites", "estado": "por_hacer",
+                           "hecha": False, "fijada": False},
+                          {"texto": "Spec de LAYA", "estado": "en_curso",
+                           "hecha": False, "fijada": False}]}
+
+    def pedir(self, cual):
+        with patch("core.canales.comandos._tablero", return_value=self.TABLERO):
+            return self.responder(cual)
+
+    def test_tareas_las_enseña(self):
+        r = self.pedir("/tareas")
+
+        self.assertIn("Definir eval suites", r)
+        self.assertIn("Spec de LAYA", r)
+
+    def test_y_dice_cuantas_hay_EN_TOTAL(self):
+        """«te enseño 2» sin decir de cuantas es media verdad."""
+        r = self.pedir("/tareas")
+
+        self.assertIn("2", r)
+
+    def test_hoy_pide_la_vista_de_hoy(self):
+        with patch("core.canales.comandos._tablero") as t:
+            t.return_value = self.TABLERO
+            self.responder("/hoy")
+
+        self.assertEqual(t.call_args.args[0] if t.call_args.args else
+                         t.call_args.kwargs.get("solo"), "hoy")
+
+    def test_NO_molestan_al_modelo(self):
+        """Es el motivo entero de que existan: 192 segundos medidos."""
+        with patch("core.canales.comandos._tablero", return_value=self.TABLERO):
+            self.assertNotIn("[AGENTE]", self.responder("/tareas"))
+
+
+class LA_AYUDA_LOS_LISTA_TODOS(BaseComandos):
+    """Un comando que existe y no sale en /ayuda no existe para Alfa."""
+
+    def test_estan_los_nuevos(self):
+        r = self.responder("/ayuda").lower()
+
+        for c in ("/parar", "/tareas", "/hoy"):
+            self.assertIn(c, r, f"falta {c} en la ayuda")

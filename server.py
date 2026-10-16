@@ -2516,9 +2516,39 @@ def _contestar_desde_canal(quien, texto: str) -> str:
 
     # ESTE es el estado que Alfa decia no ver. No esta escrito en ningun sitio
     # --empieza y termina-- asi que o se publica o no existe para nadie.
+    # ¿ES UN «SÍ» A ALGO QUE QUEDÓ ESPERANDO PERMISO?
+    #
+    # Alfa, 16 de octubre de 2026: «¿o sólo necesitas la palabra aprobado acá
+    # en el chat? porque no veo ningún botón que diga que puedo aprobar».
+    # Escribió «Aprobado» y no pasó nada, y no podía pasar: la aprobación sólo
+    # existía como botón en el panel del modo agente. Desde el chat --ni en la
+    # aplicación ni en el móvil-- no había por dónde, así que 17 de las 43
+    # herramientas estaban muertas desde el teléfono.
+    #
+    # Se mira ANTES de preguntarle al modelo: mandarle «sí» a un 35B para que
+    # adivine a qué se refería son minutos de espera y una respuesta
+    # improvisada sobre algo que este código sabe de cierto.
+    from core.canales import permisos as _perm
+    _aprobado = None
+    if _perm.pendiente(quien):
+        if _perm.ES_NO(texto):
+            _perm.olvidar(quien)
+            dicho = "Vale, no lo hago. Dime si quieres otra cosa."
+            _pub("respuesta", texto=dicho, de="telegram", sesion=_sesion())
+            return dicho
+        _aprobado = _perm.cobrar(quien, texto)
+
     _pub("pensando", de="telegram", sesion=_sesion())
     try:
-        r = agent.chat(texto)
+        if _aprobado:
+            # El paso GUARDADO, no lo que Alfa acabe de escribir. Se aprueba
+            # lo que se pidió, no lo que haya: un «sí» no puede disparar algo
+            # que el modelo decida en ese momento.
+            r = agent.chat(_aprobado["que"] or "adelante",
+                           auto_confirm=False,
+                           approved_step=_aprobado["paso"])
+        else:
+            r = agent.chat(texto)
     except Exception as e:
         # Un fallo que solo llega al movil deja la aplicacion colgada en
         # «pensando» para siempre. Se cuenta y se deja subir: quien llama
@@ -2530,6 +2560,21 @@ def _contestar_desde_canal(quien, texto: str) -> str:
         _pub("fallo", texto=dicho, de="telegram", sesion=_sesion())
         return dicho
     dicho = r.get("content") or "(me quede sin nada que decir)"
+
+    # SE PARÓ A PEDIR PERMISO: se anota QUÉ esperaba y se le dice cómo darlo.
+    #
+    # Sin esto el turno moría aquí. Violeta decía «necesito tu aprobación» y
+    # no había forma de dársela, ni botón ni palabra: el trabajo quedaba a
+    # medias y ella anunciando cosas que no habían pasado.
+    if r.get("agent_status") == "needs_confirm":
+        _paso = r.get("agent_pending_step") or {}
+        _que = (_paso.get("human") or _paso.get("descripcion")
+                or _paso.get("action") or "eso")
+        _perm.anotar(quien, _paso, texto)
+        dicho += (f"\n\n👉 Contéstame **sí** y lo hago "
+                  f"({_perm.VIGENCIA // 60} minutos para decidir), "
+                  f"o **no** y lo dejo.")
+
     _pub("respuesta", texto=dicho, de="telegram", sesion=_sesion())
     return dicho
 

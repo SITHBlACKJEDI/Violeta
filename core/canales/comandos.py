@@ -59,6 +59,19 @@ def _puesto() -> dict:
     return dict(seleccion_activa())
 
 
+def _parar() -> bool:
+    """Corta lo que este corriendo. True si habia algo."""
+    from core.parar import pedir
+    r = pedir()
+    return bool(r.get("estaba_corriendo"))
+
+
+def _tablero(solo: str = "pendientes") -> dict:
+    """El tablero, leido del disco. SIN pasar por el modelo."""
+    from core.herramientas.varias import TareasVer
+    return TareasVer().ejecutar({"solo": solo}, cwd="C:/AI/ESCARLATIA")
+
+
 def _poner(seleccion: dict) -> None:
     import json
     from pathlib import Path
@@ -77,12 +90,60 @@ def _poner(seleccion: dict) -> None:
 
 # --- los comandos ---------------------------------------------------------
 
-AYUDA = ("Lo que puedo hacer desde aquí:\n\n"
+AYUDA = ("Lo que puedo hacer desde aquí al momento:\n\n"
+         "/tareas — lo que tienes pendiente\n"
+         "/hoy — lo que vence hoy\n"
+         "/parar — corto lo que esté haciendo\n"
          "/modelo — te digo cuál llevo puesto y cuáles hay\n"
          "/modelo <nombre> — me cambio a ése\n"
+         "/modelo nube — los de la nube\n"
          "/estado — modelo, motor y si estoy dormida\n"
          "/ayuda — esto\n\n"
+         "Si te pido permiso para algo, contéstame «sí» y lo hago, o «no» y "
+         "lo dejo.\n\n"
          "Cualquier otra cosa que me escribas es una conversación normal.")
+
+
+def _lineas_de_tareas(r: dict, tope: int = 25) -> str:
+    """El tablero en texto, cortado y DICIENDO que está cortado.
+
+    La regla del proyecto: ninguna herramienta afirma sobre una lista que ha
+    recortado. Con 147 pendientes, volcarlas todas no cabe en un mensaje de
+    Telegram y además no se lee en un móvil.
+    """
+    tareas = r.get("tareas") or []
+    c = r.get("cuentas") or {}
+    cabeza = r.get("vista", "tareas")
+    if not tareas:
+        return f"No hay nada en «{cabeza}»."
+    salto = chr(10)
+    # EL CAMPO ES `texto`, NO `titulo`. Lo escribí como `titulo` y mi propia
+    # prueba lo daba por bueno porque el dato de mentira usaba ese nombre:
+    # salieron veinticinco «(sin título)» seguidos al ejecutarlo de verdad.
+    # Un dato de prueba inventado prueba la invención.
+    from core.tareas import ESTADOS_NOMBRE
+    filas = []
+    for t in tareas[:tope]:
+        estado = t.get("estado", "")
+        marca = "·"
+        if t.get("hecha") or estado == "hecha":
+            marca = "✓"
+        elif estado == "en_curso":
+            marca = "▶"
+        elif estado == "en_revision":
+            marca = "◆"
+        if t.get("fijada"):
+            marca = "📌"
+        filas.append(f"{marca} {t.get('texto') or t.get('titulo') or '(sin texto)'}")
+    texto = f"**{cabeza.capitalize()}** ({len(tareas)})" + salto + salto
+    texto += salto.join(filas)
+    if len(tareas) > tope:
+        texto += (salto + salto + f"Te enseño {tope} de {len(tareas)}. "
+                  f"Pídeme un filtro y te saco las que busques.")
+    if c:
+        texto += (salto + salto + f"En el tablero: {c.get('pendientes', '?')} "
+                  f"pendientes de {c.get('todas', '?')}.")
+    return texto
 
 
 def _encaja(texto: str, disponibles: dict) -> list:
@@ -221,6 +282,18 @@ def atender(texto: str) -> str:
         return _cambiar(resto)
     if cual in ("estado", "status"):
         return _estado()
+    if cual in ("parar", "para", "stop", "alto"):
+        # HOY UN TURNO LARGO NO SE CORTA DESDE EL MOVIL. Si se lanza a algo de
+        # diez minutos, Alfa espera o se va al escritorio. Y se dice si llego
+        # a tiempo o no: callarlo le deja sin saberlo.
+        return ("Cortado." if _parar()
+                else "No tenía nada corriendo, así que no he cortado nada.")
+    if cual in ("tareas", "tablero", "pendientes"):
+        # DEL DISCO, SIN MODELO. Preguntarle la lista a un 35B costó 192
+        # segundos medidos el 16 de octubre, y es un dato que está escrito.
+        return _lineas_de_tareas(_tablero("pendientes"))
+    if cual in ("hoy", "today"):
+        return _lineas_de_tareas(_tablero("hoy"))
     if cual in ("ayuda", "help", "start"):
         return AYUDA
     return f"No conozco «/{cual}». Escribe /ayuda y te digo lo que sí."
