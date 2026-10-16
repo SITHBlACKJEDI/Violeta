@@ -179,17 +179,6 @@ def build_system_prompt(
     """
     parts = []
 
-    # Qué modelo la está moviendo. Va lo PRIMERO y como dato, no como
-    # herramienta: Alfa le preguntó en el chat qué modelo era y contestó que no
-    # podía saberlo. Averiguar algo que ya se sabe antes de empezar no puede
-    # costar una vuelta entera del modelo. Entre try porque si un servidor no
-    # contesta, Violeta tiene que seguir hablando igual.
-    try:
-        from .cerebro import bloque_prompt
-        parts.append(bloque_prompt())
-    except Exception:
-        pass
-
     parts.append("""REGLAS BASE:
 1. Responde en español a menos que te pidan otro idioma.
 1b. NO saludes en cada mensaje. El "¡Hola, ALFA!" va en el primero de la
@@ -283,6 +272,37 @@ def build_system_prompt(
     # sigue: sin reloj se contesta peor, sin chat no se contesta.
     try:
         parts.append(bloque_reloj())
+    except Exception:
+        pass
+
+    # EL CEREBRO, AQUÍ ABAJO Y POR LA MISMA RAZÓN QUE EL RELOJ.
+    #
+    # Qué modelo la está moviendo, como dato y no como herramienta: Alfa le
+    # preguntó en el chat qué modelo era y contestó que no podía saberlo.
+    # Averiguar algo que ya se sabe no puede costar una vuelta del modelo.
+    #
+    # ESTABA LO PRIMERO, en el byte cero, y es lo más volátil del sistema: lo
+    # escribe `describir()` con lo que conteste llama-server EN ESE MOMENTO
+    # --modelo, motor, parámetros, contexto--. Medido el 16 de octubre de
+    # 2026: 432 caracteres con el motor apagado y 558 con Ornith cargado. O
+    # sea que bastaba con que el motor cargara el modelo para que cambiara el
+    # PRIMER bloque y hubiera que reprocesar el prompt entero desde cero.
+    #
+    # Lo que cuesta, medido contra el llama-server de Alfa con un prefijo de
+    # ~2.700 tokens:
+    #
+    #     prefijo nuevo ............. 4,8 s
+    #     mismo prefijo ............. 0,4 s
+    #     una palabra al PRINCIPIO .. 6,3 s
+    #
+    # Y lo que le costó de verdad: su primer mensaje largo por Telegram tardó
+    # 295 segundos en LEERSE --5.684 tokens-- antes de escribir una letra.
+    #
+    # Al final sirve igual: está en el mismo system prompt. Entre try porque
+    # si un servidor no contesta, Violeta tiene que seguir hablando igual.
+    try:
+        from .cerebro import bloque_prompt
+        parts.append(bloque_prompt())
     except Exception:
         pass
 

@@ -332,3 +332,71 @@ class MIENTRAS_PIENSA_SE_NOTA_QUE_ESTA_AHI(unittest.TestCase):
         self.assertEqual(
             len([u for u in self.enviado if u[0] == "sendChatAction"]), cuantos,
             "sigue diciendo que escribe despues de haber contestado")
+
+
+class UN_FALLO_DICE_QUE_FALLO_Y_DONDE(unittest.TestCase):
+    """«(TypeError)» a secas tira lo unico que hacia falta.
+
+    EL CASO — 16 de octubre de 2026. Alfa recibio esto dos veces en el movil:
+
+        Me he encontrado un problema contestando eso. (TypeError)
+
+    Un nombre de excepcion sin mensaje y sin rastro. No dice que linea, ni
+    que valor, ni en que parte del camino. Perdimos la tarde mirando el plazo
+    de espera --que tambien estaba mal, pero no era esto-- porque el error que
+    teniamos delante no decia nada.
+
+    Es el mismo criterio que ya esta escrito en `explicar_fallo_llamacpp`: un
+    volcado que no dice que hacer no sirve, pero tragarse el motivo es peor.
+
+    EN EL MOVIL va el tipo y el MENSAJE, que es lo que suele identificar el
+    fallo. El rastro entero se guarda donde se pueda leer con calma: en el
+    canal, que `/api/canales` ya publica, y en la bitacora.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="violeta_tg_error_"))
+        self._antes = os.environ.get("VIOLETA_DATA_DIR")
+        os.environ["VIOLETA_DATA_DIR"] = str(self.tmp)
+        telegram.guardar({"token": "x", "permitidos": [7], "desconocidos": []})
+        self.canal = telegram.Telegram()
+        self.enviado = []
+
+        def post(url, **kw):
+            self.enviado.append((url.rsplit("/", 1)[-1], kw.get("json") or {}))
+            return type("R", (), {"json": lambda s: {}, "status_code": 200})()
+
+        p = patch.object(telegram.requests, "post", side_effect=post)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def tearDown(self):
+        if self._antes is None:
+            os.environ.pop("VIOLETA_DATA_DIR", None)
+        else:
+            os.environ["VIOLETA_DATA_DIR"] = self._antes
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def revienta(self, quien=7):
+        def al_llegar(q, t):
+            raise TypeError("unsupported operand type(s) for +: 'int' and 'str'")
+        self.canal._atender(quien, "dame la lista", al_llegar)
+        return "\n".join(str(c.get("text", "")) for u, c in self.enviado
+                         if u == "sendMessage")
+
+    def test_le_llega_el_MENSAJE_del_error_no_solo_el_tipo(self):
+        dicho = self.revienta()
+
+        self.assertIn("TypeError", dicho)
+        self.assertIn("unsupported operand", dicho,
+                      "el mensaje del error se tira: es lo que lo identifica")
+
+    def test_y_el_rastro_entero_queda_en_el_canal(self):
+        """Para leerlo con calma desde la aplicacion, no en el movil."""
+        self.revienta()
+
+        self.assertIn("Traceback", self.canal.estado().get("error", ""))
+
+    def test_pero_el_rastro_NO_se_manda_al_movil(self):
+        """Veinte lineas de Python en el telefono no ayudan a nadie."""
+        self.assertNotIn("Traceback", self.revienta())

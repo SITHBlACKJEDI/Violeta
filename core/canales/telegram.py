@@ -244,8 +244,27 @@ class Telegram(Canal):
             try:
                 respuesta = al_llegar(quien, texto)
             except Exception as e:
-                respuesta = ("Me he encontrado un problema contestando eso. "
-                             f"({type(e).__name__})")
+                # EL MOTIVO NO SE TIRA. Esto decía «(TypeError)» y nada más:
+                # ni mensaje, ni línea, ni en qué parte del camino. Alfa lo
+                # recibió dos veces el 16 de octubre de 2026 y nos costó media
+                # tarde, porque el error que teníamos delante no decía nada y
+                # acabamos mirando otro defecto que sí existía pero no era
+                # éste.
+                #
+                # Al móvil, el tipo Y EL MENSAJE, que es lo que identifica el
+                # fallo. El rastro entero no: veinte líneas de Python en un
+                # teléfono no ayudan a nadie. Ese se guarda aquí, que
+                # `/api/canales` ya publica, para leerlo con calma.
+                import traceback
+                self._error = traceback.format_exc()[-1600:]
+                try:
+                    from core.bitacora import anotar
+                    anotar(f"fallo contestando por telegram: "
+                           f"{type(e).__name__}: {e}", donde="telegram")
+                except Exception:
+                    pass
+                respuesta = ("Me he encontrado un problema contestando eso.\n\n"
+                             f"{type(e).__name__}: {e}")
         self.responder(quien, respuesta)
 
     @contextmanager
