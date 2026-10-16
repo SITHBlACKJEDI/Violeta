@@ -97,9 +97,69 @@ def guardar(nuevos: dict) -> dict:
     return d
 
 
-SIN_LLAVE = ("No tengo llave de la API de Anthropic. Ponla en "
-             "`data/anthropic.json` como {\"llave\": \"sk-ant-...\"}, o en la "
-             "variable de entorno ANTHROPIC_API_KEY, y vuelve a intentarlo.")
+SIN_LLAVE = ("No tengo con qué entrar en Anthropic. Hay dos formas: pon una "
+             "llave de API en `data/anthropic.json` como "
+             "{\"llave\": \"sk-ant-...\"}, o entra con tu cuenta ejecutando "
+             "`ant auth login` en una terminal. Cualquiera de las dos vale.")
+
+# La cabecera beta que exige `/v1/messages` cuando se entra con sesion en vez
+# de con llave. NO es opcional: hay endpoints que funcionan sin ella y este no.
+BETA_OAUTH = "oauth-2025-04-20"
+
+# Cuanto se guarda el token antes de volver a pedirlo. Es corto a proposito:
+# el que da el CLI caduca, y `print-credentials` lo refresca si hace falta. Un
+# minuto evita lanzar un proceso por cada paso de una tanda sin llegar a
+# guardar nada que vaya a caducar.
+_VIGENCIA_TOKEN = 60
+_TOKEN: tuple[float, str] | None = None
+
+
+def token_de_sesion() -> str:
+    """El token de la sesion de Alfa, preguntandoselo al CLI de Anthropic.
+
+    Alfa entra con `ant auth login` --su cuenta, sin llave que gestionar-- y el
+    CLI guarda el perfil. Aqui se le pide el token con
+    `ant auth print-credentials --access-token`, que ademas lo REFRESCA si esta
+    a punto de caducar.
+
+    DOS TRAMPAS, las dos escritas en la documentacion del CLI:
+
+      * `print-credentials` SIN `--access-token` escupe el JSON entero de las
+        credenciales. Meter eso en una cabecera da respuesta vacia o un error
+        de protocolo.
+      * El token NO se guarda en disco. Caduca, asi que guardarlo seria
+        guardar algo que mañana no vale, y ademas es una credencial en un
+        fichero que no hace falta que exista.
+
+    Si no hay CLI o no hay sesion, se devuelve cadena vacia y Violeta lo dice:
+    no se reintenta ni se explota.
+    """
+    global _TOKEN
+    import time
+    if _TOKEN and time.monotonic() - _TOKEN[0] < _VIGENCIA_TOKEN:
+        return _TOKEN[1]
+    try:
+        import subprocess
+        r = subprocess.run(
+            ["ant", "auth", "print-credentials", "--access-token"],
+            capture_output=True, text=True, timeout=20,
+            # Sin consola: esto corre en cada peticion y le robaria el foco a
+            # Alfa mientras escribe. Ver tests/test_sin_ventanitas_negras.py.
+            creationflags=(subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0))
+        tok = (r.stdout or "").strip()
+        if r.returncode == 0 and tok and not tok.startswith("{"):
+            _TOKEN = (time.monotonic(), tok)
+            return tok
+    except Exception:
+        pass
+    _TOKEN = None
+    return ""
+
+
+def olvidar_token() -> None:
+    """Para las pruebas y para cuando Alfa cambie de cuenta."""
+    global _TOKEN
+    _TOKEN = None
 
 
 def explicar_fallo(e: Exception) -> str:
@@ -156,20 +216,42 @@ class AnthropicBackend(RespetaReposo):
         return (ajustes().get("llave") or "").strip()
 
     def _cabeceras(self) -> dict:
-        return {"x-api-key": self.llave,
-                "anthropic-version": VERSION,
-                "content-type": "application/json"}
+        """Las de la llave o las de la sesion. NO son las mismas.
+
+        LA LLAVE MANDA, igual que en el CLI y en los SDK de Anthropic: el
+        perfil solo se consulta si no hay llave. Es la trampa numero uno de su
+        documentacion --una `ANTHROPIC_API_KEY` vieja gana en silencio-- y aqui
+        se respeta ese orden a proposito, para que Violeta haga lo mismo que
+        todo lo demas de la maquina de Alfa y no una cosa distinta. Ademas
+        ahorra lanzar un proceso en cada peticion cuando ya hay llave.
+        """
+        base = {"anthropic-version": VERSION, "content-type": "application/json"}
+        if self.llave:
+            return {**base, "x-api-key": self.llave}
+        tok = token_de_sesion()
+        if tok:
+            # Bearer Y la cabecera beta. Pasar de llave a sesion es un cambio
+            # de CABECERAS, no de credencial: sin la beta, `/v1/messages`
+            # rechaza la peticion.
+            return {**base, "Authorization": f"Bearer {tok}",
+                    "anthropic-beta": BETA_OAUTH}
+        return base
 
     # --- estado -----------------------------------------------------------
 
+    @property
+    def hay_credencial(self) -> bool:
+        """Si hay con que entrar, por cualquiera de las dos puertas."""
+        return bool(self.llave) or bool(token_de_sesion())
+
     def health_check(self) -> bool:
-        """Sin llave esta muerto, y se dice sin preguntarselo a nadie.
+        """Sin credencial esta muerto, y se dice sin preguntarselo a nadie.
 
         Misma regla que teniamos para la nube de Ollama: preguntarle a una API
         que va a contestar 401 cuesta un viaje por internet cada vez que se
         abre la aplicacion, y la respuesta ya se sabe.
         """
-        return bool(self.llave)
+        return self.hay_credencial
 
     def list_models(self) -> list:
         """Los modelos de SU cuenta, preguntandoselos a la API.
@@ -179,7 +261,7 @@ class AnthropicBackend(RespetaReposo):
         410. Un catalogo en el codigo es una foto de un dia que envejece sin
         que nadie se entere.
         """
-        if not self.llave:
+        if not self.hay_credencial:
             return []
         try:
             r = requests.get(f"{API}/v1/models", headers=self._cabeceras(),
@@ -232,7 +314,7 @@ class AnthropicBackend(RespetaReposo):
         # motores los lleva, y se ignoran porque esta API no los acepta.
         if self._en_reposo():
             return self._aviso_reposo()
-        if not self.llave:
+        if not self.hay_credencial:
             return {"success": False, "error": SIN_LLAVE, "content": SIN_LLAVE,
                     "backend_used": "anthropic"}
         try:
@@ -264,7 +346,7 @@ class AnthropicBackend(RespetaReposo):
         if self._en_reposo():
             yield self._aviso_reposo()["content"]
             return
-        if not self.llave:
+        if not self.hay_credencial:
             yield SIN_LLAVE
             return
         try:

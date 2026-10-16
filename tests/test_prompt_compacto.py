@@ -131,9 +131,22 @@ class TestElPromptEntero(VioletaTestCase):
     # Antes de mover el numero se recortaron 85 caracteres del propio bloque:
     # «muestra EN PANTALLA el archivo» (lo dice la linea de debajo) y la
     # explicacion, de cinco lineas a dos.
-    # El tope es el TECHO, no la medida: la comprobacion es `<`. 6.649 es
-    # lo que mide hoy mas uno, o sea «ni un caracter mas sin motivo».
-    TOPE = 6649
+    #
+    # 16 DE OCTUBRE: +58 por `fs_mostrar`, que aparece en el bloque de
+    # capacidades porque Violeta ya sabe ENSEÑAR un archivo, no solo leerlo.
+    # Lo que costaba no tenerla, medido el 14 con la misma peticion en los dos
+    # modos: en agente `fs_mostrar` daba las 464 lineas en UN paso, byte a
+    # byte; en chat `fs_read` daba «tengo solo las lineas 1 a 179» y una
+    # parafrasis. El tope admite que Violeta aprenda; esto es aprender.
+    #
+    # Y UN MARGEN DE 14, QUE NO ES PEREZA. Descubierto el mismo dia: este
+    # numero NO depende solo del codigo. El bloque del cerebro escribe el
+    # NOMBRE del modelo elegido, asi que cambiar en el selector de
+    # `ornith-1.5-35b` a `qwen3.6-35b-a3b` mueve el prompt dos caracteres, y
+    # la prueba saltaba acusando al codigo de algo que habia hecho Alfa en la
+    # interfaz. El margen cubre un nombre de modelo razonablemente mas largo;
+    # cualquier crecimiento de verdad lo sigue cazando.
+    TOPE = 6720
 
     def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
         prompt = VioletaAgent()._build_context()
