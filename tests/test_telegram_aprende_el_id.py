@@ -255,3 +255,80 @@ class EL_CANAL_SE_ENCIENDE_SOLO_AL_ARRANCAR(unittest.TestCase):
 
         self.assertTrue(server._ERRORES_AL_ENCENDER)
         self.assertIn("asi explotaba", server._ERRORES_AL_ENCENDER[0])
+
+
+class MIENTRAS_PIENSA_SE_NOTA_QUE_ESTA_AHI(unittest.TestCase):
+    """«Escribiendo...» mientras trabaja. Telegram lo trae de serie.
+
+    ALFA, 16 de octubre de 2026: «no la veo que este trabajando, hasta el
+    momento no ha contestado ni la veo trabajando en la aplicacion».
+
+    Y tenia razon en lo que veia: estuvo seis minutos pensando su mensaje
+    --medido contra el motor: 5.684 tokens de prompt, 295 segundos solo para
+    leerlo-- sin una sola señal. Desde el movil, Violeta pensando y Violeta
+    rota se ven EXACTAMENTE IGUAL: nada.
+
+    `sendChatAction` dura cinco segundos en Telegram, asi que hay que
+    repetirlo. Se manda cada cuatro y se para en cuanto hay respuesta.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="violeta_tg_escribe_"))
+        self._antes = os.environ.get("VIOLETA_DATA_DIR")
+        os.environ["VIOLETA_DATA_DIR"] = str(self.tmp)
+        telegram.guardar({"token": "x", "permitidos": [7], "desconocidos": []})
+        self.canal = telegram.Telegram()
+
+    def tearDown(self):
+        if self._antes is None:
+            os.environ.pop("VIOLETA_DATA_DIR", None)
+        else:
+            os.environ["VIOLETA_DATA_DIR"] = self._antes
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def atender(self, tarda=0.0):
+        """El parche de `requests.post` VIVE MAS QUE LA LLAMADA, a proposito.
+
+        La primera version lo metia en un `with` dentro de este ayudante, y
+        al volver quedaba fuera. Un «escribiendo...» desbocado seguiria
+        llamando a la red DE VERDAD y el contador de abajo no lo veria nunca:
+        la prueba de que para pasaba sin comprobar nada. Lo cace
+        desenchufando el `fin.is_set()` y viendola seguir en verde.
+        """
+        import time as _t
+        self.enviado = []
+
+        def post(url, **kw):
+            self.enviado.append((url.rsplit("/", 1)[-1], kw.get("json") or {}))
+            return type("R", (), {"json": lambda s: {}, "status_code": 200})()
+
+        parche = patch.object(telegram.requests, "post", side_effect=post)
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.canal._atender(7, "hola", lambda q, t: (_t.sleep(tarda), "ya")[1])
+        return [u for u, _ in self.enviado]
+
+    def test_avisa_de_que_esta_trabajando(self):
+        self.assertIn("sendChatAction", self.atender(tarda=0.3))
+
+    def test_y_dice_que_esta_ESCRIBIENDO(self):
+        self.atender(tarda=0.3)
+        accion = [c for u, c in self.enviado if u == "sendChatAction"][0]
+
+        self.assertEqual(accion.get("action"), "typing")
+        self.assertEqual(accion.get("chat_id"), 7)
+
+    def test_y_la_respuesta_llega_igual(self):
+        self.assertIn("sendMessage", self.atender(tarda=0.3))
+
+    def test_y_deja_de_avisar_cuando_termina(self):
+        """Un «escribiendo...» que no para es peor que ninguno: Alfa se queda
+        mirando el movil esperando algo que ya llego."""
+        import time as _t
+        self.atender(tarda=0.1)
+        cuantos = len([u for u in self.enviado if u[0] == "sendChatAction"])
+        _t.sleep(0.6)
+
+        self.assertEqual(
+            len([u for u in self.enviado if u[0] == "sendChatAction"]), cuantos,
+            "sigue diciendo que escribe despues de haber contestado")

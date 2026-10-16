@@ -33,6 +33,7 @@ import json
 import os
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import requests
@@ -51,6 +52,10 @@ ESPERA_LARGA = 30
 # menores, porque una respuesta larga de Violeta los pasa sin esfuerzo y la
 # alternativa es que Telegram devuelva un error y Alfa no reciba NADA.
 TOPE_MENSAJE = 3900
+
+# Cada cuanto se repite el «escribiendo...». Telegram lo apaga a los cinco
+# segundos; cuatro deja margen para que no parpadee entre uno y el siguiente.
+AVISO_ESCRIBIENDO = 4
 
 
 def _ruta() -> Path:
@@ -235,12 +240,52 @@ class Telegram(Canal):
                 guardar({"desconocidos": (desconocidos + [quien])[-10:]})
             return
         self._recibidos += 1
-        try:
-            respuesta = al_llegar(quien, texto)
-        except Exception as e:
-            respuesta = ("Me he encontrado un problema contestando eso. "
-                         f"({type(e).__name__})")
+        with self._escribiendo(quien):
+            try:
+                respuesta = al_llegar(quien, texto)
+            except Exception as e:
+                respuesta = ("Me he encontrado un problema contestando eso. "
+                             f"({type(e).__name__})")
         self.responder(quien, respuesta)
+
+    @contextmanager
+    def _escribiendo(self, quien):
+        """«Escribiendo...» mientras piensa, hasta que conteste.
+
+        ALFA, 16 de octubre de 2026: «no la veo que esté trabajando». Y tenía
+        razón en lo que veía: su primer mensaje largo la tuvo seis minutos
+        pensando --medido contra el motor: 5.684 tokens de prompt, 295
+        segundos sólo para leerlo-- sin una sola señal.
+
+        Desde el móvil, Violeta pensando y Violeta rota se ven EXACTAMENTE
+        IGUAL: nada. Y un 35B local tarda lo que tarda; lo que no puede ser es
+        que no se note que está ahí.
+
+        Telegram apaga el aviso a los cinco segundos, así que hay que
+        repetirlo. Un hilo aparte porque el de la escucha está bloqueado
+        esperando al modelo, que es justo el rato que hay que cubrir.
+        """
+        fin = threading.Event()
+
+        def _avisar():
+            a = ajustes()
+            while not fin.is_set():
+                try:
+                    requests.post(f"{API}/bot{a['token']}/sendChatAction",
+                                  json={"chat_id": quien, "action": "typing"},
+                                  timeout=10)
+                except Exception:
+                    return      # sin red no hay aviso, pero la respuesta sigue
+                if fin.wait(AVISO_ESCRIBIENDO):
+                    return
+
+        hilo = threading.Thread(target=_avisar, daemon=True,
+                                name="telegram-escribiendo")
+        hilo.start()
+        try:
+            yield
+        finally:
+            fin.set()
 
     # --------------------------------------------------------- la respuesta
 

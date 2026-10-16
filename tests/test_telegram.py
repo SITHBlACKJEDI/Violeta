@@ -203,8 +203,14 @@ class ElContrato(unittest.TestCase):
     def test_NO_añade_dependencias(self):
         # La razón por la que es Telegram y no otro.
         src = (RAIZ / "core" / "canales" / "telegram.py").read_text(encoding="utf-8")
+        # TODAS DE LA BIBLIOTECA ESTANDAR MENOS `requests`, que ya era
+        # dependencia antes de que existiera este archivo. Esa es la razon por
+        # la que el canal es Telegram y no otro: su API es HTTPS y nada mas.
+        #
+        # `contextlib` entro el 16 de octubre de 2026, con el «escribiendo...»
+        # que avisa a Alfa de que Violeta esta pensando.
         permitidas = {"json", "os", "threading", "time", "pathlib", "requests",
-                      "annotations"}
+                      "contextlib", "annotations"}
         import re
         for m in re.finditer(r"^(?:from|import)\s+([\w.]+)", src, re.M):
             nombre = m.group(1)

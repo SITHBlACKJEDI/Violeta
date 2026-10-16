@@ -334,8 +334,10 @@ class LlamacppBackend(RespetaReposo):
 
         resp = None
         try:
+            # EL PLAZO ES EL DEL BACKEND, no uno escrito aqui. Por aqui pasa
+            # cada turno que toca el techo de razonar: justo los mas largos.
             resp = requests.post(f"{self.base_url}/v1/chat/completions",
-                                 json=segundo, timeout=300, stream=True)
+                                 json=segundo, timeout=self.timeout, stream=True)
             resp.raise_for_status()
             algo = False
             for linea in resp.iter_lines():
@@ -400,9 +402,22 @@ class LlamacppBackend(RespetaReposo):
             # contra el router de esta maquina, con y sin la opcion.
             if cuentas is not None:
                 cuerpo["stream_options"] = {"include_usage": True}
+            # EL PLAZO CUENTA EL SILENCIO, NO LA RESPUESTA.
+            #
+            # `requests` lo mide como tiempo sin recibir UN SOLO BYTE, y
+            # mientras llama.cpp lee el prompt no manda nada. Asi que esto no
+            # limita lo que tarda Violeta en contestar: limita lo que tarda en
+            # EMPEZAR.
+            #
+            # Aqui habia un 300 escrito a mano, con `self.timeout = 900` a
+            # cuatro lineas de distancia. El 16 de octubre de 2026, el primer
+            # mensaje largo que Alfa mando por Telegram: leer sus 5.684 tokens
+            # de prompt tardo ~295 segundos. Por cinco. El modelo TERMINO la
+            # respuesta --el contexto llego a 7.710 tokens, medido-- y se tiro
+            # a la basura porque ya no habia nadie escuchando el socket.
             resp = requests.post(
                 f"{self.base_url}/v1/chat/completions",
-                json=cuerpo, timeout=300, stream=True,
+                json=cuerpo, timeout=self.timeout, stream=True,
             )
             resp.raise_for_status()
 
