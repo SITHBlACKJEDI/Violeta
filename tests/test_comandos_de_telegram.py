@@ -179,7 +179,12 @@ class EL_CANAL_LOS_ATIENDE(unittest.TestCase):
         s = self.fuente()
         i = s.find("def _contestar_desde_canal")
         self.assertGreater(i, 0, "ha cambiado el puente de los canales")
-        trozo = s[i:i + 1400]
+        # LA FUNCION ENTERA, no una ventana de N caracteres. Esto media 1.400
+        # y el 16 de octubre de 2026 se quedo corto al crecer el puente: la
+        # llamada al modelo salio de la ventana y la prueba fallo acusando de
+        # algo que no habia pasado. Un numero asi caduca solo.
+        fin = s.find("\ndef ", i + 1)
+        trozo = s[i:fin if fin > 0 else len(s)]
 
         self.assertIn("ES_COMANDO", trozo,
                       "los comandos van al modelo: treinta segundos para nada")

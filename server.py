@@ -2482,16 +2482,56 @@ def _contestar_desde_canal(quien, texto: str) -> str:
     # sabe de cierto. Pedido por Alfa el 16 de octubre de 2026, al encender
     # Telegram: poder cambiar de modelo desde el movil.
     from core.canales.comandos import ES_COMANDO, atender as _comando
+    from core.sucesos import publicar as _pub
+
+    # LO QUE PASA SE CUENTA, para que la aplicacion lo vea MIENTRAS pasa.
+    #
+    # Alfa, 16 de octubre de 2026: «sale el mensaje que escribo en telegram en
+    # el chat de la aplicacion pero solo cuando recargo el navegador, no sale
+    # instantaneamente, no veo trabajar a Violeta». Era literal: el streaming
+    # que habia era TODO POR PETICION --la pagina abre un stream para el turno
+    # que lanza ella misma--, asi que un mensaje que entra por aqui escribia
+    # en la sesion sin contarselo a nadie.
+    # LA SESION VA EN EL AVISO. La pagina puede tener abierta OTRA
+    # conversacion, y pintar ahi un mensaje que pertenece a otra seria peor
+    # que no pintarlo: quedaria escrito en la conversacion equivocada.
+    def _sesion():
+        try:
+            return (agent.current_session or {}).get("id")
+        except Exception:
+            return None
+
+    _pub("mensaje", texto=texto, de="telegram", quien=quien, sesion=_sesion())
+
     if ES_COMANDO(texto):
         try:
-            return _comando(texto)
+            dicho = _comando(texto)
         except Exception as e:
-            return f"Ese comando me ha dado un problema: {type(e).__name__}"
+            dicho = f"Ese comando me ha dado un problema: {type(e).__name__}"
+        # SIN «pensando»: un comando se contesta aqui mismo y al momento.
+        # Enseñar que piensa para algo instantaneo es ruido, y el ruido enseña
+        # a no mirar el aviso cuando si importa.
+        _pub("respuesta", texto=dicho, de="telegram", sesion=_sesion())
+        return dicho
 
-    r = agent.chat(texto)
+    # ESTE es el estado que Alfa decia no ver. No esta escrito en ningun sitio
+    # --empieza y termina-- asi que o se publica o no existe para nadie.
+    _pub("pensando", de="telegram", sesion=_sesion())
+    try:
+        r = agent.chat(texto)
+    except Exception as e:
+        # Un fallo que solo llega al movil deja la aplicacion colgada en
+        # «pensando» para siempre. Se cuenta y se deja subir: quien llama
+        # --el canal-- es quien sabe decirselo a Alfa y guardar el rastro.
+        _pub("fallo", texto=f"{type(e).__name__}: {e}", de="telegram", sesion=_sesion())
+        raise
     if not r.get("success"):
-        return r.get("error") or "No he podido contestar a eso."
-    return r.get("content") or "(me quede sin nada que decir)"
+        dicho = r.get("error") or "No he podido contestar a eso."
+        _pub("fallo", texto=dicho, de="telegram", sesion=_sesion())
+        return dicho
+    dicho = r.get("content") or "(me quede sin nada que decir)"
+    _pub("respuesta", texto=dicho, de="telegram", sesion=_sesion())
+    return dicho
 
 
 class AnthropicRequest(BaseModel):
@@ -2524,6 +2564,54 @@ async def anthropic_guardar(req: AnthropicRequest):
     b = AnthropicBackend()
     return {"success": True, "hay_llave": bool(b.llave),
             "modelos": len(b.list_models())}
+
+
+@app.get("/api/sucesos")
+async def sucesos_stream():
+    """Lo que pasa en Violeta, en vivo, venga de donde venga.
+
+    SIEMPRE ABIERTO, y esa es toda la diferencia. Los otros streams de este
+    archivo se abren PARA UNA PETICION: la pagina lanza un turno y escucha ese
+    turno. A este se engancha al arrancar y se entera de lo que no ha pedido
+    ella --un mensaje de Telegram, una rutina, lo que venga despues--.
+
+    Alfa, 16 de octubre de 2026: «sale el mensaje que escribo en telegram en
+    el chat de la aplicacion pero solo cuando recargo el navegador, no veo
+    trabajar a Violeta».
+
+    POR QUE NO PREGUNTAR CADA SEGUNDO. Preguntar gasta una peticion por
+    segundo y por pestaña para decir «no hay nada» el 99 % de las veces, y aun
+    asi llega tarde. Y «pensando» no se puede preguntar: es un estado que
+    empieza y termina, no algo escrito en ningun sitio.
+
+    EL LATIDO no es decoracion: un proxy o el propio navegador cierran una
+    conexion que lleva minutos muda, y entonces la pagina se queda sorda sin
+    que nadie se entere. Dos puntos al principio es un comentario SSE: el
+    navegador lo ignora y la conexion sigue viva.
+    """
+    from core.sucesos import suscribirse, darse_de_baja
+
+    cola = suscribirse()
+
+    def generar():
+        try:
+            yield ": hola\n\n"
+            while True:
+                try:
+                    e = cola.get(timeout=15)
+                except queue.Empty:
+                    yield ": latido\n\n"
+                    continue
+                yield f"data: {json.dumps(e, ensure_ascii=False, default=str)}\n\n"
+        finally:
+            # UNA PESTAÑA CERRADA QUE SIGUE SUSCRITA es una cola que nadie
+            # vacia, llenandose hasta el tope, para siempre.
+            darse_de_baja(cola)
+
+    return StreamingResponse(generar(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    })
 
 
 @app.get("/api/canales")
