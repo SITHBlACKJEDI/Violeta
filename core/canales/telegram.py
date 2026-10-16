@@ -312,12 +312,35 @@ class Telegram(Canal):
         a = ajustes()
         if not a.get("token") or not texto:
             return {"success": False}
+        # CON FORMATO, QUE SE LEA EN EL MOVIL.
+        #
+        # Esto iba sin `parse_mode`, asi que a Alfa le llegaba el markdown en
+        # crudo: «**INDICE.md**» con los asteriscos a la vista, los enlaces
+        # arrastrando los corchetes y las tablas desarmadas en lineas sueltas.
+        # El 16 de octubre de 2026 lo leyo como «creo que lo corta»: no
+        # faltaba texto, es que era ilegible.
+        #
+        # HTML y no el Markdown de Telegram: ese se rompe con un solo `_`
+        # suelto --y el modelo escribe `LEEME_PRIMERO.md` y `agent_mode.py`
+        # todo el rato--, y al romperse Telegram devuelve 400 y el mensaje NO
+        # LLEGA. Ver core/canales/formato.py.
+        from .formato import para_telegram, partir, sin_formato
         enviados = 0
-        for trozo in _partir(texto):
+        for trozo in partir(para_telegram(texto)):
             try:
-                requests.post(f"{API}/bot{a['token']}/sendMessage",
-                              json={"chat_id": quien, "text": trozo},
-                              timeout=20)
+                r = requests.post(f"{API}/bot{a['token']}/sendMessage",
+                                  json={"chat_id": quien, "text": trozo,
+                                        "parse_mode": "HTML"},
+                                  timeout=20)
+                # SI LO RECHAZA, VA EN CRUDO. Un mensaje feo se lee; uno que no
+                # llega, no. Puede pasar con algo que no habiamos previsto, y
+                # el precio de equivocarse no puede ser el silencio.
+                if getattr(r, "status_code", 200) >= 400:
+                    self._error = f"telegram rechazo el formato ({r.status_code})"
+                    requests.post(f"{API}/bot{a['token']}/sendMessage",
+                                  json={"chat_id": quien,
+                                        "text": sin_formato(trozo)},
+                                  timeout=20)
                 enviados += 1
             except Exception as e:
                 self._error = f"al responder: {e}"[:160]

@@ -468,12 +468,29 @@ class VioletaAgent:
         )
         
         match = pattern.search(content)
-        if not match:
-            return content, None
-        
-        instruction = match.group(1).strip()
-        clean = pattern.sub("", content).strip()
-        
+        instruction = match.group(1).strip() if match else None
+        clean = pattern.sub("", content) if match else content
+
+        # LAS MARCAS HUERFANAS NO SE QUEDAN EN LA PANTALLA.
+        #
+        # EL CASO — 16 de octubre de 2026, en la conversacion de Alfa por
+        # Telegram. En medio de una respuesta por lo demas buena le salio
+        # esto, tal cual: «.) [/AGENTE]». Y en otra, seis `<tool_call>` con
+        # `[/AGENTE]` dentro y ninguna apertura.
+        #
+        # Se detectan por PAREJAS, asi que un cierre solo --o una apertura
+        # sola, cuando al modelo se le acaban los tokens a mitad-- no casa con
+        # nada y pasa entero a la pantalla. Lo que ve Alfa es fontaneria
+        # dentro de su respuesta, y parece que la aplicacion esta rota.
+        #
+        # La regla ya estaba escrita arriba para los `<tool_call>` cortados:
+        # «un patron que exigiera el cierre lo dejaria entero en pantalla, que
+        # es el caso peor porque el trozo suelto parece un fallo de la
+        # aplicacion». Vale igual para nuestras propias marcas.
+        clean = re.sub(r"\[/?AGENTE\]", "", clean)
+        clean = re.sub(r"[ \t]+\n", "\n", clean)
+        clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
+
         return clean, instruction
 
     def _execute_memory_action(self, action: dict, user: str = "") -> str:
