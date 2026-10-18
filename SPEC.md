@@ -53,8 +53,14 @@ que rompa una de ellas no entra, por buena que sea.
    aplica al código de Violeta y a sus propias pruebas.
 6. **Deja rastro.** Todo fallo va a la bitácora. El usuario no es el único
    detector de averías.
-7. **Seis dependencias, y la sexta con su motivo escrito.** fastapi, uvicorn,
-   requests, pydantic, aiohttp — y `firecrawl-anydoc`, añadida el 2026-09-15.
+7. **Cinco dependencias, y la última con su motivo escrito.** fastapi,
+   uvicorn, requests, pydantic — y `firecrawl-anydoc`, añadida el 2026-09-15.
+
+   > Eran seis hasta el 2026-10-17. `aiohttp` salió al preparar la copia para
+   > Marc: estaba en `requirements.txt` y **no lo importaba ni un solo `.py`**
+   > —nadie la pedía tampoco como dependencia transitiva—. Una descarga que le
+   > pedíamos al usuario a cambio de nada. Ahora hay una prueba que lo vigila,
+   > en `tests/test_se_puede_clonar.py`.
 
    El número no es lo que se defiende: lo que se defiende es que **cada una
    pase un listón, y que el listón esté medido en esta máquina**. El de la

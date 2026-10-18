@@ -156,7 +156,16 @@ class TestElPromptEntero(VioletaTestCase):
     #
     # El tope viejo y el nuevo NO son comparables. Lo que sigue valiendo es
     # para qué está: que nadie meta texto en el prompt sin darse cuenta.
-    TOPE = 6800
+    # 17 DE OCTUBRE: 6.800 → 7.500, y otra vez NO porque el prompt haya
+    # crecido: cambió lo que se mide. Ahora entran fijados los TRES bloques
+    # que escribe la máquina —cerebro, ficha y capacidades— en su forma más
+    # larga, con holgura sobre lo real (1.494 contra 1.319, y 1.672 contra
+    # 1.180). Esa holgura es el precio de que el número no dependa de dónde
+    # esté instalada Violeta.
+    #
+    # Los topes de antes y éste NO son comparables. Lo que sigue valiendo es
+    # para qué está: que nadie meta texto en el prompt sin darse cuenta.
+    TOPE = 7500
 
     # EL BLOQUE DEL CEREBRO SE FIJA PARA MEDIR — 16 de octubre de 2026.
     #
@@ -185,12 +194,65 @@ class TestElPromptEntero(VioletaTestCase):
         "cambiarlo cuando quiera desde el selector, así que si te lo pregunta "
         "otra vez más tarde, vuelve a mirar aquí: puede no ser el mismo.")
 
-    def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
-        from unittest.mock import patch
-        from core import cerebro
+    # Y LOS OTROS DOS BLOQUES QUE LOS ESCRIBE LA MAQUINA, no nosotros.
+    #
+    # ENCONTRADO EL 17 DE OCTUBRE DE 2026 clonando el repo en limpio, como lo
+    # hara Marc: en tu maquina 6.785 caracteres, en el clon 6.849. Fallaba sin
+    # que nadie tocara un prompt.
+    #
+    # Son dos:
+    #   QUE ERES ........ lo escribe `ficha_corta()` leyendo el codigo
+    #   TUS CAPACIDADES . lleva LA LISTA DE CARPETAS, y su longitud depende
+    #                     de donde este instalada Violeta
+    #
+    # En el clon las carpetas colgaban de una ruta temporal larguisima y el
+    # bloque crecio 211 caracteres. Una guarda que falla segun DONDE se haya
+    # instalado el programa no vigila el prompt: vigila el nombre de una
+    # carpeta. Y la primera impresion de quien clona el repo seria una suite
+    # en rojo por algo que no ha hecho.
+    #
+    # Se fijan los tres. Lo que queda medido es lo unico que decidimos
+    # nosotros: el texto que escribimos.
+    FICHA_LARGA = ("QUÉ ERES (leído de tu propio código ahora mismo; si te "
+                   "preguntan, contesta con esto):\n"
+                   + "  · una línea de ficha razonablemente larga\n" * 32)
+    CAPACIDADES_LARGAS = ("TUS CAPACIDADES (esto es la verdad sobre ti, sale "
+                          "de tu propio código):\n"
+                          + "  · una línea de capacidades bien larga\n" * 40)
 
-        with patch.object(cerebro, "bloque_prompt",
-                          return_value=self.CEREBRO_LARGO):
+    def entorno_fijado(self):
+        """Los tres bloques que no escribimos nosotros, clavados."""
+        from contextlib import ExitStack
+        from unittest.mock import patch
+        from core import cerebro, prompts
+
+        pila = ExitStack()
+        pila.enter_context(patch.object(cerebro, "bloque_prompt",
+                                        return_value=self.CEREBRO_LARGO))
+        pila.enter_context(patch("core.autoconocimiento.ficha_corta",
+                                 return_value=self.FICHA_LARGA))
+        pila.enter_context(patch.object(prompts, "build_capabilities_block",
+                                        return_value=self.CAPACIDADES_LARGAS))
+        return pila
+
+    def test_los_tres_bloques_de_la_maquina_caben_en_lo_fijado(self):
+        """Fijarlos no puede ser la puerta por la que crezcan sin mirar.
+
+        Se comprueba que lo REAL no se pasa de lo que la prueba asume. Con
+        holgura: lo que se vigila es la plantilla, no el nombre de una
+        carpeta.
+        """
+        from core import cerebro
+        from core.autoconocimiento import ficha_corta
+        from core.agent_prompt import build_capabilities_block
+
+        self.assertLess(len(cerebro.bloque_prompt()), 900)
+        self.assertLess(len(ficha_corta()), len(self.FICHA_LARGA))
+        self.assertLess(len(build_capabilities_block("C:/AI/ESCARLATIA")),
+                        len(self.CAPACIDADES_LARGAS))
+
+    def test_el_prompt_de_chat_no_se_vuelve_a_inflar(self):
+        with self.entorno_fijado():
             prompt = VioletaAgent()._build_context()
 
         self.assertLess(len(prompt), self.TOPE,

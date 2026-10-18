@@ -46,7 +46,13 @@ class TestLaFichaEsLaRealidad(unittest.TestCase):
     #
     # Si mañana entra una séptima, esta prueba falla, y falla bien: obliga a
     # escribir su motivo aquí y en el SPEC antes de seguir.
-    PERMITIDAS = ["fastapi", "uvicorn", "requests", "pydantic", "aiohttp",
+    # 17 DE OCTUBRE DE 2026: fuera `aiohttp`, al preparar la copia para Marc.
+    # Estaba en `requirements.txt` y NO LA IMPORTABA NI UN SOLO `.py` —ni la
+    # pedía nadie como dependencia transitiva—: una descarga que le exigíamos
+    # al usuario a cambio de nada. La caza una prueba nueva, en
+    # `tests/test_se_puede_clonar.py`, que exige que cada línea de
+    # requirements se importe en alguna parte.
+    PERMITIDAS = ["fastapi", "uvicorn", "requests", "pydantic",
                   "firecrawl-anydoc"]
 
     def test_LAS_DEPENDENCIAS_SON_EXACTAMENTE_ESTAS(self):

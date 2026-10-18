@@ -52,7 +52,35 @@ class EsNuestro(unittest.TestCase):
             self.assertFalse(motores.es_nuestro("http://127.0.0.1:8080/v1/models"))
 
 
+# COMO SI ALFA LO TUVIERA DECLARADO, pero sin leer su disco.
+#
+# ENCONTRADO EL 17 DE OCTUBRE DE 2026 clonando el repo en limpio, como lo hará
+# Marc: estas dos pruebas llamaban a `arrancar("llamacpp")` y en un clon no
+# existe `data/motores.json` —no se versiona— así que el motor no está
+# declarado y devolvía «Motor desconocido». Fallaban en la máquina de
+# cualquiera que no fuera Alfa.
+#
+# Lo que prueban es la lógica del puerto ocupado, no la configuración de Alfa.
+# Mismo patrón que `test_modelo_declarado.py` usa desde septiembre.
+DECLARADO = {
+    "llamacpp": {
+        "nombre": "llama.cpp",
+        "ejecutable": "C:/falso/llama-server.exe",
+        "args": ["--alias", "qwen3.6-35b-a3b"],
+        "salud": "http://127.0.0.1:8080/v1/models",
+        "puerto": 8080,
+    },
+}
+
+
 class ArrancarConElPuertoOcupado(unittest.TestCase):
+
+    def setUp(self):
+        from core import motores
+        p = mock.patch.object(motores, "_config", lambda: DECLARADO)
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_NO_dice_ya_estaba_y_explica_quien_esta(self):
         from core import motores
         with mock.patch("core.motores._responde", return_value=True), \
