@@ -7,7 +7,7 @@ from .sessions import SessionManager
 from .personality import Personality
 from .router import ModelRouter
 from .prompts import build_system_prompt
-from .agent_mode import run_agent_loop, load_agent_state
+from .agent_mode import run_agent_loop, load_agent_state, CWD_POR_DEFECTO
 
 
 # Cuantas veces puede repetirse el arranque de una respuesta antes de dar por
@@ -1177,9 +1177,9 @@ class VioletaAgent:
                 # Lanzar run_agent_loop con la instruccion del bloque [AGENTE]
                 try:
                     state = load_agent_state()
-                    cwd = state.get("cwd", "C:/AI/ESCARLATIA")
+                    cwd = state.get("cwd", CWD_POR_DEFECTO)
                 except Exception:
-                    cwd = "C:/AI/ESCARLATIA"
+                    cwd = CWD_POR_DEFECTO
                 
                 # Guardar el backend/modelo de chat actual.
                 # OJO con la tercera linea: router.select() no solo apunta a un
@@ -1512,9 +1512,9 @@ class VioletaAgent:
         try:
             from .agent_mode import load_agent_state
             state = load_agent_state()
-            cwd = state.get("cwd", "C:/AI/ESCARLATIA")
+            cwd = state.get("cwd", CWD_POR_DEFECTO)
         except Exception:
-            cwd = "C:/AI/ESCARLATIA"
+            cwd = CWD_POR_DEFECTO
 
         return build_system_prompt(
             personality_context=personality_text,

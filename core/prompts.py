@@ -1,6 +1,7 @@
 """System prompts for Violeta — combina identidad, memoria, personalidad y tools."""
 
 from .agent_prompt import build_capabilities_block, build_session_index
+from .agent_mode import CWD_POR_DEFECTO
 
 
 MEMORY_TOOLS_BLOCK = """
@@ -164,7 +165,7 @@ def build_system_prompt(
     conversation: str = "",
     include_tools: bool = True,
     include_agent: bool = False,
-    cwd: str = "C:/AI/ESCARLATIA",
+    cwd: str = CWD_POR_DEFECTO,
     sessions: list = None,
 ) -> str:
     """Construye el system prompt completo.

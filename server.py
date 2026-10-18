@@ -21,6 +21,7 @@ from core.agent_mode import (
     load_agent_state, save_agent_state, append_history_entry,
     build_tools_block, execute_step,
     step_to_human, result_to_human, AGENT_TOOLS, herramientas_todas,
+    CWD_POR_DEFECTO,
 )
 from core.agent_parser import parse_agent_response
 from backends.ollama_backend import OllamaBackend
@@ -1819,7 +1820,7 @@ async def agent_get_state():
     """Estado persistente del agente: cwd y últimas instrucciones."""
     state = load_agent_state()
     return {
-        "cwd": state.get("cwd", "C:/AI/ESCARLATIA"),
+        "cwd": state.get("cwd", CWD_POR_DEFECTO),
         "history": state.get("history", [])[-20:],
         "tools": [t["name"] for t in herramientas_todas()],
     }
@@ -1873,7 +1874,7 @@ async def agent_plan(req: AgentPlanRequest):
     y los ejecute uno a uno con confirmación.
     """
     state = load_agent_state()
-    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+    cwd = req.cwd or state.get("cwd", CWD_POR_DEFECTO)
 
     # Sincronizar backend/modelo si vienen en la request
     if req.backend or req.model:
@@ -1937,7 +1938,7 @@ async def agent_plan(req: AgentPlanRequest):
 async def agent_execute(req: AgentStepRequest):
     """Ejecuta un step individual. La UI lo llama uno por uno."""
     state = load_agent_state()
-    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+    cwd = req.cwd or state.get("cwd", CWD_POR_DEFECTO)
     step = {"action": req.action, "args": req.args}
     result = execute_step(step, cwd, req.auto_confirm)
     return {
@@ -1973,7 +1974,7 @@ async def agent_run(req: AgentRunRequest):
         return StreamingResponse(_dormida_sse(), media_type="text/event-stream")
 
     state = load_agent_state()
-    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+    cwd = req.cwd or state.get("cwd", CWD_POR_DEFECTO)
 
     if req.backend or req.model:
         target_backend = req.backend or next(
@@ -2314,7 +2315,7 @@ async def agent_stream(req: AgentRunRequest):
         return StreamingResponse(_dormida_sse(), media_type="text/event-stream")
 
     state = load_agent_state()
-    cwd = req.cwd or state.get("cwd", "C:/AI/ESCARLATIA")
+    cwd = req.cwd or state.get("cwd", CWD_POR_DEFECTO)
 
     # LO ADJUNTADO, DENTRO DE LA INSTRUCCION. Se mete aqui y no mas abajo por
     # lo mismo que en el chat: lo que se guarda y lo que ve el modelo tienen

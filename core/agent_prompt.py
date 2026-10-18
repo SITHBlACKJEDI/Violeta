@@ -5,7 +5,7 @@ que le dice a Violeta QUÉ PUEDE HACER. Un solo sitio, sin hardcodeo.
 """
 from __future__ import annotations
 
-from .agent_mode import herramientas_todas
+from .agent_mode import herramientas_todas, CWD_POR_DEFECTO
 from .filesystem import raices
 
 
@@ -16,7 +16,7 @@ from .filesystem import raices
 HOGAR = str(__import__("pathlib").Path.home())
 
 
-def build_capabilities_block(cwd: str = "C:/AI/ESCARLATIA") -> str:
+def build_capabilities_block(cwd: str = CWD_POR_DEFECTO) -> str:
     """Genera el bloque de capacidades que Violeta asume como suyas.
     
     Está redactado en primera persona para que el modelo lo incorpore

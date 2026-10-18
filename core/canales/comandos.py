@@ -68,8 +68,9 @@ def _parar() -> bool:
 
 def _tablero(solo: str = "pendientes") -> dict:
     """El tablero, leido del disco. SIN pasar por el modelo."""
+    from core.agent_mode import CWD_POR_DEFECTO
     from core.herramientas.varias import TareasVer
-    return TareasVer().ejecutar({"solo": solo}, cwd="C:/AI/ESCARLATIA")
+    return TareasVer().ejecutar({"solo": solo}, cwd=CWD_POR_DEFECTO)
 
 
 def _poner(seleccion: dict) -> None:

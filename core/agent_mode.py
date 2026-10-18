@@ -62,6 +62,26 @@ def _state_file() -> Path:
     return AGENT_STATE_FILE if AGENT_STATE_FILE is not None else _agent_state_file()
 
 
+# DONDE TRABAJA VIOLETA RECIEN INSTALADA: donde esté ella.
+#
+# Aquí había `"C:/AI/ESCARLATIA"` escrito a pelo, en siete sitios entre este
+# módulo, `core/agent.py` y `server.py`. Es una carpeta de la máquina de Alfa.
+#
+# ENCONTRADO EL 17 DE OCTUBRE DE 2026, clonando el repo en limpio antes de
+# pasárselo a Marc: en el clon Violeta se presentaba diciendo «Estás ahora en:
+# C:/AI/ESCARLATIA». En su portátil —o en la DGX de la empresa, que además es
+# Linux— esa ruta no existe. Y como `data/agent_state.json` no se versiona,
+# una instalación nueva cae SIEMPRE en ese respaldo.
+#
+# Lo que vería quien la estrena: una herramienta que no encuentra su propio
+# proyecto.
+#
+# Mismo fallo que el respaldo `qwen3-coder:30b` de septiembre con otra cara —un
+# dato de ESTA máquina metido en el código— y la regla que quedó escrita
+# entonces vale igual: el código no opina sobre el disco de nadie.
+CWD_POR_DEFECTO = str(Path(__file__).resolve().parent.parent)
+
+
 def load_agent_state() -> dict:
     sf = _state_file()
     if sf.exists():
@@ -72,7 +92,8 @@ def load_agent_state() -> dict:
             return state
         except Exception:
             pass
-    return {"cwd": "C:/AI/ESCARLATIA", "history": [], "agent_memory": _default_agent_memory()}
+    return {"cwd": CWD_POR_DEFECTO, "history": [],
+            "agent_memory": _default_agent_memory()}
 
 
 def _default_agent_memory() -> dict:
