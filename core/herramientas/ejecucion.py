@@ -67,9 +67,33 @@ def _dejar_rastro(que: str, texto: str, cwd: str) -> list:
 
 
 class ShellRun(Herramienta):
+    # AQUI NO HAY SHELL, Y HAY QUE DECIRLO.
+    #
+    # Pedido en la ficha de integracion de Flint (27 de octubre de 2026,
+    # trampa 1): «si Violeta expone una herramienta de shell, dile en su
+    # descripcion que shell es y que estilo de ruta usar». Alli Flint emitio
+    # `mkdir -p "C:\\AI\\..."` contra un bash, las barras se comieron como
+    # escapes, y creo una carpeta con el nombre pegado. Razono bien y eligio
+    # bien: lo que le faltaba era saber contra que ejecutaba.
+    #
+    # En Violeta el caso es OTRO y por eso no vale copiar aquella frase:
+    # `core/shell.py` NO usa `shell=True` --a proposito, contra inyeccion--,
+    # parte el comando en tokens y lanza el programa directo. O sea que no
+    # hay bash NI cmd interpretando nada: las barras invertidas llegan
+    # intactas, y las tuberias, los `>` y los `&&` no existen.
+    #
+    # Comprobado ejecutandolo: `echo hola` no esta permitido, `bash -c ls`
+    # esta bloqueado, y `mkdir` pide confirmacion.
     nombre = "shell_run"
-    descripcion = (f"Ejecuta un comando de shell. Whitelist: {sorted(ALLOWED_COMMANDS)}. "
-                   f"NO usar rm/del/format.")
+    descripcion = (
+        f"Ejecuta UN programa. Whitelist: {sorted(ALLOWED_COMMANDS)}. "
+        f"NO es bash ni cmd: el comando se parte en tokens y se lanza el "
+        f"programa directamente, asi que NO funcionan las tuberias (|), las "
+        f"redirecciones (> >>), el encadenado (&& ;) ni las variables ($VAR, "
+        f"%VAR%). Un comando por llamada. Las rutas de Windows van tal cual "
+        f"--C:/AI/x o C:\\AI\\x, las dos valen-- porque aqui nadie interpreta "
+        f"las barras invertidas. Para todo lo demas usa python_run. "
+        f"NO usar rm/del/format.")
     args = {"command": "string (ej: 'git status', 'python script.py', 'pip list')",
             "cwd": "string opcional"}
     pide_permiso = True
