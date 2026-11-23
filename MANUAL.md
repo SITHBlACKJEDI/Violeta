@@ -120,10 +120,15 @@ biblioteca y el tablero. **Pregunta antes.**
 
 ## Git
 
-Rama `Alfa`. Repo **privado** en `github.com/SITHBlACKJEDI/Escarlatia` desde
-el 2 de septiembre. Cuenta personal, no la de la empresa: si `git push` pide
-credenciales o usa `OscarEspinosa26`, algo está mal — el `~/.gitconfig` lo
-enruta solo.
+Rama `Alfa`. Repo **privado** en `github.com/SITHBlACKJEDI/Violeta`, y es
+el único al que se sube. Cuenta personal, no la de la empresa: si `git push`
+pide credenciales o usa `OscarEspinosa26`, algo está mal — el `~/.gitconfig`
+lo enruta solo.
+
+`SITHBlACKJEDI/Escarlatia` fue el repo del 2 de septiembre al 23 de noviembre
+de 2026. Queda como **copia**, congelada en el 17 de septiembre, y sigue
+declarada como remoto `copia` por si algún día hace falta mirar atrás. **No se
+sube nada ahí.** Decisión de Alfa, 23 de noviembre: un solo repo.
 
 Commits en español, con **el porqué** en el cuerpo. Un commit por cambio con
 sentido. Tag por versión: `v2.4.0-nucleo` es el último.
