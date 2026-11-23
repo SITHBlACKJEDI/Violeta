@@ -22,6 +22,7 @@ uno nuevo: se pregunta dónde va.
 
 | Documento | Qué es |
 |---|---|
+| [PLAN_PUBLICACION.md](PLAN_PUBLICACION.md) | Cómo se abre al público conservando la autoría: licencia, CLA, marca, y qué hacer antes de abrir el repo |
 | [PLAN_PRODUCTO.md](PLAN_PRODUCTO.md) | Las trece semanas hasta la venta. Estrategia; el detalle táctico va en ROADMAP_20 |
 | [REINGENIERIA.md](REINGENIERIA.md) | Los cinco movimientos que arreglan la estructura, con su orden |
 | [PRUEBAS.md](PRUEBAS.md) | Diez prompts para probar el agente a mano, con lo que tiene que pasar |
