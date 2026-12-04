@@ -52,7 +52,7 @@ Cuatro niveles, del más rápido al más lento. Se corren en este orden.
 |---|---|---|---|
 | `python -m unittest discover -s tests` | Que no rompí nada. **1.930 tests** (3-dic-2026) | ~3 min | nada |
 | `python tests/examen_herramientas.py` | Que cada herramienta funciona. 5 pruebas × herramienta | ~30 s | internet para las web |
-| `python tests/examen_interfaz.py` | Ningún botón muerto, ninguna referencia fantasma | 1 s | nada |
+| `python tests/examen_interfaz.py` | Ningún botón muerto, ninguna referencia fantasma. **También va en la suite** desde el 3-dic-2026, para que no se pudra entre una vez y la siguiente | 1 s | nada |
 | `python tests/bateria_agente.py` | Que el **modelo** usa bien las herramientas. 15 pruebas | ~15 min | modelo cargado |
 | `python tests/bateria_agente.py --secretaria` | El papel de secretaria. 14 pruebas, **casi todas en rojo a propósito** (se escribieron antes que las capacidades) | ~15 min | modelo cargado |
 

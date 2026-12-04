@@ -290,8 +290,15 @@
 
   // Al cambiar de modelo, los niveles son otros: la ficha es del par
   // (modelo, máquina), no del modelo.
-  document.getElementById('chat-model')?.addEventListener('change', () => { datos = null; });
-  document.getElementById('agent-model')?.addEventListener('change', () => { datos = null; });
+  //
+  // SE LLAMABAN `chat-model` Y `agent-model`, QUE NO EXISTEN. Los selectores
+  // son `model-select` y `agent-model-select`, así que el `?.` se tragaba
+  // las dos líneas sin decir nada y la ficha seguía enseñando los números del
+  // modelo ANTERIOR: un dato falso con cara de dato bueno, que es la peor
+  // clase. Salió el 3 de diciembre de 2026, enterrado bajo treinta y cinco
+  // falsos positivos del examen de interfaz.
+  document.getElementById('model-select')?.addEventListener('change', () => { datos = null; });
+  document.getElementById('agent-model-select')?.addEventListener('change', () => { datos = null; });
   // Abrir o cerrar el terminal cambia de que modelo se habla, asi que lo
   // guardado ya no vale.
   document.getElementById('btn-toggle-cli')?.addEventListener('click', () => { datos = null; });
