@@ -561,6 +561,34 @@ async def end_session():
     return {"success": True}
 
 
+@app.middleware("http")
+async def saber_quien_pregunta(request, call_next):
+    """Deja dicho, para toda esta peticion, quien la hace.
+
+    EL 3 DE DICIEMBRE DE 2026 Violeta paso a tener dos personas a la vez
+    contra el mismo servidor --Alfa en su escritorio, su hija desde el ASUS
+    por la red de la casa-- y el nombre que usaban las 43 descripciones de
+    herramientas salia de `memory.json`, que guarda UNO para toda la
+    instalacion. El ultimo que se presentara le cambiaba el nombre al otro.
+
+    Se pone aqui, una sola vez al entrar, porque `herramientas_todas()` se
+    llama desde siete sitios y ninguno tiene la peticion a mano.
+
+    SE LIMPIA SIEMPRE, pase lo que pase: un nombre que se quede colgando se
+    lo encuentra la peticion siguiente, y el fallo seria Violeta llamando a
+    Alfa por el nombre de su hija. Que es justo lo que esto arregla.
+
+    NO ES UNA CREDENCIAL: la cabecera la escribe el navegador y cualquiera
+    puede poner lo que quiera. Separa puestos de trabajo, no es una frontera.
+    """
+    from core import quien
+    quien.fijar(request.headers.get("x-violeta-quien", ""))
+    try:
+        return await call_next(request)
+    finally:
+        quien.olvidar()
+
+
 @app.get("/api/sessions")
 async def list_sessions(x_violeta_quien: str = Header(default=None)):
     """Los chats de quien pregunta.

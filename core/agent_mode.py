@@ -422,6 +422,19 @@ def a_quien_le_hablo() -> str:
     que son lo unico que le dice al modelo que una herramienta existe. Si algo
     falla, el nombre de siempre.
     """
+    # PRIMERO LO QUE DIGA ESTA PETICION. Con dos personas contra la misma
+    # Violeta --Alfa en su escritorio, su hija en el ASUS-- el nombre global
+    # de `memory.json` es uno solo y el ultimo en presentarse le cambiaba el
+    # nombre al otro. Lo pone el middleware desde la cabecera; ver core/quien.
+    try:
+        from . import quien as _quien
+        de_la_peticion = _quien.actual()
+        if de_la_peticion:
+            return de_la_peticion
+    except Exception:
+        pass
+    # Y SI NADIE LO DIJO, el de siempre: una instalacion de una sola persona
+    # no cambia de comportamiento por esto.
     try:
         from .memory import Memory
         return (Memory().get_user_name() or "").strip() or _POR_DEFECTO
