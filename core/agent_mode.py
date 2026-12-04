@@ -399,6 +399,56 @@ def _registro_buscar(nombre: str):
         return None
 
 
+_POR_DEFECTO = "Alfa"
+_NOMBRE = re.compile(r"\{usuario\}|\bAlfa\b")
+
+
+def a_quien_le_hablo() -> str:
+    """Como se llama quien esta usando Violeta ahora mismo.
+
+    EL 3 DE DICIEMBRE DE 2026 ENTRO UNA SEGUNDA PERSONA: la hija de Alfa, a
+    usarla de secretaria desde otro ordenador de la casa. Y ese dia se midio
+    que 24 de las 40 descripciones de herramientas decian «Alfa» --y esas las
+    lee el modelo en cada vuelta--, asi que a ella le habria hablado de «el
+    tablero de Alfa».
+
+    NO SE CONSTRUYO NADA NUEVO PARA ESTO. `core/memory.py` ya tenia
+    `set_user_name`, `get_user_name`, perfiles por persona y `current_user`
+    desde hacia meses... y nadie fuera de ese archivo los llamaba nunca. El
+    nombre no llegaba ni al prompt ni a las herramientas. Era, otra vez, «la
+    pieza esta construida y no esta enchufada». Esto es el enchufe.
+
+    Nunca lanza: una memoria rota no puede dejar a Violeta sin descripciones,
+    que son lo unico que le dice al modelo que una herramienta existe. Si algo
+    falla, el nombre de siempre.
+    """
+    try:
+        from .memory import Memory
+        return (Memory().get_user_name() or "").strip() or _POR_DEFECTO
+    except Exception:
+        return _POR_DEFECTO
+
+
+def _poner_el_nombre(texto: str, nombre: str) -> str:
+    """Sustituye `{usuario}` y el literal «Alfa» por quien de verdad esta.
+
+    CON `replace`, NUNCA CON `format`. Hoy ninguna descripcion lleva llaves
+    --lo comprobe, y mi primera prueba daba por hecho que si--, pero el dia
+    que alguien meta un ejemplo en JSON, `format` lanzaria KeyError y Violeta
+    se quedaria sin esa herramienta sin decir por que.
+
+    El `\\b` del patron es lo que evita destrozar una palabra que empiece por
+    Alfa --«alfabeto», «Alfanumerico»--: solo cae la palabra entera.
+    """
+    if not texto:
+        return texto
+    # SIN ATAJO para el nombre por defecto: lo escribi asi y dejaba
+    # `{usuario}` sin sustituir en la maquina de Alfa, que es justo donde
+    # nadie lo habria visto hasta que el modelo leyera esa marca y no
+    # significara nada. Sustituir «Alfa» por «Alfa» no cuesta nada.
+    return _NOMBRE.sub(nombre, texto)
+
+
 def herramientas_todas() -> list[dict]:
     """Las suyas más las que le prestan los servidores MCP.
 
@@ -423,9 +473,23 @@ def herramientas_todas() -> list[dict]:
         pass
     try:
         from .mcp import herramientas as _mcp_herramientas
-        return propias + _mcp_herramientas()
+        todas = propias + _mcp_herramientas()
     except Exception:
-        return propias
+        todas = propias
+
+    # EL NOMBRE SE PONE AQUI, QUE ES EL EMBUDO. Las descripciones nacen en dos
+    # sitios (`AGENT_TOOLS` y el registro nuevo) y pasan las dos por aqui, asi
+    # que es el unico punto donde hace falta tocar: una herramienta que se
+    # escriba manana entra sola.
+    #
+    # Y SE COPIA EL DICCIONARIO. `AGENT_TOOLS` es una constante del modulo: si
+    # se le escribe encima, el nombre de la primera persona que entre se queda
+    # pegado para toda la vida del proceso --y con dos personas a la vez en la
+    # misma Violeta, eso es exactamente el fallo que nadie relacionaria con
+    # esto--. Hay una prueba que lo vigila.
+    quien = a_quien_le_hablo()
+    return [dict(t, description=_poner_el_nombre(t.get("description", ""), quien))
+            for t in todas]
 
 
 def desenvolver_respuesta(texto: str) -> str:
