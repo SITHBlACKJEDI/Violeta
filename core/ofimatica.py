@@ -536,9 +536,235 @@ def _escribir_xlsx(destino: Path, contenido: str) -> None:
         z.writestr("xl/styles.xml", _estilos_xlsx())
 
 
+# -------------------------------------------------------------------- el pptx
+
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+
+# Una diapositiva 16:9, en EMU, que es la unidad de OOXML (914.400 por pulgada).
+_ANCHO, _ALTO = 12192000, 6858000
+
+
+def _diapositivas(bs: list[tuple]) -> list[tuple[str, list[tuple[bool, str]]]]:
+    """Bloques -> [(titulo, lineas del cuerpo)].
+
+    UN ENCABEZADO ABRE UNA DIAPOSITIVA. La regla la aplica el modelo a ciegas,
+    asi que tiene que ser de las que se dicen en una linea y no fallan: #, ##
+    o ### empiezan una diapositiva y le dan el titulo; lo de debajo es su
+    cuerpo.
+
+    Lo que venga ANTES del primer encabezado no se tira --tirar texto en
+    silencio es de los fallos que se descubren tarde-- sino que se le pone de
+    entrada a la primera.
+    """
+    slides: list[tuple[str, list[tuple[bool, str]]]] = []
+    antes: list[tuple[bool, str]] = []
+    cuerpo: list[tuple[bool, str]] = []
+    titulo = None
+
+    def cerrar():
+        if titulo is not None:
+            slides.append((titulo, list(cuerpo)))
+        cuerpo.clear()
+
+    for que, dato in bs:
+        if que.startswith("h"):
+            cerrar()
+            titulo = _llano(dato)
+            if not slides and antes:
+                cuerpo.extend(antes)
+                antes.clear()
+            continue
+        # LA VINETA SOLO DONDE HABIA LISTA. Ponersela a todo deja la linea
+        # de fecha de una portada con un punto gordo delante, como si fuera
+        # un apartado, y la presentacion parece un borrador.
+        if que == "tabla":
+            # Una tabla de verdad en PowerPoint es otro bloque entero de XML.
+            # Aqui se pone en texto, con sus barras, que se lee igual y no
+            # finge ser algo que no es.
+            lineas = [(True, " | ".join(_llano(c) for c in fila))
+                      for fila in dato]
+        else:
+            lineas = [(que in ("vineta", "numero"), _llano(dato))]
+        (cuerpo if titulo is not None else antes).extend(
+            (v, t) for v, t in lineas if t)
+    cerrar()
+
+    if not slides:
+        raise NoSePuede(
+            "Para una presentacion necesito al menos un titulo con almohadilla: "
+            "cada «# Lo que sea» abre una diapositiva, y lo que pongas debajo "
+            "es su contenido. Si lo que quieres es un texto corrido, pideme un "
+            ".docx.")
+    return slides
+
+
+def _parrafo_pptx(texto: str, vineta: bool, tam: int) -> str:
+    ppr = ('<a:pPr marL="285750" indent="-285750">'
+           '<a:buChar char="&#8226;"/></a:pPr>') if vineta else "<a:pPr/>"
+    return (f"<a:p>{ppr}<a:r>"
+            f'<a:rPr lang="es-ES" sz="{tam}" dirty="0"/>'
+            f"<a:t>{esc(texto)}</a:t></a:r></a:p>")
+
+
+def _caja(ident: int, nombre: str, x: int, y: int, cx: int, cy: int,
+          parrafos: str) -> str:
+    return (f"<p:sp><p:nvSpPr>"
+            f'<p:cNvPr id="{ident}" name="{nombre}"/>'
+            f"<p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr/>"
+            f"</p:nvSpPr><p:spPr>"
+            f'<a:xfrm><a:off x="{x}" y="{y}"/>'
+            f'<a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+            f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+            f'<p:txBody><a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr>'
+            f"<a:lstStyle/>{parrafos}</p:txBody></p:sp>")
+
+
+def _hoja_pptx(titulo: str, lineas: list[tuple[bool, str]]) -> str:
+    cabecera = (f'<a:p><a:pPr/><a:r><a:rPr lang="es-ES" sz="3600" b="1"/>'
+                f"<a:t>{esc(titulo)}</a:t></a:r></a:p>")
+    cuerpo = "".join(_parrafo_pptx(t, v, 2000)
+                     for v, t in lineas) or "<a:p/>"
+    vacio = ('<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/>'
+             "</p:nvGrpSpPr><p:grpSpPr/>")
+    return (_CABECERA + f'<p:sld xmlns:a="{A}" xmlns:r="{R}" xmlns:p="{P}">'
+            "<p:cSld><p:spTree>" + vacio
+            + _caja(2, "Titulo", 838200, 457200, 10515600, 1143000, cabecera)
+            + _caja(3, "Cuerpo", 838200, 1828800, 10515600, 4267200, cuerpo)
+            + "</p:spTree></p:cSld>"
+            "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>")
+
+
+def _tema() -> str:
+    acentos = ("7C4DFF", "4A90D9", "5BB974", "F2B544", "E8734A", "9C5BD4")
+    colores = "".join(f"<a:accent{n}><a:srgbClr val=\"{c}\"/></a:accent{n}>"
+                      for n, c in enumerate(acentos, 1))
+    tres = lambda x: x * 3   # noqa: E731
+    return (_CABECERA + f'<a:theme xmlns:a="{A}" name="Violeta">'
+            '<a:themeElements><a:clrScheme name="Violeta">'
+            '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>'
+            '<a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>'
+            '<a:dk2><a:srgbClr val="1F3864"/></a:dk2>'
+            '<a:lt2><a:srgbClr val="EEECE1"/></a:lt2>' + colores +
+            '<a:hlink><a:srgbClr val="0563C1"/></a:hlink>'
+            '<a:folHlink><a:srgbClr val="954F72"/></a:folHlink>'
+            "</a:clrScheme>"
+            '<a:fontScheme name="Violeta">'
+            '<a:majorFont><a:latin typeface="Calibri Light"/>'
+            '<a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+            '<a:minorFont><a:latin typeface="Calibri"/>'
+            '<a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
+            "</a:fontScheme>"
+            # Los tres de cada lista no son decoracion: PowerPoint cuenta con
+            # que haya exactamente tres y se queja si faltan.
+            '<a:fmtScheme name="Violeta"><a:fillStyleLst>'
+            + tres('<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>')
+            + "</a:fillStyleLst><a:lnStyleLst>"
+            + tres('<a:ln w="6350"><a:solidFill>'
+                   '<a:schemeClr val="phClr"/></a:solidFill></a:ln>')
+            + "</a:lnStyleLst><a:effectStyleLst>"
+            + tres("<a:effectStyle><a:effectLst/></a:effectStyle>")
+            + "</a:effectStyleLst><a:bgFillStyleLst>"
+            + tres('<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>')
+            + "</a:bgFillStyleLst></a:fmtScheme>"
+            "</a:themeElements></a:theme>")
+
+
+_MAPA_COLOR = ('<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" '
+               'accent1="accent1" accent2="accent2" accent3="accent3" '
+               'accent4="accent4" accent5="accent5" accent6="accent6" '
+               'hlink="hlink" folHlink="folHlink"/>')
+_ARBOL_VACIO = ('<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/>'
+                "<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"
+                "</p:spTree>")
+
+
+def _escribir_pptx(destino: Path, contenido: str) -> None:
+    slides = _diapositivas(bloques(contenido))
+    n = len(slides)
+
+    presentacion = (
+        _CABECERA + f'<p:presentation xmlns:a="{A}" xmlns:r="{R}" '
+        f'xmlns:p="{P}">'
+        f'<p:sldMasterIdLst><p:sldMasterId id="2147483648" '
+        f'r:id="rId{n + 1}"/></p:sldMasterIdLst><p:sldIdLst>'
+        + "".join(f'<p:sldId id="{255 + i}" r:id="rId{i}"/>'
+                  for i in range(1, n + 1))
+        + f'</p:sldIdLst><p:sldSz cx="{_ANCHO}" cy="{_ALTO}"/>'
+        '<p:notesSz cx="6858000" cy="9144000"/></p:presentation>')
+
+    rels_pres = (_CABECERA + f'<Relationships xmlns="{PR}">'
+                 + "".join(f'<Relationship Id="rId{i}" Type="{R}/slide" '
+                           f'Target="slides/slide{i}.xml"/>'
+                           for i in range(1, n + 1))
+                 + f'<Relationship Id="rId{n + 1}" Type="{R}/slideMaster" '
+                 'Target="slideMasters/slideMaster1.xml"/>'
+                 + f'<Relationship Id="rId{n + 2}" Type="{R}/theme" '
+                 'Target="theme/theme1.xml"/></Relationships>')
+
+    patron = (_CABECERA + f'<p:sldMaster xmlns:a="{A}" xmlns:r="{R}" '
+              f'xmlns:p="{P}"><p:cSld>' + _ARBOL_VACIO + "</p:cSld>"
+              + _MAPA_COLOR +
+              '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" '
+              'r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>')
+    rels_patron = (_CABECERA + f'<Relationships xmlns="{PR}">'
+                   f'<Relationship Id="rId1" Type="{R}/slideLayout" '
+                   'Target="../slideLayouts/slideLayout1.xml"/>'
+                   f'<Relationship Id="rId2" Type="{R}/theme" '
+                   'Target="../theme/theme1.xml"/></Relationships>')
+
+    disposicion = (_CABECERA + f'<p:sldLayout xmlns:a="{A}" xmlns:r="{R}" '
+                   f'xmlns:p="{P}" type="titleOnly" preserve="1">'
+                   '<p:cSld name="Titulo y contenido">' + _ARBOL_VACIO +
+                   "</p:cSld><p:clrMapOvr><a:masterClrMapping/>"
+                   "</p:clrMapOvr></p:sldLayout>")
+    rels_disposicion = (_CABECERA + f'<Relationships xmlns="{PR}">'
+                        f'<Relationship Id="rId1" Type="{R}/slideMaster" '
+                        'Target="../slideMasters/slideMaster1.xml"/>'
+                        "</Relationships>")
+    rels_hoja = (_CABECERA + f'<Relationships xmlns="{PR}">'
+                 f'<Relationship Id="rId1" Type="{R}/slideLayout" '
+                 'Target="../slideLayouts/slideLayout1.xml"/></Relationships>')
+
+    tipos = (_CABECERA + f'<Types xmlns="{CT}">'
+             '<Default Extension="rels" ContentType="application/'
+             'vnd.openxmlformats-package.relationships+xml"/>'
+             '<Default Extension="xml" ContentType="application/xml"/>'
+             f'<Override PartName="/ppt/presentation.xml" ContentType='
+             f'"{OFI}.presentationml.presentation.main+xml"/>'
+             f'<Override PartName="/ppt/slideMasters/slideMaster1.xml" '
+             f'ContentType="{OFI}.presentationml.slideMaster+xml"/>'
+             f'<Override PartName="/ppt/slideLayouts/slideLayout1.xml" '
+             f'ContentType="{OFI}.presentationml.slideLayout+xml"/>'
+             + "".join(f'<Override PartName="/ppt/slides/slide{i}.xml" '
+                       f'ContentType="{OFI}.presentationml.slide+xml"/>'
+                       for i in range(1, n + 1))
+             + f'<Override PartName="/ppt/theme/theme1.xml" ContentType='
+             f'"{OFI}.theme+xml"/></Types>')
+    raiz = (_CABECERA + f'<Relationships xmlns="{PR}">'
+            f'<Relationship Id="rId1" Type="{R}/officeDocument" '
+            'Target="ppt/presentation.xml"/></Relationships>')
+
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", tipos)
+        z.writestr("_rels/.rels", raiz)
+        z.writestr("ppt/presentation.xml", presentacion)
+        z.writestr("ppt/_rels/presentation.xml.rels", rels_pres)
+        z.writestr("ppt/slideMasters/slideMaster1.xml", patron)
+        z.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", rels_patron)
+        z.writestr("ppt/slideLayouts/slideLayout1.xml", disposicion)
+        z.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels",
+                   rels_disposicion)
+        z.writestr("ppt/theme/theme1.xml", _tema())
+        for i, (titulo, lineas) in enumerate(slides, 1):
+            z.writestr(f"ppt/slides/slide{i}.xml", _hoja_pptx(titulo, lineas))
+            z.writestr(f"ppt/slides/_rels/slide{i}.xml.rels", rels_hoja)
+
+
 # ------------------------------------------------------------------ la puerta
 
-FORMATOS = {".docx": _escribir_docx, ".xlsx": _escribir_xlsx}
+FORMATOS = {".docx": _escribir_docx, ".xlsx": _escribir_xlsx,
+            ".pptx": _escribir_pptx}
 
 
 def escribir(ruta: str, contenido: str) -> dict:

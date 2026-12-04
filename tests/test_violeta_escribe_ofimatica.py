@@ -544,3 +544,120 @@ class EL_PAQUETE_ESTA_ENTERO(unittest.TestCase):
         self.revisar("gastos.xlsx",
                      "# Gastos\n\n| Concepto | Importe |\n|---|---|\n"
                      "| Papeleria | 45 |\n| Total | =SUMA(B2:B2) |")
+
+    def test_el_pptx_no_tiene_cables_sueltos(self):
+        """El mas delicado de los tres: tres diapositivas, un patron, una
+        disposicion y un tema, todos enlazados entre si. Diez partes y catorce
+        cables, y si falta uno PowerPoint abre diciendo que lo ha reparado."""
+        self.revisar("charla.pptx",
+                     "# Uno\n\n- a\n- b\n\n# Dos\n\nTexto.\n\n# Tres\n")
+
+
+class VIOLETA_ESCRIBE_UN_PPTX(unittest.TestCase):
+    """s5. Una presentacion sale de markdown: cada titulo es una diapositiva.
+
+    LA REGLA TIENE QUE SER PREDECIBLE porque la aplica el modelo a ciegas: un
+    encabezado (#, ## o ###) abre una diapositiva y le da su titulo; lo que
+    venga debajo --parrafos y vinetas-- es su cuerpo. Sin ningun encabezado no
+    hay presentacion que valga, y se dice, en vez de dejar una diapositiva
+    sola con todo el texto encima.
+
+    POWERPOINT ES EL MAS ESTRICTO DE LOS TRES. Un .docx se abre con el
+    documento y poco mas; un .pptx exige ademas un patron, una disposicion y
+    un tema, los tres enlazados. Si falta un cable, abre diciendo que lo ha
+    reparado --y eso, en una reunion, es peor que no llevar nada.
+    """
+
+    def setUp(self):
+        try:
+            import anydoc  # noqa: F401
+        except ImportError:
+            self.skipTest("anydoc no instalado")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def escribir(self, contenido, nombre="charla.pptx"):
+        from core.ofimatica import escribir
+        destino = self.dir / nombre
+        r = escribir(str(destino), contenido)
+        self.assertTrue(r.get("success"), r.get("error"))
+        return destino
+
+    TRES = ("# Estado del proyecto\n\nResumen de diciembre.\n\n"
+            "# Lo hecho\n\n- Word y Excel\n- La bateria\n\n"
+            "# Lo que falta\n\n- Agenda\n- Correo\n")
+
+    def test_cada_titulo_es_una_diapositiva(self):
+        f = self.escribir(self.TRES)
+
+        with zipfile.ZipFile(f) as z:
+            hojas = [n for n in z.namelist()
+                     if n.startswith("ppt/slides/slide")
+                     and n.endswith(".xml")]
+
+        self.assertEqual(len(hojas), 3)
+
+    def test_es_un_pptx_de_verdad_con_su_patron_y_su_tema(self):
+        f = self.escribir(self.TRES)
+
+        with zipfile.ZipFile(f) as z:
+            dentro = z.namelist()
+        self.assertIn("ppt/presentation.xml", dentro)
+        self.assertIn("ppt/slideMasters/slideMaster1.xml", dentro)
+        self.assertIn("ppt/slideLayouts/slideLayout1.xml", dentro)
+        self.assertIn("ppt/theme/theme1.xml", dentro)
+
+    def test_el_xml_de_dentro_esta_bien_formado(self):
+        f = self.escribir(self.TRES)
+
+        with zipfile.ZipFile(f) as z:
+            for parte in z.namelist():
+                if parte.endswith(".xml") or parte.endswith(".rels"):
+                    ET.fromstring(z.read(parte))
+
+    def test_los_titulos_y_las_vinetas_llegan_al_otro_lado(self):
+        f = self.escribir(self.TRES)
+
+        texto = _texto_de(f)
+        for trozo in ("Estado del proyecto", "Lo hecho", "Lo que falta",
+                      "Word y Excel", "Agenda", "Correo"):
+            self.assertIn(trozo, texto)
+
+    def test_los_acentos_y_el_ampersand_llegan_enteros(self):
+        f = self.escribir("# Reunión con López & Hijos\n\n"
+                          "- Revisión del año\n- Café y <pendientes>\n")
+
+        texto = _texto_de(f)
+        self.assertIn("Reunión con López & Hijos", texto)
+        self.assertIn("Revisión del año", texto)
+
+    def test_sin_ningun_titulo_se_queja_en_vez_de_hacer_una_sola(self):
+        from core.ofimatica import escribir
+        destino = self.dir / "charla.pptx"
+
+        r = escribir(str(destino), "Un parrafo suelto y ya.")
+
+        self.assertFalse(r.get("success"))
+        self.assertIn("titulo", (r.get("error") or "").lower())
+        self.assertFalse(destino.exists())
+
+    def test_un_parrafo_NO_sale_con_vineta_y_una_lista_SI(self):
+        """Salio generando una de verdad: la linea de fecha de la portada
+        llevaba un punto gordo delante, como si fuera un apartado. Una
+        presentacion con viñetas donde no van parece un borrador."""
+        f = self.escribir("# Violeta\n\nEstado a 3 de diciembre\n\n"
+                          "- Un punto\n- Otro punto\n")
+
+        with zipfile.ZipFile(f) as z:
+            xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
+
+        self.assertEqual(xml.count("buChar"), 2,
+                         "las vinetas no coinciden con las lineas de lista")
+        self.assertIn("Estado a 3 de diciembre", xml)
+
+    def test_una_diapositiva_sin_cuerpo_tampoco_rompe(self):
+        """Una portada es un titulo y nada mas, y es lo normal."""
+        f = self.escribir("# Violeta\n\n# Lo que hace\n\n- Cosas\n")
+
+        self.assertIn("Violeta", _texto_de(f))

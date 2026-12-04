@@ -160,7 +160,16 @@ manda la regla de arriba.
       hoja: el modelo no puede saber dónde va a caer la tabla, así que si
       contara la hoja acertaría por casualidad. Las dos cosas salieron
       abriendo el archivo con un lector de Excel, no leyendo el código.
-- [ ] **Escribir `.pptx` y PDF** — s5
+- [x] **Escribir `.pptx`** — cada `#` abre una diapositiva. Es el más
+      quisquilloso de los tres: exige además un patrón, una disposición y un
+      tema, los tres enlazados, y si falta un cable PowerPoint abre diciendo
+      que lo ha reparado — en una reunión, peor que no llevar nada. Por eso
+      hay una prueba que **sigue los catorce cables del paquete**.
+- [ ] **Escribir PDF** — s5, **y hace falta una decisión de Alfa**:
+      `reportlab` sería la séptima dependencia (está instalada en esta
+      máquina pero no declarada, y no la pide nadie); a mano hacen falta las
+      anchuras de las fuentes estándar para partir las líneas, y un PDF con
+      el texto saliéndose de la página es peor que no tenerlo.
 - [ ] **Agenda** — citas, no alarmas: las alarmas avisan, no organizan. s6
 - [ ] **Correo** — **sólo borradores**. El botón de enviar lo pulsa una
       persona, decidido por Alfa el 3-dic. s7
