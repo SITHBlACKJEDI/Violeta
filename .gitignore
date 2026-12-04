@@ -52,3 +52,8 @@ data/*
 !data/motores.example.json
 !data/llamacpp_presets.example.ini
 !data/.gitkeep
+
+# Los bancos de pruebas de la bateria. Se crean y se borran en cada pasada;
+# si una pasada se corta a medias se quedan ahi, y no son del proyecto.
+PruebaBateria/
+PruebaDespacho/
