@@ -1,4 +1,4 @@
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
@@ -562,13 +562,27 @@ async def end_session():
 
 
 @app.get("/api/sessions")
-async def list_sessions():
-    return agent.sessions.list_all()
+async def list_sessions(x_violeta_quien: str = Header(default=None)):
+    """Los chats de quien pregunta.
+
+    EL 3 DE DICIEMBRE DE 2026 entraron dos personas a la misma Violeta --Alfa
+    desde su escritorio y su hija desde el ASUS, por la red de la casa-- y
+    esta linea devolvia TODOS los chats a los dos. Alfa creyo que estaban
+    separados porque no veia los de ella; no lo estaban: su pagina llevaba
+    horas abierta y `loadSessions()` solo corre al abrirla. Un F5 y se los
+    habria encontrado todos.
+
+    NO ES UNA CREDENCIAL, ES UNA ETIQUETA. Sin cabecera se devuelve todo, a
+    proposito: una pestana abierta desde antes del cambio no puede quedarse
+    sin sus chats de golpe.
+    """
+    return agent.sessions.list_all(x_violeta_quien)
 
 
 @app.post("/api/sessions")
-async def create_session(req: SessionCreateRequest):
-    return agent.sessions.create(req.name)
+async def create_session(req: SessionCreateRequest,
+                         x_violeta_quien: str = Header(default=None)):
+    return agent.sessions.create(req.name, quien=x_violeta_quien)
 
 
 @app.get("/api/sessions/{session_id}")

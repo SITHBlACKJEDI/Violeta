@@ -10,6 +10,13 @@ def _data_dir() -> Path:
     return Path(os.environ.get("VIOLETA_DATA_DIR", str(_DEFAULT_DATA_DIR)))
 
 
+# LOS CHATS DE ANTES DEL 3 DE DICIEMBRE DE 2026 no llevan dueno escrito:
+# son de cuando no habia nadie mas que Alfa. Se le asignan a el, y no se
+# dejan "sin dueno y visibles para todos", que el primer dia le habria
+# ensenado a su hija dos meses de trabajo ajeno.
+DE_LOS_DE_ANTES = "Alfa"
+
+
 class SessionManager:
     def __init__(self):
         self.sessions_dir = _data_dir() / "sessions"
@@ -27,13 +34,14 @@ class SessionManager:
         with open(self._index_file, "w", encoding="utf-8") as f:
             json.dump(self._index, f, ensure_ascii=False, indent=2)
 
-    def create(self, name: str = None):
+    def create(self, name: str = None, quien: str = None):
         sid = datetime.now().strftime("%Y%m%d_%H%M%S")
         if not name:
             name = f"Chat {datetime.now().strftime('%d/%m %H:%M')}"
         session = {
             "id": sid,
             "name": name,
+            "quien": (quien or "").strip() or DE_LOS_DE_ANTES,
             "created": datetime.now().isoformat(),
             "updated": datetime.now().isoformat(),
             "messages": [],
@@ -51,8 +59,24 @@ class SessionManager:
                 return s
         return None
 
-    def list_all(self):
-        return self._index.get("sessions", [])
+    def list_all(self, quien: str = None):
+        """Los chats. Con `quien`, solo los suyos.
+
+        ESTO NO ES SEGURIDAD Y NO SE PUEDE CONTAR COMO TAL. No hay
+        contrasenas: quien se identifique como otro, lo es. Es una separacion
+        de puestos de trabajo para que dos personas que comparten una Violeta
+        en la red de su casa no se pisen el contexto. Para que fuera una
+        frontera de verdad harian falta cuentas.
+
+        SIN `quien` DEVUELVE TODO, a proposito: hay codigo que ya la llama
+        asi, y romperle el contrato desde aqui dejaria a alguien sin sus chats
+        sin que nadie relacionara una cosa con la otra.
+        """
+        todas = self._index.get("sessions", [])
+        if not quien:
+            return todas
+        return [s for s in todas
+                if (s.get("quien") or DE_LOS_DE_ANTES) == quien]
 
     def rename(self, session_id: str, new_name: str):
         for s in self._index["sessions"]:

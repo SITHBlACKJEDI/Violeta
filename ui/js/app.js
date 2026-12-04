@@ -212,8 +212,14 @@ const MEMORY_CATEGORIES = {
 
 // --- INIT ---
 async function init() {
+    // Se pregunta el nombre si el SERVIDOR no lo sabe (instalacion nueva) o
+    // si ESTE NAVEGADOR no lo sabe. Lo segundo es lo del 3-dic-2026: el ASUS
+    // de su hija entra a una Violeta que ya conocia a Alfa, asi que el
+    // servidor no necesitaba nada y a ella no se le habria preguntado nunca
+    // --y habria quedado etiquetada como el--.
     const needsName = await checkUserSetup();
-    if (needsName) showNameModal();
+    const sinNombreAqui = !(window.VioletaQuien && window.VioletaQuien.soy());
+    if (needsName || sinNombreAqui) showNameModal();
     // La barra, PRIMERO. /api/model-selections es instantaneo; en cambio
     // /api/backends/models le pregunta a Ollama cloud y a un llama.cpp que
     // suele estar apagado, y tarda cinco segundos. La pildora iba detras de
@@ -319,6 +325,10 @@ function showNameModal() {
 document.getElementById('btn-confirm-name').addEventListener('click', async () => {
     const name = document.getElementById('name-input').value.trim();
     if (!name) return;
+    // ANTES del fetch: el envoltorio de quien.js lee esto para poner la
+    // cabecera, asi que si se guardara despues, la primera peticion --y la
+    // sesion que se cree con ella-- saldria sin dueno.
+    if (window.VioletaQuien) window.VioletaQuien.meLlamo(name);
     try {
         await fetch('/api/user/setup', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
