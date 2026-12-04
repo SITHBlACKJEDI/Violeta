@@ -32,6 +32,30 @@ es un número. Si el número no sube, no hubo progreso, por muchos commits que h
 a la batería. Si la prueba no se puede escribir, la capacidad no está bien
 definida todavía.
 
+### Dos mitades, y una de ellas está en rojo a propósito
+
+Desde el 3 de diciembre de 2026 la batería tiene dos secciones, y se pueden
+correr por separado porque cada una son quince minutos de modelo:
+
+```bash
+python tests/bateria_agente.py --desarrollo    # Violeta programando (15 pruebas)
+python tests/bateria_agente.py --secretaria    # Violeta de secretaria (14)
+python tests/bateria_agente.py                 # las dos
+```
+
+La mitad de secretaria **se escribió antes que las capacidades que mide**, que es
+justo lo que manda la regla de arriba. Así que hoy sale casi toda en rojo: no
+describe lo que Violeta sabe hacer, describe el puesto de trabajo. Cada rojo
+tiene dueño en la Fase S del tablero — ofimática de salida, agenda, correo,
+contactos, y el tablero con dueño— y pasa a verde cuando esa pieza entra.
+
+**Un rojo ahí no es un fallo. Es trabajo pendiente con nombre y con medida.**
+
+La batería se vigila a sí misma desde `tests/test_la_bateria_de_secretaria.py`,
+que sí está en la suite y no necesita modelo: comprueba que ninguna prueba pasa
+sola con el despacho vacío, y que un `.txt` renombrado a `.docx` no cuela por
+verde.
+
 ---
 
 ## Las capacidades
@@ -109,6 +133,40 @@ Cada una se mide en tres cosas que se rompen por separado:
 - [x] **Fijar lo importante arriba** — y que las hechas se aparten solas
 - [x] **Filtrar y buscar** — pendientes, hechas, por etiqueta, sin acentos
 - [x] **Consultarlo ella** — `tareas_ver` mira, `tareas_crear` apunta
+
+### Secretaría — el puesto de Michelle (Fase S, desde el 3-dic-2026)
+
+Se mide con `python tests/bateria_agente.py --secretaria`. Casi todo está en
+rojo **a propósito**: la batería se escribió antes que las capacidades, como
+manda la regla de arriba.
+
+- [x] **Saber a quién le habla** — el nombre sale de la memoria y de la
+      petición, no de una constante. Con dos personas contra la misma Violeta,
+      el último que se presentaba le cambiaba el nombre al otro.
+- [x] **Cada chat con su dueño** — Alfa no ve los de Michelle ni al revés.
+      *Salvedad honesta:* **no es seguridad**. Viene de una cabecera que
+      cualquiera puede escribir; separa puestos de trabajo, no es una frontera.
+- [x] **Escribir un `.docx` de verdad** — títulos, negrita, listas de Word y
+      tablas, desde markdown y sin dependencias nuevas. La prueba no es que el
+      archivo exista: es que `anydoc` —la misma librería con la que Violeta lo
+      leerá después— le saca el texto entero. Si Violeta no puede leer lo que
+      Violeta escribe, no está escrito.
+- [x] **Leer la ofimática que llega** — `.pdf`, `.docx`, `.xlsx`, `.pptx` con
+      `doc_guardar` y `doc_buscar`, desde septiembre.
+- [x] **Escribir `.xlsx`** — desde una tabla de markdown, con los números
+      como **números**: en Excel un número que entra como texto no suma y no
+      avisa, y el total sale corto con pinta de bien. Las fórmulas se escriben
+      en español (`=SUMA`) y cuentan **las filas de la tabla**, no las de la
+      hoja: el modelo no puede saber dónde va a caer la tabla, así que si
+      contara la hoja acertaría por casualidad. Las dos cosas salieron
+      abriendo el archivo con un lector de Excel, no leyendo el código.
+- [ ] **Escribir `.pptx` y PDF** — s5
+- [ ] **Agenda** — citas, no alarmas: las alarmas avisan, no organizan. s6
+- [ ] **Correo** — **sólo borradores**. El botón de enviar lo pulsa una
+      persona, decidido por Alfa el 3-dic. s7
+- [ ] **Contactos** — s8
+- [ ] **Tablero compartido con dueño y filtro** — estilo equipo: cada uno ve
+      las de todos y sabe de quién son. Hoy las tareas no tienen dueño. s14
 
 ### Sentidos — lo que hay fuera de esta máquina
 

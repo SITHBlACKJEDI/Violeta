@@ -214,7 +214,7 @@ descubriendo lo que había aceptado.
 Violeta ejecuta shell. Va a recibir exactamente el mismo escrutinio.
 
 La diferencia es que nosotros **ya tenemos la respuesta construida**, y no de
-ayer: 17 de las 43 herramientas piden permiso antes de actuar; cada ejecución
+ayer: 15 de las 41 herramientas propias piden permiso antes de actuar; cada ejecución
 real queda en la bitácora; si una ruta se sale de tus carpetas se avisa con su
 color; y `SETUP_LINUX.md` ya dice por qué no se ata a `0.0.0.0` y manda abrir
 un túnel.

@@ -10,7 +10,7 @@ aquí se despacha por aquí; lo que aún no, sigue por donde iba.
 """
 from . import registrar
 from . import (archivos, documentos, ejecucion, identidad, internet,
-               memoria, reloj, varias)
+               memoria, ofimatica, reloj, varias)
 
 # El orden importa: es el orden en que el modelo lee las herramientas, y
 # `herramientas_todas()` conserva el de AGENT_TOOLS para las que ya existían.
@@ -20,7 +20,12 @@ _FAMILIAS = (archivos.TODAS, varias.TODAS, documentos.TODAS, reloj.TODAS,
              internet.TODAS, ejecucion.TODAS, identidad.TODAS,
              # 21-sep-2026: la memoria como herramienta. Va la ultima para que
              # el orden que lee el modelo no cambie para las cuarenta anteriores.
-             memoria.TODAS)
+             memoria.TODAS,
+             # 3-dic-2026 (s3): escribir ofimatica, no solo leerla. Tambien al
+             # final, y por lo mismo: una herramienta nueva que se cuele en
+             # medio le cambia el orden a las cuarenta de antes, y lo que el
+             # modelo lee cambia entero sin que nadie haya tocado una palabra.
+             ofimatica.TODAS)
 
 for _familia in _FAMILIAS:
     for _h in _familia:
